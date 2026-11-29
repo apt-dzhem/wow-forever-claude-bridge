@@ -52,7 +52,7 @@ export function holds(c: Cond): boolean
         if c.minLevel and lvl < c.minLevel then return false end
         if c.maxLevel and lvl > c.maxLevel then return false end
     end
-    if c.hasItem and itemCount(c.hasItem) == 0 then return false end
+    if c.hasItem and itemCount(c.hasItem) < (c.hasCount ?? 1) then return false end
     if c.noItem and itemCount(c.noItem) > 0 then return false end
     if c.zone and not inZone(c.zone) then return false end
     if c.notZone and inZone(c.notZone) then return false end

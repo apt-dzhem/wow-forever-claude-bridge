@@ -39,6 +39,7 @@ export interface Cond
     zone?: string       -- you're in this zone, subzone or map (its name, or its uiMapID as text)
     notZone?: string    -- you're not (a trip you can skip when you're already there)
     hasItem?: number    -- this item is in the bags
+    hasCount?: number   -- with hasItem: at least this many of it (default 1)
     noItem?: number     -- this item isn't
 end
 
@@ -51,7 +52,8 @@ end
 --             from its flight master; arriving at the flight master doesn't finish it
 --   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
 --             reaches `level`
--- A "do" step with none of those needs the Done button.
+-- A "do" step with none of those needs the Done button; on every other step the button is Skip
+-- (progress.log keeps which steps were done, skipped or passed, and when).
 --
 -- Conditional steps: `classes` and `onlyIf` limit a step to some characters, or to some moments.
 -- A step that doesn't apply is skipped: it's never the current step (Done/Back step over it),
