@@ -10,7 +10,6 @@ const ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- Marking goes through a hidden secure button: a /run line in the macro is tainted, and this
 -- client blocks SetRaidTarget from it ("ForceTaint_Strong has been blocked"). The Blizzard
 -- "raidtarget" action with "set" puts the cross on the target and never toggles it off.
-export const MARK = "/click ClaudeGuideMark"
 
 local markButton = CreateFrame("Button", "ClaudeGuideMark", UIParent, "SecureActionButtonTemplate")
 markButton:RegisterForClicks("AnyUp", "AnyDown")
@@ -20,6 +19,17 @@ markButton:SetAttribute("unit", "target")
 markButton:SetAttribute("action", "set")
 markButton:SetAttribute("marker", 7)             -- the cross
 markButton:Hide()
+
+-- The macro of a target button: drop the current target, look for the mobs by exact name, mark
+-- only what that found (a living unit), and if nothing was found take the old target back, so a
+-- click while the mob isn't around never puts the cross on whatever you had targeted.
+export function targetMacro(names: string[]): string
+    local lines = { "/cleartarget" }
+    for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
+    lines[#lines + 1] = "/click [exists,nodead] ClaudeGuideMark"
+    lines[#lines + 1] = "/targetlasttarget [noexists]"
+    return table.concat(lines, "\n")
+end
 
 export class TargetButton extends Button
     names: string[]? = nil
@@ -50,7 +60,7 @@ export class TargetButton extends Button
         if not names then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Target " .. table.concat(names, ", "))
-        GameTooltip:AddLine("Click when it's nearby: targets it and marks it with a cross.", 0.8, 0.8, 0.8, true)
+        GameTooltip:AddLine("Click when it's nearby: targets it and marks it with a cross. Not nearby: your target stays and nothing is marked.", 0.8, 0.8, 0.8, true)
         GameTooltip:Show()
     end
 
@@ -69,11 +79,7 @@ export class TargetButton extends Button
             self:Hide()
             return
         end
-        local lines: string[] = {}
-        for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
-        -- and mark it with the cross (7), without toggling it off when it already has it
-        lines[#lines + 1] = MARK
-        self:SetAttribute("macrotext", table.concat(lines, "\n"))
+        self:SetAttribute("macrotext", targetMacro(names))
         after(0, function() self:place(anchor, shift, inside) end)
     end
 
@@ -246,7 +252,7 @@ export function setChips(names: string[]?, anchor: Frame?, startX: number?)
             chip.label:SetText(chip.mob)
             chip.anchor, chip.x = anchor, x
             chip:SetWidth(w)
-            chip:SetAttribute("macrotext", `/targetexact {chip.mob}\n{MARK}`)
+            chip:SetAttribute("macrotext", targetMacro({ chip.mob }))
             x += w + CHIP_GAP
         end
         after(0, function()

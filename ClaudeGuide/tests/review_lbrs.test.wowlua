@@ -1,4 +1,4 @@
-import MARK from "/ui/targetbtn"
+import targetMacro from "/ui/targetbtn"
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
@@ -101,7 +101,7 @@ local function zoneInFlow()
     expect(has(banner(), "Empty Worg Pup Cage")).toBe(true)
     expect(_G.ClaudeGuideUseItem).toBeVisible()
     expect(_G.ClaudeGuideTarget).toBeVisible()
-    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Bloodaxe Worg Pup\n" .. MARK)
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Bloodaxe Worg Pup" }))
     expect(_G.ClaudeGuideUseItem:GetAttribute("item")).toBe("item:12262")
 end
 

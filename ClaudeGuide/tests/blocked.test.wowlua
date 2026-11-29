@@ -1,4 +1,4 @@
-import MARK from "/ui/targetbtn"
+import targetMacro from "/ui/targetbtn"
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
@@ -42,7 +42,7 @@ local function targetButton()
     app.jump(18)                       -- Kill Overmaster Pyron
     mock.waitFrames(2)
     expect(_G.ClaudeGuideTarget).toBeVisible()
-    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Overmaster Pyron\n" .. MARK)
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Overmaster Pyron" }))
     mock.click(_G.ClaudeGuideTarget)
     expect(mock.errors()).toEqual({})
     app.jump(1)                        -- a step without targets
