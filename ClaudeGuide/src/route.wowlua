@@ -2,7 +2,7 @@
 -- hearth, through its public API (MapzerothAPI.RouteTo / TimeTo). Without it installed every
 -- function here is a no-op and the guide works as before.
 import type Guide, Step from "/types"
-import isTravel from "/progress"
+import isTravel, firstApplicable from "/progress"
 import print from "wowlua:log"
 
 interface Point
@@ -22,14 +22,15 @@ export function available(): boolean
 end
 
 -- The step a route should head for: the step itself, or for a travel step (fly, zeppelin, ride)
--- the first real stop after it, since Mapzeroth plans the travel itself.
+-- the first real stop after it, since Mapzeroth plans the travel itself. Steps that don't apply
+-- to this character are never a destination.
 export function destination(g: Guide, i: number): Step?
     local steps = g.steps ?? {}
-    local j = i
-    while steps[j] and isTravel(steps[j]) do j += 1 end
+    local j = firstApplicable(g, i)
+    while steps[j] and isTravel(steps[j]) do j = firstApplicable(g, j + 1) end
     local s = steps[j]
     if s and s.map and s.x and s.y then return s end
-    s = steps[i]                                  -- no located stop after it: the travel spot itself
+    s = steps[firstApplicable(g, i)]              -- no located stop after it: the travel spot itself
     if s and s.map and s.x and s.y then return s end
     return nil
 end
