@@ -21,13 +21,27 @@ local repaired: { [string]: boolean } = {}
 -- A guide edit that adds or removes steps before the current one leaves the saved index on another
 -- step. Find the step it was (by its key) nearby and carry on from there: everything before it is
 -- behind you, and what was saved for the steps from there on is dropped (quest state re-derives it).
+-- step `s` is the one `key` named: the same key, or (it was merged into one step per NPC) a step
+-- whose parts include that quest
+local function isKeyed(s: Step, key: string, quest: number?): boolean
+    if stepKey(s) == key then return true end
+    if quest then
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.quest == quest then return true end
+        end
+    end
+    return false
+end
+
 local function repair(g: Guide, p: Progress)
     local steps = g.steps ?? {}
     local key = p.key
     if not key or (steps[p.cur] and stepKey(steps[p.cur]) == key) then return end
+    local quest = tonumber(string.match(key, "^[^|]*|(%d+)|"))
+    if steps[p.cur] and isKeyed(steps[p.cur], key, quest) then return end
     for d = 1, 60 do
         for _, j in ipairs({ p.cur - d, p.cur + d }) do
-            if j >= 1 and steps[j] and stepKey(steps[j]) == key then
+            if j >= 1 and steps[j] and isKeyed(steps[j], key, quest) then
                 for k = 1, j - 1 do p.done[k] = true end
                 for k = j, #steps + 60 do
                     p.done[k] = nil
