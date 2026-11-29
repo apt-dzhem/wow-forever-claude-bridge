@@ -6,7 +6,7 @@
 -- in the guide's progress (progress.kills, by step) and shows on the card next to the estimate.
 import event from "wowlua:events"
 import type Guide, Step from "/types"
-import progress, stepDone, skipped, isChecklist from "/progress"
+import progress, stepDone, skipped, isChecklist, groupSpan from "/progress"
 import effective, activeSteps from "/nav"
 import * as app from "/app"
 
@@ -59,12 +59,9 @@ local function live(g: Guide): number[]
     local cur = steps[p.cur]
     if not cur then return {} end
     local res = { p.cur }
-    if cur.group then
-        local j = p.cur + 1
-        while steps[j] and steps[j].group == cur.group do
-            if not skipped(g, j) and not stepDone(g, j) then res[#res + 1] = j end
-            j += 1
-        end
+    local _, last = groupSpan(g, p.cur)
+    for j = p.cur + 1, last do
+        if not skipped(g, j) and not stepDone(g, j) then res[#res + 1] = j end
     end
     -- the main step (an active one clicked) and the other active steps count kills too
     local seen: { [number]: boolean } = {}
