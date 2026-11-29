@@ -13,7 +13,8 @@ export interface Via
 end
 
 -- The cave a step's spot is in. Until you're inside, the arrow points at the entrance instead of
--- straight at the spot through the rock. Inside means: you came within `radius` yards of the
+-- straight at the spot through the rock; the step's `via` checkpoints come after it (the way on
+-- inside the cave). Inside means: you came within `radius` yards of the
 -- entrance (or of the spot itself) on the way to this step, or to an earlier step in the same cave,
 -- or your subzone is the cave's `name`. That sticks (saved, so a /reload inside is fine) until the
 -- guide moves on to a step out in the open or in another cave.
