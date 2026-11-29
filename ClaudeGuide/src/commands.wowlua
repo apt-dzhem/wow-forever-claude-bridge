@@ -48,12 +48,17 @@ export function run(msg: string)
         db.arrowLocked = not db.arrowLocked
         return print(`arrow {db.arrowLocked and "locked" or "unlocked"}.`)
     end
+    if cmd == "lean" then
+        db.lean = not db.lean
+        print(db.lean and "lean mode on: optional steps are skipped." or "lean mode off: optional steps are shown.")
+        return app.advance()   -- the current step may be one of them
+    end
     if cmd == "auto" then
         db.autoQuest = NEXT_MODE[db.autoQuest] ?? "guide"
         return print(`auto accept/turn-in {MODE_TEXT[db.autoQuest]}. Hold Shift while talking to skip it.`)
     end
     if cmd == "help" then
-        return print("/cg toggles. /cg list, /cg <id or number>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg arrow, /cg lock, /cg auto, /cg reset.")
+        return print("/cg toggles. /cg list, /cg <id or number>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg arrow, /cg lock, /cg auto, /cg lean (skip optional steps), /cg reset.")
     end
     app.select(msg)
 end

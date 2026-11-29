@@ -116,7 +116,7 @@ local function quickest(g: Guide, first: number): number?
 end
 
 -- The step to show and point at: the current one, the nearest of its any-order group, never one
--- that doesn't apply to this character (Step.classes, Step.onlyIf), even before the guide has
+-- that doesn't apply to this character (classes, onlyIf, lean mode), even before the guide has
 -- moved past it.
 export function effective(g: Guide): number
     local steps = g.steps ?? {}

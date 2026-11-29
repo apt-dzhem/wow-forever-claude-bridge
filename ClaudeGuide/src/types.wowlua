@@ -38,14 +38,16 @@ end
 -- the arrow, checkpoints and Mapzeroth routes never lead to it, it's left out of the step list
 -- and the progress counts (/cg list), and auto accept/turn-in leaves its quest alone (unless
 -- another step that does apply names the same quest). They're checked again whenever the guide
--- moves on: quest log changes, turn-ins and level-ups. Once the guide has moved past a skipped
--- step it stays passed, even if it applies later; Back or clicking an earlier step brings it
--- back into play. Steps without these fields always apply.
+-- moves on: quest log changes, turn-ins, level-ups and /cg lean. Once the guide has moved past a
+-- skipped step it stays passed, even if it applies later; Back or clicking an earlier step brings
+-- it back into play. Steps without these fields always apply.
 --   { kind = "accept", quest = 12345, classes = { "DRUID" }, text = "Accept the druid quest" }
 --   { kind = "turnin", quest = 23456, onlyIf = { ready = { 23456 } }, text = "Turn in X if it's done" }
 --
 -- Effort hints: `kills`, `xp` and `drop` only show on the step card, as "~12 kills · 1450 XP @25%",
--- so you can tell what a step costs and what it's worth.
+-- so you can tell what a step costs and what it's worth. `optional = true` marks a low-value
+-- step: while lean mode is on (the default; /cg lean toggles it) it's skipped exactly like a step
+-- whose classes or onlyIf don't fit.
 export interface Step
     kind: StepKind
     text: string
@@ -70,6 +72,7 @@ export interface Step
     xp?: number         -- the quest's XP, shown on the card
     kills?: number      -- expected kills for this step, shown on the card as "~N kills"
     drop?: number       -- drop chance (%) of the step's item objective, shown on the card as "@N%"
+    optional?: boolean  -- a low-value step: skipped while lean mode is on (/cg lean)
 end
 
 -- A place in a checklist's zone for one quest. Done once objective `obj` or `item` is;
@@ -134,6 +137,7 @@ export interface Goal
     xp?: number         -- as on a Step: shown on the goal's card
     kills?: number
     drop?: number
+    optional?: boolean  -- as on a Step: left out while lean mode is on
 end
 
 export interface Guide

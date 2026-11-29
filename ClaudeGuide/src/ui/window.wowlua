@@ -411,6 +411,7 @@ class StepCard extends Frame
             setTex(self.icon, k.icon)
             local left = groupLeft(g, ei)
             local any = left > 1 and `  ·  |cffb0b8c8nearest of {left}, any order|r` or ""
+            if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
             local num = 0
             for i = 1, ei do
                 if not skipped(g, i) and not handedOver(g, i) then num += 1 end
@@ -747,7 +748,7 @@ class GuideWindow extends Frame
         local p = progress(g)
         local steps = g.steps ?? {}
         -- the steps to list: travel Mapzeroth plans itself is left out, and so are steps that
-        -- don't apply to this character (Step.classes, Step.onlyIf)
+        -- don't apply to this character (classes, onlyIf, lean mode)
         local shown: number[] = {}
         local curSlot = 1
         local cur = firstApplicable(g, p.cur)

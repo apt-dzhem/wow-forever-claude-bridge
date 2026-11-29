@@ -1,6 +1,8 @@
 -- Steps and checklist goals that only apply to some characters or at some moments:
--- `classes` and `onlyIf` (types.wowlua). Read live from the game on every call, so a change in
--- the quest log or the character's level shows the next time the guide looks.
+-- `classes` and `onlyIf` (types.wowlua), plus `optional` ones while lean mode is on. Read live
+-- from the game on every call, so a change in the quest log or the character's level shows the
+-- next time the guide looks.
+import db from "/db"
 import type Cond from "/types"
 import questDone, onQuest, questComplete from "/quest"
 
@@ -8,6 +10,7 @@ import questDone, onQuest, questComplete from "/quest"
 export interface Gated
     classes?: string[]
     onlyIf?: Cond
+    optional?: boolean
 end
 
 local function each(ids: number[]?, fits: (id: number) -> boolean): boolean
@@ -51,8 +54,9 @@ export function classFits(classes: string[]): boolean
     return false
 end
 
--- True for a step or goal without `classes` and `onlyIf`.
+-- True for a step or goal without `classes`, `onlyIf` and `optional`.
 export function applies(x: Gated): boolean
+    if x.optional and db.lean then return false end
     if x.classes and not classFits(x.classes) then return false end
     if x.onlyIf and not holds(x.onlyIf) then return false end
     return true

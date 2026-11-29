@@ -2,7 +2,7 @@
 -- db.autoQuest: "guide" (only the current guide's quests), "all", or "off".
 -- Hold Shift while talking to skip it. Reward choices are always left to you.
 -- In "guide" mode a quest only counts while a step (or goal) naming it applies to the character
--- (Step.classes, Step.onlyIf): the quest of a skipped step is left alone.
+-- (classes, onlyIf, lean mode): the quest of a skipped step is left alone.
 -- In a dungeon or raid it does nothing: turning in starts follow-ups (like Celebras's ritual)
 -- the whole group has to be ready for. In a group outside, it hands in but never accepts, so a
 -- follow-up never starts before the party has caught up.

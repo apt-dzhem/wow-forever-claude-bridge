@@ -25,12 +25,12 @@ local function enterStep(g: Guide)
     if not isChecklist(g) then autoRoute(g, effective(g)) end
 end
 
--- Steps that don't apply to this character (Step.classes, Step.onlyIf) are passed like finished
+-- Steps that don't apply to this character (classes, onlyIf, lean mode) are passed like finished
 -- ones, and remembered as passed in progress.done. Only steps at or after the current one are
--- looked at again as quests and the level change: a step that starts to apply after the guide
--- has moved past it stays passed (it's behind you, like a step you clicked Done on). Back and
--- clicking an earlier step un-pass the skipped steps they move back over, so those are looked
--- at again on the way forward.
+-- looked at again as quests, the level or lean mode change: a step that starts to apply after
+-- the guide has moved past it stays passed (it's behind you, like a step you clicked Done on).
+-- Back and clicking an earlier step un-pass the skipped steps they move back over, so those are
+-- looked at again on the way forward.
 local function passSkipped(g: Guide, p: Progress)
     local n = #(g.steps ?? {})
     while p.cur <= n and skipped(g, p.cur) do
