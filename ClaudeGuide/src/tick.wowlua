@@ -49,7 +49,6 @@ export function tick()
         r, gg, b = dirColor(rot)
     end
 
-    if g and not isChecklist(g) and located then window.cardArrow(dist, rot, r, gg, b) end
     if navigating() then
         arrow.show(nil, nil, nil, nil, false, r, gg, b)   -- Mapzeroth's trip is leading
     else

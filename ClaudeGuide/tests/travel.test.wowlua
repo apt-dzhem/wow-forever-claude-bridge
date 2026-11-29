@@ -152,8 +152,8 @@ local function possibleSpots()
     expect(t.n).toBe(2)                      -- the nearest
     mock.waitFrames(1)
     local card = _G.ClaudeGuideFrame.card
-    expect(card.kind:GetText()).toContain("one of 3 spots")
-    expect(card.loc:GetText()).toContain("Spot 2 of 3")
+    expect(card.kind:GetText()).toContain("3 spots")
+    expect(card.loc:GetText()).toContain("Spot 2/3")
     w.x, w.y = 0.5, 0.5                      -- there, nobody: ticked, on to the nearest left
     tick()
     t = target(g) :: any

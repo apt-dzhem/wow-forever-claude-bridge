@@ -11,10 +11,12 @@ import effective, groupLeft, target, mapName, pin, activeSteps, heading from "/n
 import available as routeAvailable, destination as routeDest from "/route"
 import onQuest, objectives, itemCount, itemName, questTitle, questComplete from "/quest"
 import counting from "/kills"
-import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
+import ACCENT, DONE_ICON, KINDS, STATES, Flat, FlatButton, IconButton, setTex, setIcon, DUNGEON_ATLAS, DUNGEON_FILE from "./style"
 
 import useButton from "./useitem"
-import targetButton, placeChips, chipWidth, measurer, followChips, CHIP_HEIGHT from "./targetbtn"
+import targetButton, placeChips, chipWidth, measurer, followChips, commonPrefix, CHIP_HEIGHT from "./targetbtn"
+import Flow from "./flow"
+import * as menu from "wowlua:menu"
 import type ChipSpot from "./targetbtn"
 import isHere from "/rooms"
 import applies, classFits from "/conditions"
@@ -23,7 +25,9 @@ import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 import after from "wowlua:timer"
-import linkQuests, questLink, stepQuest, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+import event from "wowlua:events"
+import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+import stepQuest, isDungeon from "/questinfo"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
@@ -35,6 +39,7 @@ const ROW_H = 20
 const LIST_H = 200
 const GOALS_MAX_H = 430
 const TEXT_W = W - 2 * PAD - 24
+const CARD_W = W - 2 * PAD
 const LIST_W = W - 2 * PAD - 22
 
 interface Effort
@@ -105,7 +110,7 @@ class ActiveRow extends Button
 
     function show(s: Step, i: number, info: string)
         self.index = i
-        setTex(self.icon, KINDS[s.kind].icon)
+        if isDungeon(stepQuest(s)) then setIcon(self.icon, DUNGEON_ATLAS, DUNGEON_FILE) else setTex(self.icon, KINDS[s.kind].icon) end
         self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
         self.info:SetText(info)
         self:Show()
@@ -193,11 +198,19 @@ class StepRow extends Button
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.06)
         enableLinks(self)
+        self:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
-    -- on a quest's name: open the quest; elsewhere: go to the step
+    -- on a quest's name: open the quest; elsewhere: go to the step; right-click: mark it
     @script("OnClick")
-    function clicked()
+    function clicked(button: string)
+        if button == "RightButton" then
+            local i = self.index
+            return menu.open(self, function(m: menu.MenuBuilder)
+                m:button("Mark as skipped", function() app.markSkipped(i) end)
+                m:button("Mark as to do", function() app.markTodo(i) end)
+            end)
+        end
         local q = hoveredQuest(self)
         if q then return openLinked(q) end
         app.jump(self.index)
@@ -222,18 +235,28 @@ class StepRow extends Button
         GameTooltip:Hide()
     end
 
-    -- shown in list slot `slot` for step `index` (travel Mapzeroth plans is left out of the list)
-    function show(s: Step, done: boolean, isCur: boolean, index: number, slot: number)
+    -- shown in list slot `slot` for step `index` (travel Mapzeroth plans is left out of the list);
+    -- a done step has a tick, a skipped one is just greyed out
+    function show(s: Step, done: boolean, isCur: boolean, index: number, slot: number, skippedIt: boolean?)
         self.index = index
         self:ClearAllPoints()
         self:SetPoint("TOPLEFT", 0, -(slot - 1) * ROW_H)
         self:SetPoint("RIGHT", self:GetParent() :: any, "RIGHT")
         self.num:SetText(tostring(slot))
-        setTex(self.icon, done and DONE_ICON or KINDS[s.kind].icon)
+        local skip = done and skippedIt == true
+        if done and not skip then
+            setTex(self.icon, DONE_ICON)
+        elseif isDungeon(stepQuest(s)) then
+            setIcon(self.icon, DUNGEON_ATLAS, DUNGEON_FILE)
+        else
+            setTex(self.icon, KINDS[s.kind].icon)
+        end
+        self.icon:SetDesaturated(skip)
+        self.icon:SetAlpha(skip and 0.5 or 1)
         self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
         self.bar:SetShown(isCur)
         self.bg:SetColorTexture(1, 1, 1, isCur and 0.07 or 0)
-        self.text:SetAlpha((done and not isCur) and 0.45 or 1)
+        self.text:SetAlpha(isCur and 1 or (skip and 0.6 or (done and 0.45 or 1)))
         self:Show()
     end
 end
@@ -304,7 +327,7 @@ class GoalCard extends Button
         setTex(self.icon, look.icon)
         self.state:SetText(look.label)
         self.state:SetTextColor(look.color[1], look.color[2], look.color[3])
-        self.title:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title)))
+        self.title:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title), app.current()))
         if st == "done" then self.title:SetTextColor(0.55, 0.57, 0.6) else self.title:SetTextColor(1, 1, 1) end
 
         local lines: string[] = {}
@@ -686,32 +709,28 @@ class StepCard extends Frame
     accent: Texture
     icon: Texture
     kind: FontString
+    info: IconButton            -- the step's note, in its tooltip
+    noteText: string? = nil
     text: FontString
+    flow: Flow                  -- the step's text when names in it are target links
     effort: FontString
     sync: FontString
-    note: FontString
     lineRows: LineRow[] = {}    -- objectives and the rest of an any-order group, names as links
-    spots: ChipSpot[] = {}      -- where this card's mob links go
+    spots: ChipSpot[] = {}      -- where this card's target links go
     loc: FontString
-    dist: FontString
-    arrow: Texture
-    back: FlatButton
-    pinButton: FlatButton
-    routeButton: FlatButton
+    routeIcon: IconButton       -- Mapzeroth plans the trip there
+    pinIcon: IconButton         -- a map pin to chat
     ahButton: FlatButton
     ahItem: number?
-    chipRow: Frame              -- where the clickable mob names go (targetbtn.setChips)
-    chipCaption: FontString
-    bigTarget: string[]? = nil  -- the one mob for the big target button, when no line names it
-    partyText: FontString       -- the party's summary beside the buttons
-    memberFs: FontString[] = {} -- one per member, two columns
-    chatButton: FlatButton      -- the step to party chat
-    shareButton: FlatButton     -- push the quest to the party, or open it in the quest log
+    useAnchor: Frame            -- the use-item button (secure, on UIParent) sits right of it
+    memberFs: FontString[] = {} -- one per party member
+    chatButton: IconButton      -- the step to party chat
+    shareButton: IconButton     -- push the quest to the party, or open it in the quest log
     shareQuest: number?
     sharePush: boolean = false
-    spawnButton: FlatButton     -- MobSpawns: mark a unique mob's spawns and follow its arrow
+    spawnButton: IconButton     -- MobSpawns: mark a unique mob's spawns and follow its arrow
     spawnMob: string? = nil
-    nextButton: FlatButton
+    nextButton: FlatButton      -- Skip / Done, top right
 
     constructor(parent: Frame)
         super(nil, parent)
@@ -726,63 +745,49 @@ class StepCard extends Frame
         self.icon:SetPoint("TOPLEFT", 12, -10)
         self.kind = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         self.kind:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
-        enableLinks(self)                -- quest names in the step's text and note open the quest
+        self.info = IconButton.new(self, 14, nil, "Interface\\FriendsFrame\\InformationIcon")
+        self.info:SetPoint("LEFT", self.kind, "RIGHT", 5, 0)
+        self.info.tip = function() return self.noteText and { self.noteText :: string } or {} end
+        enableLinks(self)                -- quest names in the step's text open the quest
         self.text = self:wrapped("GameFontHighlight")
         self.text:SetPoint("TOPLEFT", 12, -32)
+        self.flow = Flow.new(self, "GameFontHighlight")
         self.effort = self:wrapped("GameFontNormalSmall")
         self.effort:SetTextColor(0.69, 0.72, 0.78)
         self.sync = self:wrapped("GameFontNormalSmall")
         self.sync:SetTextColor(1, 0.6, 0.2)
         self.sync:SetText(SYNC_TEXT)
-        self.note = self:wrapped("GameFontDisableSmall")
-        self.chipRow = CreateFrame("Frame", nil, self)
-        self.chipRow:SetHeight(CHIP_HEIGHT)
-        self.chipRow:Hide()
-        self.chipCaption = self.chipRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        self.chipCaption:SetPoint("LEFT", 0, 0)
-        self.chipCaption:SetTextColor(0.55, 0.57, 0.63)
-        self.chipCaption:SetText("Target:")
         self.loc = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         self.loc:SetJustifyH("LEFT")
+        self.loc:SetWordWrap(false)
         self.loc:SetTextColor(0.75, 0.8, 0.88)
-        self.dist = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightLarge")
-        self.dist:SetJustifyH("RIGHT")
-        self.arrow = self:CreateTexture(nil, "OVERLAY")
-        self.arrow:SetTexture(ARROW_TEX)
-        self.arrow:SetSize(36, 36)
-        self.back = FlatButton.new(self, "< Back", 64)
-        self.pinButton = FlatButton.new(self, "Pin", 52)
-        self.routeButton = FlatButton.new(self, "Route", 60)
-        self.routeButton:SetScript("OnClick", function() app.routeCurrent() end)
-        self.ahButton = FlatButton.new(self, "Find on AH", 84)
+        self.routeIcon = IconButton.new(self, 16, nil, "Interface\\Icons\\Ability_Rogue_Sprint")
+        self.routeIcon:SetScript("OnClick", function() app.routeCurrent() end)
+        self.routeIcon.tip = function() return { "Route there", "Mapzeroth plans the trip: flights, boats and your hearth." } end
+        self.pinIcon = IconButton.new(self, 16, "Waypoint-MapPin-ChatIcon", "Interface\\Icons\\INV_Misc_Map_01")
+        self.pinIcon:SetScript("OnClick", function() app.pinCurrent() end)
+        self.pinIcon.tip = function() return { "Map pin", "Posts a clickable map pin of this spot to chat." } end
+        self.ahButton = FlatButton.new(self, "Find on AH", 84, 20)
         self.ahButton:SetScript("OnClick", function()
             if self.ahItem then ah.search(self.ahItem) end
         end)
-        -- the party row: in a group each member and the step's quest, and Chat (the step to party
-        -- chat); with the step's quest in your log, Share: pushed to the party while someone lacks it
-        -- and it can be pushed, else opened in your quest log
-        self.partyText = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.partyText:SetWidth(TEXT_W - 180)
-        self.partyText:SetJustifyH("LEFT")
-        self.partyText:SetWordWrap(false)
-        self.chatButton = FlatButton.new(self, "Chat", 48, 20)
+        self.useAnchor = CreateFrame("Frame", nil, self)
+        self.useAnchor:SetSize(1, 26)
+        self.chatButton = IconButton.new(self, 20, nil, "Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
         self.chatButton:SetScript("OnClick", function() app.shareCurrent() end)
-        self.shareButton = FlatButton.new(self, "Share", 52, 20)
+        self.chatButton.tip = function() return { "Post to party chat", "The step with quest and item links and a map pin." } end
+        self.shareButton = IconButton.new(self, 20, nil, "Interface\\GossipFrame\\AvailableQuestIcon")
         self.shareButton:SetScript("OnClick", function()
             local q = self.shareQuest
             if not q then return end
             if self.sharePush then pushQuest(q) else openQuest(q) end
         end)
-        self.shareButton:HookScript("OnEnter", function()
+        self.shareButton.tip = function()
             local q = self.shareQuest
-            if not q then return end
-            GameTooltip:SetOwner(self.shareButton, "ANCHOR_TOP")
-            GameTooltip:AddLine(self.sharePush and `Share {questTitle(q)} with the party`
-                or `Open {questTitle(q)} in your quest log`)
-            GameTooltip:Show()
-        end)
-        self.shareButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
-        self.spawnButton = FlatButton.new(self, "Spawn", 54, 20)
+            if not q then return {} end
+            return { self.sharePush and `Share {questTitle(q)} with the party` or `Open {questTitle(q)} in your quest log` }
+        end
+        self.spawnButton = IconButton.new(self, 20, nil, "Interface\\Icons\\INV_Misc_Spyglass_02")
         self.spawnButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
         self.spawnButton:SetScript("OnClick", function(_: any, button: string)
             local mob = self.spawnMob
@@ -790,19 +795,15 @@ class StepCard extends Frame
             if not (mob and api) then return end
             if button == "RightButton" then api.clear() else api.mark(mob, true) end
         end)
-        self.spawnButton:HookScript("OnEnter", function()
+        self.spawnButton.tip = function()
             local mob = self.spawnMob
-            if not mob then return end
-            GameTooltip:SetOwner(self.spawnButton, "ANCHOR_TOP")
-            GameTooltip:AddLine(`Where {mob} spawns`)
-            GameTooltip:AddLine(`Click: mark its {spawnCount(mob)} spawn points on the map and minimap, and MobSpawns' arrow leads you through them (it waits out the respawn at the ones you've checked).`, 0.8, 0.8, 0.8, true)
-            GameTooltip:AddLine("Right-click: clear the marks.", 0.8, 0.8, 0.8)
-            GameTooltip:Show()
-        end)
-        self.spawnButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
-        self.nextButton = FlatButton.new(self, "Done >", 72)
-        self.back:SetScript("OnClick", function() app.step(-1) end)
-        self.pinButton:SetScript("OnClick", function() app.pinCurrent() end)
+            if not mob then return {} end
+            return { `Where {mob} spawns`,
+                `Click: mark its {spawnCount(mob)} spawn points on the map and minimap; MobSpawns' arrow leads you through them.`,
+                "Right-click: clear the marks." }
+        end
+        self.nextButton = FlatButton.new(self, "Skip >", 58, 18)
+        self.nextButton:SetPoint("TOPRIGHT", -8, -7)
         self.nextButton:SetScript("OnClick", function() app.step(1) end)
     end
 
@@ -814,10 +815,11 @@ class StepCard extends Frame
         return fs
     end
 
-    -- in a group: who has the step's quest (and how far, for members running ClaudeGuide) and Chat;
-    -- with the quest in your log, Share (push it while someone lacks it, else open it in the quest
-    -- log). Returns the row's height.
-    function partyRow(s: Step, y: number): number
+    -- The bottom row: the use-item button on the left, then each party member (a tick: has the
+    -- quest, a red cross: missing it, or their progress), and on the right the icons: Share (push
+    -- the quest while someone lacks it, else open it), Spawn and Chat. Returns its height (0 when
+    -- it has nothing to show).
+    function bottomRow(s: Step, y: number): number
         local grouped = IsInGroup()
         local q = (s.quest and onQuest(s.quest)) and s.quest or nil
         for _, part in ipairs(s.parts ?? {}) do
@@ -827,77 +829,68 @@ class StepCard extends Frame
         self.chatButton:SetShown(grouped)
         self.shareButton:SetShown(q ~= nil)
         self.spawnButton:SetShown(self.spawnMob ~= nil)
-        -- each member as a cell: a tick (has it), a red cross (missing it), or their progress
+        self.ahItem = (s.buy and ah.isOpen()) and s.item or nil
+        self.ahButton:SetShown(self.ahItem ~= nil)
         local cells: string[] = {}
-        local missing, total = 0, 0
+        local missing = 0
         if grouped then
             for _, m in ipairs(partyStatus(s)) do
-                total += 1
                 if m.missing then
                     missing += 1
                     cells[#cells + 1] = `{CROSS}|cffff6060{m.name}|r`
                 elseif m.text == "has quest" then
                     cells[#cells + 1] = `{CHECK}{m.name}`
                 else
-                    cells[#cells + 1] = `{WAIT}{m.name}  |cffb0b8c8{m.text}|r`
+                    cells[#cells + 1] = `{WAIT}{m.name} |cffb0b8c8{m.text}|r`
                 end
             end
         end
         self.shareQuest = q
         self.sharePush = q ~= nil and missing > 0 and canPush(q)
-        for k = #cells + 1, #self.memberFs do self.memberFs[k]:Hide() end
-        if not grouped and not q and not self.spawnMob then
-            self.partyText:Hide()
+        local hasUse = s.useItem ~= nil
+        if #cells == 0 and not (q or self.spawnMob or self.ahItem or hasUse or grouped) then
+            for _, fs in ipairs(self.memberFs) do fs:Hide() end
             return 0
         end
-        -- right to left: Chat, Share, Spawn (the ones that show)
+        -- icons, right to left
         local right: Frame? = nil
         local used = 0
-        for _, b in ipairs({ self.chatButton, self.shareButton, self.spawnButton }) do
+        for _, b in ipairs({ self.chatButton, self.spawnButton, self.shareButton, self.ahButton } :: Frame[]) do
             if b:IsShown() then
-                used += (b:GetWidth() ?? 0) + 6
                 b:ClearAllPoints()
                 if right then
                     b:SetPoint("RIGHT", right, "LEFT", -6, 0)
                 else
-                    b:SetPoint("TOPRIGHT", -12, -(y + 8))
+                    b:SetPoint("TOPRIGHT", -10, -(y + 3))
                 end
                 right = b
+                used += (b:GetWidth() ?? 0) + 6
             end
         end
-        -- the summary beside the buttons
-        if total > 0 then
-            local have = total - missing
-            local summary = missing == 0 and "|cff66dd77all have it|r"
-                or `{have}/{total}  ·  |cffff6060{missing} missing|r`
-            self.partyText:ClearAllPoints()
-            self.partyText:SetPoint("TOPLEFT", 12, -(y + 12))
-            self.partyText:SetWidth(math.max(40, TEXT_W - used - 4))
-            self.partyText:SetText(`|cffb0b8c8Party|r  {summary}`)
-            self.partyText:Show()
-        else
-            self.partyText:Hide()
-        end
-        local h = 8 + 20
-        -- the members in two columns under it
-        local colW = math.floor(TEXT_W / 2)
+        self.useAnchor:ClearAllPoints()
+        self.useAnchor:SetPoint("TOPLEFT", 3, -y)
+        -- the members, after the use-item button, wrapping before the icons
+        local x0 = hasUse and 12 + 32 or 12
+        local x, row = x0, 0
+        local maxX = CARD_W - 10 - used
         for k, cell in ipairs(cells) do
             local fs = self.memberFs[k]
             if not fs then
                 fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                 fs:SetJustifyH("LEFT")
                 fs:SetWordWrap(false)
-                fs:SetWidth(colW - 6)
                 self.memberFs[k] = fs
             end
-            local col, row = (k - 1) % 2, math.floor((k - 1) / 2)
-            fs:ClearAllPoints()
-            fs:SetPoint("TOPLEFT", 12 + col * colW, -(y + h + 4 + row * 15))
             fs:SetText(cell)
+            local w = math.ceil(fs:GetStringWidth())
+            if x > x0 and x + w > maxX then x, row = x0, row + 1 end
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", x, -(y + 8 + row * 15))
             fs:Show()
+            x += w + 12
         end
-        if #cells > 0 then h += 4 + math.ceil(#cells / 2) * 15 end
-        return h
+        for k = #cells + 1, #self.memberFs do self.memberFs[k]:Hide() end
+        return math.max(26, 8 + (row + 1) * 15 + 3)
     end
 
     -- the line rows from `y` down (6 px gap; another before the group's lines from `firstTogether`
@@ -990,13 +983,20 @@ class StepCard extends Frame
     function show(g: Guide, ei: number): number
         local s = (g.steps ?? {})[ei]
         local y = 32
+        self.spots = {}
+        self.flow:hide()
         if s then
             local k = KINDS[s.kind]
             self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
-            setTex(self.icon, k.icon)
+            local sq = stepQuest(s)
+            local dungeon = isDungeon(sq)
+            for _, part in ipairs(s.parts ?? {}) do
+                if isDungeon(part.quest) then dungeon = true end
+            end
+            if dungeon then setIcon(self.icon, DUNGEON_ATLAS, DUNGEON_FILE) else setTex(self.icon, k.icon) end
             local left = groupLeft(g, ei)
-            local any = left > 1 and `  ·  |cffb0b8c8{left} at once, any order|r` or ""
-            if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8one of {#s.spots} spots|r` end
+            local any = left > 1 and `  ·  |cffb0b8c8{left} at once|r` or ""
+            if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8{#s.spots} spots|r` end
             if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
             local num = 0
             for i = 1, ei do
@@ -1004,8 +1004,46 @@ class StepCard extends Frame
             end
             self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
-            self.text:SetText(linkQuests(s.text, g, stepQuest(s)))
-            y += self.text:GetStringHeight()
+            self.noteText = s.note
+            self.info:SetShown(s.note ~= nil)
+            -- live quest objectives and bag counts, then the rest of its any-order group (done at
+            -- the same time, so on the card too); mobs with a kill count each: when two or more
+            -- different ones have their own, each name in its objective line is a link to that one
+            local mobs = targetNames(g, ei)
+            local specs = objectiveSpecs(s)
+            local together = togetherLines(g, ei)
+            local firstTogether = #specs + 1
+            if #together > 0 then
+                specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
+                for _, line in ipairs(together) do specs[#specs + 1] = line end
+            end
+            local linked = linkNames(specs, mobs)
+            local nLinked = 0
+            for _ in pairs(linked) do nLinked += 1 end
+            if nLinked < 2 then
+                for _, spec in ipairs(specs) do spec.link = nil end
+                linked = {}
+            end
+            -- the text; the names of the other mobs and NPCs in it are target links
+            local text = linkQuests(s.text, g, sq)
+            local inText: { [string]: boolean } = {}
+            local named: string[] = {}
+            for _, n in ipairs(mobs) do
+                if not linked[n] and findName(s.text, n) then
+                    inText[n] = true
+                    named[#named + 1] = n
+                end
+            end
+            if #named > 0 then
+                self.text:Hide()
+                local h, spots = self.flow:layout(text, named, 12, y, TEXT_W)
+                for _, sp in ipairs(spots) do self.spots[#self.spots + 1] = sp end
+                y += h
+            else
+                self.text:SetText(text)
+                self.text:Show()
+                y += self.text:GetStringHeight()
+            end
             local effort = effortText(s, counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or nil)
             if effort then
                 self.effort:ClearAllPoints()
@@ -1024,68 +1062,39 @@ class StepCard extends Frame
             else
                 self.sync:Hide()
             end
-            if s.note then
-                self.note:ClearAllPoints()
-                self.note:SetPoint("TOPLEFT", 12, -(y + 4))
-                self.note:SetText(linkQuests(s.note, g))
-                self.note:Show()
-                y += 4 + self.note:GetStringHeight()
-            else
-                self.note:Hide()
-            end
-            -- live quest objectives and bag counts, then the rest of its any-order group (done at
-            -- the same time, so on the card too); a mob named in a line is a link that targets it
-            local specs = objectiveSpecs(s)
-            local together = togetherLines(g, ei)
-            local firstTogether = #specs + 1
-            if #together > 0 then
-                specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
-                for _, line in ipairs(together) do specs[#specs + 1] = line end
-            end
-            -- Mobs: when two or more different ones each have their own kill count, each name in
-            -- its objective line is a link that targets that one. Otherwise (one mob, or mobs that
-            -- all count the same, like any Centipaar for insect parts) one target button takes
-            -- whichever of them is around, and so do mobs no line names.
-            local mobs = targetNames(g, ei)
-            local linked = linkNames(specs, mobs)
-            local nLinked = 0
-            for _ in pairs(linked) do nLinked += 1 end
-            if nLinked < 2 then
-                for _, spec in ipairs(specs) do spec.link = nil end
-                linked = {}
-            end
-            self.spots = {}
             y = self:drawLines(specs, y, firstTogether)
+            -- mobs no text names: one link that takes whichever of them is around (they all count
+            -- the same, like any Centipaar for insect parts)
             local rest: string[] = {}
             for _, n in ipairs(mobs) do
-                if not linked[n] then rest[#rest + 1] = n end
+                if not linked[n] and not inText[n] then rest[#rest + 1] = n end
             end
-            self.bigTarget = #rest > 0 and rest or nil
-            self.chipRow:Hide()
+            if #rest > 0 then
+                local prefix = commonPrefix(rest)
+                local label = #rest == 1 and rest[1]
+                    or (prefix ~= "" and `{string.gsub(prefix, " $", "")} (any)` or `{rest[1]} +{#rest - 1}`)
+                local w = chipWidth(measurer(), label)
+                self.spots[#self.spots + 1] = { name = rest[1], names = #rest > 1 and rest or nil, label = label,
+                                                anchor = self, x = 10, y = y + 4, width = math.min(w, TEXT_W) }
+                y += 4 + CHIP_HEIGHT
+            end
+            -- where: the place, and Route / Pin icons right after it
             local located = s.map ~= nil and s.x ~= nil and s.y ~= nil
-            self.arrow:SetShown(located)
-            self.dist:SetShown(located)
             self.loc:SetShown(located)
-            self.pinButton:SetShown(located)
-            self.routeButton:SetShown(routeAvailable() and routeDest(g, ei) ~= nil)
-            self.ahItem = (s.buy and ah.isOpen()) and s.item or nil
+            self.pinIcon:SetShown(located)
+            self.routeIcon:SetShown(located and routeAvailable() and routeDest(g, ei) ~= nil)
             if located then
-                self.arrow:ClearAllPoints()
-                self.arrow:SetPoint("TOPRIGHT", -12, -(y + 6))
-                self.dist:ClearAllPoints()
-                self.dist:SetPoint("RIGHT", self.arrow, "LEFT", -6, 0)
                 self.loc:ClearAllPoints()
-                self.loc:SetPoint("LEFT", self, "TOPLEFT", 12, -(y + 6 + 18))
+                self.loc:SetPoint("TOPLEFT", 12, -(y + 9))
                 local t = target(g)
                 if t and (t :: any).isMob then
                     local mp = t :: any
-                    self.loc:SetText(string.format("|cffffd100Searching %s|r  %.1f, %.1f  |cff8890a0(%d of %d spots checked)|r",
+                    self.loc:SetText(string.format("|cffffd100Searching %s|r  %.1f, %.1f  |cff8890a0%d/%d|r",
                         mp.label, mp.x, mp.y, mp.checked, mp.total))
                 elseif t and (t :: any).isSpot then
                     local sp = t :: any
-                    local tail = sp.checked >= sp.total and `all {sp.total} checked` or `{sp.checked} of {sp.total} checked`
-                    self.loc:SetText(string.format("|cffffd100Spot %d of %d|r  %s  |cff8890a0(%s)|r", sp.n, sp.total,
-                        sp.label ?? string.format("%.1f, %.1f", sp.x, sp.y), tail))
+                    self.loc:SetText(string.format("|cffffd100Spot %d/%d|r  %s", sp.n, sp.total,
+                        sp.label ?? string.format("%.1f, %.1f", sp.x, sp.y)))
                 elseif t and (t :: any).isCave then
                     local cave = t :: any
                     self.loc:SetText(string.format("|cffffd100%s|r  %.1f, %.1f", cave.label, cave.x, cave.y))
@@ -1095,60 +1104,51 @@ class StepCard extends Frame
                 else
                     self.loc:SetText(string.format("%s  %.1f, %.1f", mapName(s.map :: number), s.x :: number, s.y :: number))
                 end
-                y += 6 + 36
+                local room = TEXT_W - 48
+                self.loc:SetWidth(math.min(room, math.ceil(self.loc:GetStringWidth()) + 1))
+                self.routeIcon:ClearAllPoints()
+                self.routeIcon:SetPoint("LEFT", self.loc, "RIGHT", 6, 0)
+                self.pinIcon:ClearAllPoints()
+                self.pinIcon:SetPoint("LEFT", self.routeIcon:IsShown() and self.routeIcon or self.loc, "RIGHT", 6, 0)
+                y += 9 + 16
             end
-            y += self:partyRow(s, y)
+            y += 6
+            y += self:bottomRow(s, y)
         else
             self.accent:SetColorTexture(0.4, 1, 0.45, 1)
             setTex(self.icon, DONE_ICON)
             self.kind:SetText("FINISHED")
             self.kind:SetTextColor(0.4, 1, 0.45)
+            self.info:Hide()
+            self.noteText = nil
             local nxt = app.nextGuide()
-            self.text:SetText(nxt and `Guide complete. Next in line: |cffffd100{nxt.title}|r (Next guide > under Guides).`
+            self.text:SetText(nxt and `Guide complete. Next: |cffffd100{nxt.title}|r`
                 or "Guide complete. Pick another one under Guides.")
+            self.text:Show()
             y += self.text:GetStringHeight()
             self.effort:Hide()
             self.sync:Hide()
-            self.note:Hide()
             self:drawLines({}, y, 1)
-            self.spots = {}
-            self.bigTarget = nil
-            self.chipRow:Hide()
-            self.arrow:Hide()
-            self.dist:Hide()
             self.loc:Hide()
-            self.pinButton:Hide()
-            self.routeButton:Hide()
+            self.pinIcon:Hide()
+            self.routeIcon:Hide()
             self.ahItem = nil
-            self.partyText:Hide()
+            self.ahButton:Hide()
             for _, fs in ipairs(self.memberFs) do fs:Hide() end
             self.chatButton:Hide()
             self.shareButton:Hide()
             self.shareQuest = nil
             self.spawnButton:Hide()
             self.spawnMob = nil
+            y += 6
         end
-        y += 10
-        self.back:ClearAllPoints()
-        self.back:SetPoint("TOPLEFT", 12, -y)
-        self.nextButton:ClearAllPoints()
-        self.nextButton:SetPoint("TOPRIGHT", -12, -y)
-        self.pinButton:ClearAllPoints()
-        self.pinButton:SetPoint("RIGHT", self.nextButton, "LEFT", -6, 0)
-        self.routeButton:ClearAllPoints()
-        self.routeButton:SetPoint("RIGHT", self.pinButton, "LEFT", -6, 0)
-        -- on a buy step with the Auction House open, Find on AH takes Route's place
-        self.ahButton:ClearAllPoints()
-        self.ahButton:SetPoint("RIGHT", self.pinButton:IsShown() and self.pinButton or self.nextButton, "LEFT", -6, 0)
-        self.ahButton:SetShown(self.ahItem ~= nil)
-        if self.ahItem then self.routeButton:Hide() end
         self.nextButton:SetShown(s ~= nil)
         -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
         if s then self.nextButton.label:SetText(tracked(s :: Step) and "Skip >" or "Done >") end
-        useButton():setItem(s and s.useItem, self.back)
-        placeChips((s and #self.spots > 0) and self.spots or nil)
-        targetButton():setTargets(s and self.bigTarget, self.back, (s and s.useItem) and 32 or 0)
-        local h = y + 22 + 12
+        useButton():setItem(s and s.useItem, self.useAnchor)
+        placeChips(#self.spots > 0 and self.spots or nil)
+        targetButton():setTargets(nil, nil, 0)     -- the card's targets are the names on it
+        local h = y + 8
         self:SetHeight(h)
         return h
     end
@@ -1448,8 +1448,7 @@ class GuideWindow extends Frame
             if i <= cur and #shown > 0 then curSlot = #shown end
         end
         local total = #shown
-        local sub = g.subtitle and `  ·  {g.subtitle}` or ""
-        self.sub:SetText(`Step {math.min(curSlot, total)} of {total}{sub}`)
+        self.sub:SetText(`Step {math.min(curSlot, total)} of {total}`)
         local ei = effective(g)
         self.shownStep = ei
         self.card:Show()
@@ -1461,7 +1460,7 @@ class GuideWindow extends Frame
             self.activePanel:ClearAllPoints()
             self.activePanel:SetPoint("TOPLEFT", self.card, "BOTTOMLEFT", 0, -6)
             self.activePanel:SetPoint("RIGHT", self.card, "RIGHT")
-            self.activeTitle:SetText(`|cffb0b8c8Also active here ({#act})|r  |cff8890a0click one to make it the main step|r`)
+            self.activeTitle:SetText(`|cffb0b8c8Also active|r  |cff8890a0{#act}|r`)
             for k, i in ipairs(act) do
                 local r = self.activeRows[k]
                 if not r then
@@ -1498,7 +1497,8 @@ class GuideWindow extends Frame
                     r = StepRow.new(self.child, k)
                     self.rows[k] = r
                 end
-                r:show(steps[i], stepDone(g, i), i == ei, i, k)
+                local lg = (progress(g).log ?? {})[i]
+                r:show(steps[i], stepDone(g, i), i == ei, i, k, lg ~= nil and lg.how == "skip")
             end
             for i = total + 1, #self.rows do self.rows[i]:Hide() end
             self.child:SetHeight(total * ROW_H)
@@ -1612,14 +1612,16 @@ export function toggle(show: boolean?)
     end
 end
 
--- the small arrow on the step card
-export function cardArrow(dist: number?, rot: number?, r: number, g: number, b: number)
-    if not (win and win:IsShown() and win.card:IsShown()) then return end
-    local card = win.card
-    card.arrow:SetVertexColor(r, g, b)
-    card.arrow:SetRotation(rot ?? 0)
-    card.arrow:SetAlpha(dist and 1 or 0.35)
-    card.dist:SetText(dist and string.format("%d yd", dist) or "|cff8890a0far|r")
+-- a quest's data arrived (its tag, for "[49D]"): look again, once for a burst of them
+local relook = false
+@event("QUEST_DATA_LOAD_RESULT")
+local function questData()
+    if relook then return end
+    relook = true
+    after(0.3, function()
+        relook = false
+        render()
+    end)
 end
 
 -- the secure buttons exist from load on: creating them later could land in combat, where it's blocked

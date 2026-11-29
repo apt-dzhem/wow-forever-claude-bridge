@@ -64,4 +64,4 @@ export function stepSync(g: Guide, s: Step | Goal): boolean
     return q ~= nil and isSync(g, q)
 end
 
-export const SYNC_TEXT = "Party sync: accept/start together, wait until everyone is ready"
+export const SYNC_TEXT = "Start together: wait for everyone"
