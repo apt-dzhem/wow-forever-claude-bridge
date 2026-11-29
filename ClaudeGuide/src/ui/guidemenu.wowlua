@@ -1,0 +1,110 @@
+-- The Guides menu beside the window: every guide with its progress, folders that expand in place
+-- (db.openFolders remembers which), Reset for the open guide, and the welcome screen.
+import db from "/db"
+import type Guide from "/types"
+import * as app from "/app"
+import guides from "/guides/index"
+import guideProgress, isChecklist, finished, CHECK from "/progress"
+import tree, counts as folderCounts from "/folders"
+import type Folder from "/folders"
+import ACCENT, Flat from "./style"
+import * as welcome from "./welcome"
+
+class MenuItem extends Button
+    label: FontString
+    action: (() -> ())?
+    keepOpen: boolean = false   -- folder rows: the menu stays open to show what they expand
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetSize(290, 20)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.label:SetPoint("LEFT", 6, 0)
+        self.label:SetPoint("RIGHT", -6, 0)
+        self.label:SetJustifyH("LEFT")
+        local hl = self:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+    end
+
+    @script("OnClick")
+    function clicked()
+        if not self.keepOpen then self:GetParent():Hide() end
+        if self.action then self.action() end
+    end
+end
+
+export class GuideMenu extends Frame
+    items: MenuItem[] = {}
+
+    constructor(owner: Frame)
+        super(nil, owner)
+        local look = Flat.new(self)
+        look:color({ 0.08, 0.09, 0.12, 0.98 }, { ACCENT[1], ACCENT[2], ACCENT[3], 0.6 })
+        self:SetPoint("TOPRIGHT", owner, "TOPLEFT", -4, 0)
+        self:SetFrameStrata("DIALOG")
+        self:Hide()
+    end
+
+    function refresh()
+        for _, it in ipairs(self.items) do it:Hide() end
+        local n = 0
+        local function add(label: string, action: () -> (), depth: number, keepOpen: boolean?)
+            n += 1
+            local it = self.items[n]
+            if not it then
+                it = MenuItem.new(self)
+                self.items[n] = it
+            end
+            it:SetPoint("TOPLEFT", 8, -8 - (n - 1) * 20)
+            it.label:ClearAllPoints()
+            it.label:SetPoint("LEFT", 6 + depth * 14, 0)
+            it.label:SetPoint("RIGHT", -6, 0)
+            it.label:SetText(label)
+            it.action = action
+            it.keepOpen = keepOpen == true
+            it:Show()
+        end
+        local function addGuide(g: Guide, depth: number)
+            local done, total = guideProgress(g)
+            local mark = db.current == g.id and "|cff59c7ff> |r" or "   "
+            if g.folder and finished(g) then
+                add(`{mark}{CHECK}|cff59d97f{g.title}|r`, function() app.select(g.id) end, depth)
+            else
+                add(`{mark}{g.title}  |cff8890a0{done}/{total}|r`, function() app.select(g.id) end, depth)
+            end
+        end
+        local function addFolder(f: Folder, depth: number)
+            local open = (db.openFolders ?? {})[f.path] == true
+            local done, total = folderCounts(f)
+            local sign = open and "[-]" or "[+]"
+            add(`|cffffd100{sign} {f.name}|r  |cff8890a0{done}/{total} done|r`, function()
+                db.openFolders = db.openFolders ?? {}
+                db.openFolders[f.path] = not open or nil
+                self:refresh()
+            end, depth, true)
+            if not open then return end
+            for _, g in ipairs(f.guides) do addGuide(g, depth + 1) end
+            for _, sub in ipairs(f.folders) do addFolder(sub, depth + 1) end
+        end
+        local root = tree(guides)
+        for _, g in ipairs(root.guides) do addGuide(g, 0) end
+        for _, f in ipairs(root.folders) do addFolder(f, 0) end
+        local g = app.current()
+        if g and not isChecklist(g) then
+            add("|cffff7070Reset this guide's progress|r", function() app.reset() end, 0)
+        end
+        add("|cff59c7ffWelcome & addons|r", function() welcome.show() end, 0)
+        self:SetSize(306, 16 + n * 20)
+    end
+
+    function toggle()
+        if self:IsShown() then
+            self:Hide()
+        else
+            self:refresh()
+            self:Show()
+        end
+    end
+end
+
