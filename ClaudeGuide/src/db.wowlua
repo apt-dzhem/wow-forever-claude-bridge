@@ -9,6 +9,18 @@ export interface Point
     y: number
 end
 
+-- How a step ended, for looking back at a run (which steps were really done, which skipped, how
+-- long each took): `how` is "done" (finished by itself: quest state, bags, arrival, take-off),
+-- "manual" (Done on a step that can't tell), "skip" (Skip on a step that could have finished by
+-- itself), "passed" (didn't apply to this character) or "jumped" (left behind when a later step's
+-- quest moved on); `t` is time(), `lvl` and `xp` the character's level and XP into it then.
+export interface StepLog
+    how: string
+    t: number
+    lvl: number
+    xp: number
+end
+
 export interface Progress
     cur: number
     done: { [number]: boolean }
@@ -16,6 +28,7 @@ export interface Progress
     kills?: { [number]: number }  -- step index -> kills counted on it (kills.wowlua)
     killXP?: { [number]: number } -- step index -> the XP of those kills
     caveIn?: string               -- the cave you've gone into (nav.caveKey), until a step outside
+    log?: { [number]: StepLog }   -- step index -> how and when it ended
 end
 
 export type AutoQuestMode = "guide" | "all" | "off"

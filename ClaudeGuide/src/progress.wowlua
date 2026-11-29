@@ -21,6 +21,30 @@ export function progress(g: Guide): Progress
     return p
 end
 
+-- A step that can finish by itself (quest state, bags, level, arrival or take-off): its button
+-- skips it. The others (a plain "do") only finish with the button: Done.
+export function tracked(s: Step): boolean
+    return s.quest ~= nil or s.item ~= nil or s.level ~= nil
+        or ((s.kind == "go" or s.kind == "fly") and s.map ~= nil and s.x ~= nil)
+end
+
+-- Step `i` is behind you, ended `how` (StepLog); the first ending is the one kept.
+export function finish(g: Guide, i: number, how: string)
+    local p = progress(g)
+    p.done[i] = true
+    p.log = p.log ?? {}
+    if not p.log[i] then
+        p.log[i] = { how = how, t = time(), lvl = UnitLevel("player"), xp = UnitXP("player") }
+    end
+end
+
+-- Step `i` is in play again (Back, or a click on an earlier step).
+export function unfinish(g: Guide, i: number)
+    local p = progress(g)
+    p.done[i] = nil
+    if p.log then p.log[i] = nil end
+end
+
 export function isChecklist(g: Guide?): boolean
     return g ~= nil and g.mode == "checklist"
 end

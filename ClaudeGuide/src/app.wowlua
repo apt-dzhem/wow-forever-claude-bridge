@@ -3,7 +3,7 @@ import db from "/db"
 import findGuide from "/guides/index"
 import type Guide from "/types"
 import type Progress from "/db"
-import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, retired from "/progress"
+import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked from "/progress"
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
@@ -36,7 +36,7 @@ end
 local function passSkipped(g: Guide, p: Progress)
     local n = #(g.steps ?? {})
     while p.cur <= n and skipped(g, p.cur) do
-        p.done[p.cur] = true
+        finish(g, p.cur, "passed")
         p.cur += 1
     end
 end
@@ -76,14 +76,16 @@ export function advance()
                     break
                 end
             end
-            for j = p.cur, stop - 1 do p.done[j] = true end
+            for j = p.cur, stop - 1 do
+                finish(g, j, skipped(g, j) and "passed" or (stepDone(g, j) and "done" or "jumped"))
+            end
             p.cur = stop
             break
         end
     end
     -- remember passed steps, so spending an item later doesn't un-tick them
     while p.cur <= #steps and (skipped(g, p.cur) or stepDone(g, p.cur)) do
-        p.done[p.cur] = true
+        finish(g, p.cur, skipped(g, p.cur) and "passed" or "done")
         p.cur += 1
     end
     if p.cur ~= start then
@@ -105,23 +107,27 @@ export function advance()
     end
 end
 
--- Done (+1) or Back (-1).
+-- Skip/Done (+1) or Back (-1). The button skips a step that can finish by itself and is Done on
+-- one that can't (progress.tracked); the step's log says which.
 export function step(delta: number)
     local g = current()
     if not g or isChecklist(g) then return end
     local p = progress(g)
     local steps = g.steps ?? {}
     if delta > 0 and p.cur <= #steps then
-        passSkipped(g, p)               -- Done is for the step on the card: the first that applies
+        passSkipped(g, p)               -- the button is for the step on the card: the first that applies
         if p.cur <= #steps then
-            p.done[p.cur] = true
+            local s = steps[p.cur]
+            finish(g, p.cur, stepDone(g, p.cur) and "done" or (tracked(s) and "skip" or "manual"))
             p.cur += 1
         end
         -- then past what's already finished (as before) or doesn't apply (remembered as passed)
         while p.cur <= #steps do
             if skipped(g, p.cur) then
-                p.done[p.cur] = true
-            elseif not stepDone(g, p.cur) then
+                finish(g, p.cur, "passed")
+            elseif stepDone(g, p.cur) then
+                finish(g, p.cur, "done")
+            else
                 break
             end
             p.cur += 1
@@ -131,7 +137,7 @@ export function step(delta: number)
         local i = p.cur - 1
         while i >= 1 and skipped(g, i) do i -= 1 end
         if i >= 1 then
-            for j = i, p.cur - 1 do p.done[j] = nil end
+            for j = i, p.cur - 1 do unfinish(g, j) end
             p.cur = i
             p.via[i] = nil
         end
@@ -145,10 +151,10 @@ export function jump(i: number)
     local p = progress(g)
     -- back to an earlier step: the skipped steps in between are looked at again on the way
     for j = i + 1, p.cur - 1 do
-        if skipped(g, j) then p.done[j] = nil end
+        if skipped(g, j) then unfinish(g, j) end
     end
     p.cur = i
-    p.done[i] = nil
+    unfinish(g, i)
     p.via[i] = nil
     enterStep(g)
 end

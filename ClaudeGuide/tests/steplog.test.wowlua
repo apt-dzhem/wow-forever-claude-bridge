@@ -1,0 +1,52 @@
+-- The card's button is Skip on a step that finishes by itself and Done on one that can't, and
+-- progress.log keeps how every step ended.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import db from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+end
+
+@test("Skip on a tracked step, Done on a plain one, and the log says done, skip, manual or passed")
+local function stepLog()
+    table.insert(guides, { id = "test-log", title = "Test log", steps = {
+        { kind = "accept", quest = 9101, text = "Accept A" },
+        { kind = "do", text = "Open the box" },
+        { kind = "accept", quest = 9102, text = "Accept B" },
+        { kind = "do", text = "Druid only", classes = { "DRUID" } },
+        { kind = "accept", quest = 9103, text = "Accept C" },
+        { kind = "do", text = "end" },
+    } })
+    mock.setPlayer({ class = "PRIEST" })
+    app.select("test-log", true)
+    local g = app.current() :: any
+    mock.waitFrames(1)
+    local button = _G.ClaudeGuideFrame.card.nextButton
+    expect(button.label:GetText()).toBe("Skip >")
+    app.step(1)                              -- skipped A
+    mock.waitFrames(1)
+    expect(button.label:GetText()).toBe("Done >")
+    app.step(1)                              -- opened the box
+    w.onQuest[9102] = true                   -- accepted B: done by itself, the druid step passed
+    app.advance()
+    local log = progress(g).log
+    expect(log[1].how).toBe("skip")
+    expect(log[2].how).toBe("manual")
+    expect(log[3].how).toBe("done")
+    expect(log[4].how).toBe("passed")
+    expect(type(log[1].t)).toBe("number")
+    expect(progress(g).cur).toBe(5)
+    app.step(-1)                             -- back over the passed druid step to B: in play again
+    expect(log[3]).toBe(nil)
+    table.remove(guides)
+end

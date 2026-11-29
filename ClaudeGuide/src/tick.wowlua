@@ -3,7 +3,7 @@
 -- group is nearest.
 import isLoaded from "/db"
 import * as app from "/app"
-import progress, isChecklist from "/progress"
+import progress, isChecklist, finish from "/progress"
 import target, heading, effective, viaTarget, caveKey from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
@@ -64,7 +64,7 @@ export function tick()
     local step = (g.steps ?? {})[ei]
     local p = progress(g)
     if flew(step) then
-        p.done[ei] = true
+        finish(g, ei, "done")
         app.advance()
         return
     end
@@ -94,7 +94,7 @@ export function tick()
             app.render()
         end
     elseif close and s and s.kind == "go" then
-        p.done[ei] = true
+        finish(g, ei, "done")
         app.advance()
     elseif window.isShown() and window.shownStep() and window.shownStep() ~= ei then
         app.render()  -- another step of the group is nearest now

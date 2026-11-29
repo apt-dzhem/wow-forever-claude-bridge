@@ -3,7 +3,7 @@ import db from "/db"
 import type Guide, Step, Goal from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, skipped, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT from "/progress"
+import progress, stepDone, skipped, tracked, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
@@ -642,6 +642,8 @@ class StepCard extends Frame
         self.ahButton:SetShown(self.ahItem ~= nil)
         if self.ahItem then self.routeButton:Hide() end
         self.nextButton:SetShown(s ~= nil)
+        -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
+        if s then self.nextButton.label:SetText(tracked(s :: Step) and "Skip >" or "Done >") end
         useButton():setItem(s and s.useItem, self.back)
         if s and self.chipNames then
             targetButton():setTargets(nil, nil, 0)
