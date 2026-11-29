@@ -1,0 +1,326 @@
+# Writing guides
+
+A guide is a typed table in `ClaudeGuide/src/guides/`. The compiler checks every guide against the schema in [`src/types.wowlua`](../src/types.wowlua) when it builds, so a typo (a wrong kind, a misspelled field) is a build error instead of a broken step in the game. The tests then open every guide and draw every step.
+
+- [A first guide](#a-first-guide)
+- [Guide fields](#guide-fields)
+- [Steps](#steps)
+- [How a step finishes](#how-a-step-finishes)
+- [Text, notes and links](#text-notes-and-links)
+- [Places: map, checkpoints, caves and spots](#places-map-checkpoints-caves-and-spots)
+- [One step per NPC: parts](#one-step-per-npc-parts)
+- [Conditions: classes, onlyIf and optional](#conditions-classes-onlyif-and-optional)
+- [Any-order groups](#any-order-groups)
+- [Buttons: targets, useItem and buy](#buttons-targets-useitem-and-buy)
+- [Effort hints](#effort-hints)
+- [Party quests: sync](#party-quests-sync)
+- [Dungeon checklists](#dungeon-checklists)
+- [Folders, Next guide and one-time guides](#folders-next-guide-and-one-time-guides)
+- [Getting the facts](#getting-the-facts)
+- [Check and test](#check-and-test)
+
+## A first guide
+
+One guide per file. The file exports `guide`:
+
+```wowlua
+-- src/guides/my_chain.wowlua
+import DUSTWALLOW from "/maps"
+import type Guide from "/types"
+
+export const guide: Guide = {
+    id = "my-chain",
+    title = "My quest chain",
+    folder = "Quests",
+    minLevel = 35, maxLevel = 45,
+    steps = {
+        { kind = "accept", quest = 12345, map = DUSTWALLOW, x = 35.0, y = 46.4,
+          text = "Accept |cffffd100First Quest|r from Some Npc", targets = { "Some Npc" } },
+        { kind = "complete", quest = 12345, map = DUSTWALLOW, x = 43.6, y = 34.2,
+          text = "Kill 8 Swamp Lurkers", targets = { "Swamp Lurker" }, kills = 8 },
+        { kind = "turnin", quest = 12345, map = DUSTWALLOW, x = 35.0, y = 46.4,
+          text = "Turn in |cffffd100First Quest|r to Some Npc", targets = { "Some Npc" } },
+    },
+}
+```
+
+Then list it in [`src/guides/index.wowlua`](../src/guides/index.wowlua): import it and add it to `guides`. The order of that list is the order of `/cg list` and the Guides menu, the order of guides inside a folder, and the order Next guide follows.
+
+```wowlua
+import guide as myChain from "./my_chain"
+
+export const guides: Guide[] = {
+    -- ...
+    myChain,
+}
+```
+
+Map constants (uiMapIDs) live in [`src/maps.wowlua`](../src/maps.wowlua). Add the ones you need.
+
+## Guide fields
+
+| Field | Type | What it does |
+|-------|------|--------------|
+| `id` | string | Unique. `/cg <id>` opens the guide, and progress is saved under it. A new id opens by itself after an update (see `minLevel`). |
+| `title` | string | Shown in the header, the Guides menu and `/cg list`. |
+| `subtitle` | string | Optional line about the guide. |
+| `mode` | `"steps"` or `"checklist"` | `"steps"` (the default) shows one step at a time. `"checklist"` shows every goal at once. |
+| `steps` | Step[] | The steps of a steps guide. |
+| `goals` | Goal[] | The quests of a checklist. |
+| `folder` | string | `"Endgame/Attunements"`: the folder in the Guides menu, nested by `/`. |
+| `oneTime` | boolean | The guide closes and drops out of the lists once every step is done. |
+| `minLevel`, `maxLevel` | number | A new guide only opens by itself on a character in this range. Others are announced in chat. |
+| `autoZone` | string | A checklist opens when you enter this zone, subzone or instance (the exact name). |
+| `instanceID` | number | ...or this instance, whatever its name (the 8th value of `GetInstanceInfo()`). |
+
+After an update, the last new guide that fits the character's level opens by itself. A guide without a range always fits, so give every levelling guide a range.
+
+## Steps
+
+Every step has a `kind` and a `text`. The other fields are optional.
+
+| Kind | Use it for |
+|------|------------|
+| `go` | Walk or ride somewhere. |
+| `fly` | Take a flight. Put the spot on the departure flight master. |
+| `talk` | Talk to an NPC, or a visit with several quests (see [parts](#one-step-per-npc-parts)). |
+| `accept` | Accept a quest. |
+| `complete` | Finish a quest's objectives, or one of them. |
+| `turnin` | Hand a quest in. |
+| `do` | Anything else: buy, craft, train, use something. |
+
+| Field | Type | What it does |
+|-------|------|--------------|
+| `text` | string | What to do. See [Text, notes and links](#text-notes-and-links). |
+| `note` | string | A tip in the card's info icon. |
+| `quest` | number | The quest ID the step is about. |
+| `obj` | number | One objective of `quest`, by its position in the quest log (1, 2, ...). |
+| `item`, `count` | number | An item to collect and how many (default 1). The card shows the bag count. |
+| `itemName` | string | The item's name until the client has it. |
+| `level` | number | Done once the character reaches this level (grinding, trainer timing). |
+| `map`, `x`, `y` | number | Where it happens: a uiMapID and 0-100 map coordinates. |
+| `radius` | number | Yards that count as arrived on a `go` step (default 12). |
+| `via` | Via[] | Checkpoints before the spot. |
+| `cave` | Cave | The spot is inside this cave. |
+| `spots` | StepSpot[] | Several possible places for the step. |
+| `parts` | StepPart[] | Several quests at one NPC. |
+| `group` | string | Neighbouring steps with one group: any order, nearest first. |
+| `targets` | string[] | Mobs or NPCs to target. |
+| `useItem` | number | A button that uses this item. |
+| `buy` | boolean | An Auction House purchase of `item`. |
+| `classes` | string[] | Only for these classes. |
+| `onlyIf` | Cond | Only while this holds. |
+| `optional` | boolean | Low value: skipped in lean mode. |
+| `xp`, `kills`, `drop` | number | Effort hints on the card. |
+| `sync` | boolean | The party starts it together: never auto accepted or handed in. |
+
+## How a step finishes
+
+| Kind | Finishes when |
+|------|---------------|
+| `accept` | The quest is in the log (or already handed in). |
+| `turnin` | The quest is handed in. |
+| `complete` | All objectives are done, or just objective `obj`. |
+| `go` | You arrive within `radius` yards, or its `obj` is done. |
+| `fly` | You take off while it's the current step, or you land 200+ yards from its flight master. Arriving at the flight master doesn't finish it. |
+| `do` | Its quest is complete, or its `obj` is done. |
+| any | Its quest is handed in, `item` reaches `count` in the bags, or the character reaches `level`. |
+
+A `do` step with none of these needs the player's **Done** button. On every other step the button reads **Skip**. Prefer a step that tracks itself: give it an `item`, an `obj` or a `level`.
+
+A later quest step that is already done moves the guide past the steps before it, but never past an unfinished step that checks the bags (crafting, shopping) or a trip still needed to get there. A travel step (a `go` or `fly` with no quest, item, level or targets) is skipped once everything it leads to is done, or when you're already where it goes. With Mapzeroth installed, it plans the travel and those steps leave the list.
+
+## Text, notes and links
+
+- Write quest names in gold: `|cffffd100Quest Name|r`. The window turns them into links that open the quest, with a level tag such as `[49D]`. Use gold for quest names only, never for items or places.
+- A gold name links to its quest when the guide has a step for that quest, the quest is in the log, or the text names only that one quest on a step with `quest`.
+- Write NPC and mob names from `targets` exactly as the game spells them ("Accept X from Some Npc"). Each name in the text becomes a target link.
+- Keep `note` short. It only shows in the info icon's tooltip, so put what matters in `text`.
+- Coordinates are 0-100 percentages on a uiMapID. To read your own spot in the game:
+
+  ```
+  /run local m=C_Map.GetBestMapForUnit("player") local p=C_Map.GetPlayerMapPosition(m,"player") print(m, p.x*100, p.y*100)
+  ```
+
+## Places: map, checkpoints, caves and spots
+
+**Checkpoints (`via`).** Add them whenever the straight line crosses mountains, cliffs, deep water, a building or a multi-floor building. They are walked in order before the step's spot. Reaching a later checkpoint skips ahead.
+
+| Via field | What it does |
+|-----------|--------------|
+| `x`, `y` | The checkpoint. |
+| `map` | Defaults to the step's map. |
+| `text` | Shown on the card ("Ramp up"). |
+| `radius` | Yards that count as reached (default 15). |
+
+**Caves (`cave`).** On every step whose spot is inside a cave, mine, hive or tunnel. The arrow points at the entrance until you're inside, then at the spot. The step's `via` checkpoints come after the entrance: the way on inside. You count as inside once you came within `radius` yards of the entrance (or of the spot), on this step or an earlier step in the same cave, or when your subzone is the cave's `name`. That sticks, also through a reload, until the guide moves on to a step in the open or in another cave.
+
+| Cave field | What it does |
+|------------|--------------|
+| `x`, `y` | The entrance. |
+| `map` | Defaults to the step's map. |
+| `name` | The cave's own subzone name, as the game shows it inside. |
+| `radius` | Yards, default 15. |
+
+**Spots (`spots`).** One step that can happen at several places: an NPC with spawn spots, a rare's patrol, mob camps. Write one step, never several identical steps. The card says "5 spots", the arrow goes to the nearest spot not checked yet, and reaching a spot checks it. A `go` step without an objective is done at any of them. Keep `map`, `x`, `y` on the step as the first spot.
+
+| Spot field | What it does |
+|------------|--------------|
+| `x`, `y` | The spot. |
+| `map` | Defaults to the step's map. |
+| `text` | Shown on the card. |
+| `radius` | Yards that count as checked (default 20). |
+
+**Mob search.** A step with `targets` and `kills` (not an accept, turn-in, talk, fly or sync step) makes the arrow search the mobs' spawn and patrol points on the step's map, nearest first, when MobSpawns is installed. A step with `kills = 1` searches only the mob its text names, and its card gets the Spawn icon for that mob.
+
+## One step per NPC: parts
+
+Several hand-ins and accepts at one NPC are one step with `parts`. Use kind `accept` or `turnin` when every part is that kind, else `talk`. Put the NPC in `targets`.
+
+```wowlua
+{ kind = "talk", map = DUSTWALLOW, x = 35.0, y = 46.4, targets = { "Some Npc" },
+  text = "Hand in and pick up at Some Npc",
+  parts = {
+      { kind = "turnin", quest = 12345, text = "Turn in |cffffd100First Quest|r", xp = 2100 },
+      { kind = "accept", quest = 12346, text = "Accept |cffffd100Second Quest|r", onlyIf = { done = { 12345 } } },
+      { kind = "turnin", quest = 12350, text = "Turn in |cffffd100Side Quest|r", onlyIf = { ready = { 12350 } } },
+  } },
+```
+
+| Part field | What it does |
+|------------|--------------|
+| `kind` | `"accept"` or `"turnin"`. |
+| `quest` | The quest ID. |
+| `text` | The part's line on the card. |
+| `note`, `xp` | As on a step. |
+| `classes`, `onlyIf`, `optional`, `sync` | As on a step, for this part only. |
+
+The step is done when every part that applies is. It applies while any part does. The card lists each part with a tick, or the reason it can't be done yet ("not finished: 3/8", "after First Quest"). Auto quest takes each part.
+
+## Conditions: classes, onlyIf and optional
+
+A step (or part, or goal) that doesn't apply is skipped everywhere: it's never the current step, the arrow and routes never lead to it, it's left out of the list and the counts, and auto quest leaves its quest alone (unless another step that applies names the same quest). Conditions are checked again whenever the guide moves on: quest log, zone and bag changes, turn-ins, level-ups and lean mode. Once the guide has passed a skipped step it stays passed, even if it applies later.
+
+`classes = { "DRUID", "PRIEST" }` takes the game's class tokens.
+
+`onlyIf` is a `Cond`. Every field you give must hold, and a list holds when it holds for every quest in it:
+
+| Cond field | Holds when |
+|------------|------------|
+| `onQuest = { ids }` | Every listed quest is in the log. |
+| `done = { ids }` | Every listed quest is handed in. |
+| `notDone = { ids }` | None of them is handed in. |
+| `ready = { ids }` | Every listed quest is in the log and complete. |
+| `minLevel`, `maxLevel` | The character's level is in range. |
+| `zone` | You're in this zone, subzone or map: its name, or its uiMapID as text (`"1445"`). |
+| `notZone` | You're not (a trip you can skip when you're already there). |
+| `hasItem` | This item is in the bags. With `hasCount`, at least that many. |
+| `noItem` | This item isn't in the bags. |
+
+Common uses:
+
+- A hand-in of a quest that may not be done yet: `onlyIf = { ready = { 12350 } }`.
+- A catch-up step for a quest the player may have: `onlyIf = { onQuest = { 12350 } }`.
+- A step that needs an item: `onlyIf = { hasItem = 4567, hasCount = 5 }`. Never write "press Done if you don't have X".
+
+`optional = true` marks a low-value step. Lean mode (on by default, `/cg lean`) skips it like a step whose conditions don't hold. A complete optional quest is still handed in when the player talks to its NPC.
+
+## Any-order groups
+
+Give neighbouring steps the same `group` when they can be done in any order ("kill at A and collect at B"). The card shows the nearest unfinished one with the others under "At the same time", and the arrow points at the nearest. Skip on a grouped step also skips the group's other steps for the same quest and objective.
+
+## Buttons: targets, useItem and buy
+
+- `targets = { "Mob Name" }`: names in the text become target links. Clicking one targets that mob or NPC when it's nearby and marks it with a cross. Names the text doesn't contain get one link under the text.
+- `useItem = itemID`: a button that uses the item. Use it on every step that says "use X".
+- `buy = true` with `item` and `count`: while the Auction House is open, the card shows **Find on AH**, which searches the item (in Auctionator, else the Blizzard Buy tab).
+
+## Effort hints
+
+`kills`, `xp` and `drop` show on the card as "~12 kills · 1450 XP @25%", so the player can tell what a step costs and what it's worth. `drop` is the item's drop chance in percent. Kills on the current step are counted from the XP messages: kills of its `targets`, or any kill on a step with `kills` but no targets. The card then shows "5/12 kills".
+
+## Party quests: sync
+
+`sync = true` marks a quest the whole party has to accept or start at the same moment: escorts, timed or summoned events, arena fights. Auto quest never accepts or hands it in, in any mode, and the card says "Start together: wait for everyone". Quests the client tags as escorts, or whose objectives escort or protect someone, count as sync without it, but mark them anyway.
+
+## Dungeon checklists
+
+A checklist (`mode = "checklist"`) shows every goal at once with live objectives. Use it for "do every quest in this dungeon". Order the goals along the route through the dungeon, and give the guide `autoZone` (and `instanceID`) so it opens by itself.
+
+```wowlua
+export const guide: Guide = {
+    id = "my-dungeon", title = "My Dungeon quests", mode = "checklist",
+    folder = "Dungeons/My Dungeon", autoZone = "My Dungeon",
+    goals = {
+        { quest = 12345, title = "First Quest", tip = "Drops from the first boss",
+          pickup = "Some Npc, outside the gate", turnin = "Some Npc",
+          map = DUSTWALLOW, x = 39.2, y = 86.3,
+          tmap = DUSTWALLOW, tx = 39.2, ty = 86.3,
+          items = { { id = 4567, name = "Quest Helper Item", count = 1 } },
+          reminders = { { on = "kill", name = "First Boss", text = "Loot the head", item = 4568 } } },
+    },
+}
+```
+
+| Goal field | What it does |
+|------------|--------------|
+| `quest`, `title` | The quest and its name. |
+| `tip` | A line on the card. |
+| `pickup`, `turnin` | Who and where: shown while it's to pick up or to hand in. |
+| `map`, `x`, `y` | The pickup spot: the arrow goes there while the quest isn't in the log. |
+| `tmap`, `tx`, `ty` | The turn-in spot: the arrow goes there once it's ready. |
+| `startsInside` | The quest starts inside the dungeon. |
+| `turninInside` | It's handed in inside (a `turnin` text saying "inside" counts too). Listed under "Hand in before you leave". |
+| `spots` | Places for the quest in the zone. |
+| `reminders` | Alerts at the right moment. |
+| `items` | Bag checks: `{ id, name, count }`. |
+| `targets`, `useItem` | Target and use-item buttons while the quest is in progress. |
+| `rooms` | Dungeon rooms (subzone names) where it happens: sorted first while you're in one. |
+| `classes`, `onlyIf`, `optional`, `sync`, `xp`, `kills`, `drop` | As on a step. |
+
+**Spots** on a goal: `{ x, y, map, text, obj, item, count, needs, radius }`. The arrow points at the nearest unfinished spot of any quest in progress. A spot is done when its objective `obj` or its `item` is, and `needs = itemID` holds it back until you have that item. The game gives no position inside instances, so spots only help in the open world and outer areas.
+
+**Reminders** on a goal: a raid warning, a chat line and a sound.
+
+| Reminder field | What it does |
+|----------------|--------------|
+| `on` | `"unit"`: you target, mouse over or see the nameplate of `name` (a boss pull counts). `"kill"`: you kill it. `"zone"`: you enter the subzone `name`. |
+| `name` | The exact unit or subzone name. |
+| `text` | What to do now. |
+| `item` | Quiet once you have this item. |
+| `obj` | Quiet once this objective is done. |
+| `needs` | Only once you have this item. |
+| `missing` | Only while the quest isn't in the log (quests that start inside; mark the goal `startsInside`). |
+| `ready` | Still fires when the quest is ready to hand in (hand-in reminders). |
+| `onlyReady` | Fires only when the quest is ready to hand in. |
+| `active` | Fires only while the quest is in the log and not yet ready. |
+
+Each reminder fires once per visit (a loading screen starts a new one). Give every in-dungeon interaction a reminder: items to click, NPCs to talk to after a boss, quest items to loot from a boss, spirits to use an item on.
+
+Include the quests that start inside, and only one faction's versions of a quest.
+
+## Folders, Next guide and one-time guides
+
+Give every guide a `folder` ("Dungeons/Blackrock Depths", "Levelling/Orc Hunter speedrun", "Quests", "Professions", "Reputation", "Endgame/Attunements"). The Guides menu nests folders by `/`. Inside a folder a finished steps guide goes straight on to the next steps guide in list order, and the header's Next guide button jumps there any time. So list a folder's guides in play order in `index.wowlua`. A finished guide in a folder stays listed with a tick.
+
+`oneTime = true` suits one-off errands ("go get quest X"): once every step is done, the guide closes and drops out of the lists (in a folder it stays with a tick).
+
+## Getting the facts
+
+Never guess quest IDs or coordinates.
+
+- Quest IDs, NPCs and their spots: in the game, [Wowhead](https://www.wowhead.com/), and the Questie and ForeverQuest databases in your `AddOns` folder.
+- Objective order for `obj`: the order the quest log lists them.
+- If a spot is still a guess, say so in the note: "Approximate spot: ...".
+- Route around terrain with `via` rather than letting the arrow point through a mountain.
+
+## Check and test
+
+Run these at the repository root (see [the root README](../../README.md#for-developers) for installing wowlua):
+
+```sh
+wowlua check    # type-checks every guide against the schema: must report 0 errors
+wowlua test     # every guide opens and draws every step, every reminder fires, and the engine's tests
+```
+
+`wowlua build --release` makes the build players get, in `dist/release/`. `wowlua dev` builds, watches and copies the addon into your game while you work.
