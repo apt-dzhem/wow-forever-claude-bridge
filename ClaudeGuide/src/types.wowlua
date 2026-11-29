@@ -12,6 +12,18 @@ export interface Via
     radius?: number     -- yards, default 15
 end
 
+-- When a step applies (Step.onlyIf). Every field given must hold, and a list holds when it holds
+-- for each quest in it. A quest counts as turned in the way the rest of the engine counts it:
+-- flagged completed and no longer in the log.
+export interface Cond
+    onQuest?: number[]  -- every listed quest is in the log
+    done?: number[]     -- every listed quest is turned in
+    notDone?: number[]  -- none of these is turned in
+    ready?: number[]    -- every listed quest is in the log and complete (ready to hand in)
+    minLevel?: number   -- character level >= minLevel
+    maxLevel?: number   -- character level <= maxLevel
+end
+
 -- One step of a steps guide. How it finishes on its own:
 --   accept    the quest is in the log
 --   turnin    the quest is handed in
@@ -20,6 +32,17 @@ end
 --   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
 --             reaches `level`
 -- A "do" step with none of those needs the Done button.
+--
+-- Conditional steps: `classes` and `onlyIf` limit a step to some characters, or to some moments.
+-- A step that doesn't apply is skipped: it's never the current step (Done/Back step over it),
+-- the arrow, checkpoints and Mapzeroth routes never lead to it, it's left out of the step list
+-- and the progress counts (/cg list), and auto accept/turn-in leaves its quest alone (unless
+-- another step that does apply names the same quest). They're checked again whenever the guide
+-- moves on: quest log changes, turn-ins and level-ups. Once the guide has moved past a skipped
+-- step it stays passed, even if it applies later; Back or clicking an earlier step brings it
+-- back into play. Steps without these fields always apply.
+--   { kind = "accept", quest = 12345, classes = { "DRUID" }, text = "Accept the druid quest" }
+--   { kind = "turnin", quest = 23456, onlyIf = { ready = { 23456 } }, text = "Turn in X if it's done" }
 export interface Step
     kind: StepKind
     text: string
@@ -39,6 +62,8 @@ export interface Step
     y?: number
     radius?: number
     via?: Via[]
+    classes?: string[]  -- classFile tokens ("DRUID", "PRIEST", ...): step only for these classes
+    onlyIf?: Cond       -- step only applies while this holds
 end
 
 -- A place in a checklist's zone for one quest. Done once objective `obj` or `item` is;
