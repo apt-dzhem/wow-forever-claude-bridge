@@ -93,3 +93,15 @@ local function dungeonDoorKept()
     expect(handedOver(g, door)).toBe(false)        -- the door stays
     G.MapzerothAPI = nil
 end
+
+@test("a long step name for Mapzeroth is cut between characters")
+local function routeName()
+    table.insert(guides, { id = "test-mz-name", title = "Mapzeroth name", steps = {
+        { kind = "go", map = 1446, x = 20, y = 50, text = string.rep("é", 70) },
+    } })
+    app.select("test-mz-name", true)
+    app.routeCurrent()
+    expect(routed[#routed].name).toBe(string.rep("é", 57) .. "...")
+    table.remove(guides)
+    G.MapzerothAPI = nil
+end
