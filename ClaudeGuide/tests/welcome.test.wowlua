@@ -3,6 +3,7 @@
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 import db from "/db"
+import guides from "/guides/index"
 import * as welcome from "/ui/welcome"
 import * as window from "/ui/window"
 import type CompanionRow, WelcomeFrame from "/ui/welcome"
@@ -53,12 +54,17 @@ local function row(folder: string): CompanionRow
     return screen():rowFor(folder) :: CompanionRow
 end
 
--- First in the file: the file's login is the character's first one.
+-- First in the file: the file's login is the first one of a fresh install.
 @test("opens by itself on the first login, and not again once it was closed")
 local function firstLogin()
     if mock.reloads() == 0 then
         expect(welcome.isShown()).toBe(true)
         expect(db.welcomed).toBe(0)
+        -- the guides that come with it are seen without a word, and none opens by itself
+        for _, line in ipairs(mock.printed()) do expect(line).never.toContain("new guide") end
+        for _, g in ipairs(guides) do expect(db.seen[g.id]).toBe(true) end
+        expect(db.current).toBeNil()
+        expect(window.isShown()).toBe(false)
         mock.click(screen().gotIt)
         expect(welcome.isShown()).toBe(false)
         expect(db.welcomed).toBe(welcome.EDITION)
@@ -86,6 +92,18 @@ local function slashWelcome()
     expect(welcome.isShown()).toBe(true)
     mock.click(screen().close)
     expect(welcome.isShown()).toBe(false)
+end
+
+@test("Pick a guide opens the guide window with its Guides menu")
+local function pickAGuide()
+    welcome.show()
+    mock.click(screen().pick)
+    expect(welcome.isShown()).toBe(false)
+    expect(window.isShown()).toBe(true)
+    local win = (_G :: any).ClaudeGuideFrame
+    expect(win.menu).toBeShown()
+    win.menu:Hide()
+    window.toggle(false)
 end
 
 @test("the Guides menu has Welcome & addons")

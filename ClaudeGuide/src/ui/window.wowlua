@@ -1614,6 +1614,15 @@ export function toggle(show: boolean?)
     end
 end
 
+-- the window with its Guides menu open (the welcome screen's Pick a guide)
+export function openMenu()
+    toggle(true)
+    local w = win :: GuideWindow
+    w.menu:refresh()
+    w.menu:Show()
+end
+welcome.onPickGuide(openMenu)
+
 -- a quest's data arrived (its tag, for "[49D]"): look again, once for a burst of them
 local relook = false
 @event("QUEST_DATA_LOAD_RESULT")

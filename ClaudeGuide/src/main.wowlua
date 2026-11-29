@@ -17,10 +17,22 @@ import _ from "/commands"
 import _ from "/levelup"
 import _ from "/kills"
 
+-- A fresh install: no guide was ever announced (or opened).
+local function freshInstall(): boolean
+    return next(db.seen) == nil and db.current == nil
+end
+
 @onLogin
 local function start()
     arrow.create()
-    -- a guide Claude added since last time opens by itself (a checklist waits for its zone)
+    -- a fresh install: the guides it comes with count as seen without a word, none opens by
+    -- itself, and the welcome screen shows where to start
+    if freshInstall() then
+        for _, g in ipairs(guides) do db.seen[g.id] = true end
+        welcome.firstRun()
+        return
+    end
+    -- a guide added since last time opens by itself (a checklist waits for its zone)
     local newest = nil
     for _, g in ipairs(guides) do
         if not db.seen[g.id] then
@@ -44,7 +56,7 @@ local function start()
         window.toggle(true)
         app.advance()
     end
-    welcome.firstRun()   -- a first login: what ClaudeGuide does and the addons that go with it
+    welcome.firstRun()   -- not closed yet, or a new edition of it
 end
 
 -- If the game ever blocks something and blames ClaudeGuide, say exactly what and keep it in the

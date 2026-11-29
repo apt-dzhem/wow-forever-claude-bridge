@@ -253,6 +253,13 @@ end
 -- The screen
 -- ---------------------------------------------------------------------------
 
+-- what Pick a guide does (ui/window opens itself with its Guides menu; it imports this module)
+local pickGuide: (() -> ())? = nil
+
+export function onPickGuide(f: () -> ())
+    pickGuide = f
+end
+
 export class WelcomeFrame extends Frame
     rows: CompanionRow[] = {}
     usesLabel: FontString
@@ -261,6 +268,7 @@ export class WelcomeFrame extends Frame
     listTop: number = 0         -- where the companions start
     divider: Texture
     gotIt: FlatButton
+    pick: FlatButton            -- Pick a guide: the guide window with its Guides menu open
     close: FlatButton
 
     constructor()
@@ -372,6 +380,12 @@ export class WelcomeFrame extends Frame
         self.gotIt.look:edge(accent)
         self.gotIt:HookScript("OnLeave", function() self.gotIt.look:edge(accent) end)   -- stays accented
         self.gotIt:SetScript("OnClick", function() self:dismiss() end)
+        self.pick = FlatButton.new(self, "Pick a guide", 96, 22)
+        self.pick:SetPoint("RIGHT", self.gotIt, "LEFT", -8, 0)
+        self.pick:SetScript("OnClick", function()
+            self:dismiss()
+            if pickGuide then (pickGuide :: () -> ())() end
+        end)
         self:Hide()
     end
 
