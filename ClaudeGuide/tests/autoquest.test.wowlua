@@ -89,15 +89,60 @@ local function dungeon()
     expect(reward).never.toHaveBeenCalled()
 end
 
-@test("in a group outside it hands in but never accepts")
+@test("does nothing inside a raid instance either, grouped or not")
+local function raid()
+    mock.fake("IsInInstance", function() return true, "raid" end)
+    mock.fake("IsInGroup", function() return true end)
+    choices = 1
+    mock.fireEvent("GOSSIP_SHOW", 0)
+    mock.fireEvent("QUEST_DETAIL", nil)
+    mock.fireEvent("QUEST_PROGRESS")
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(selectAvailable).never.toHaveBeenCalled()
+    expect(accept).never.toHaveBeenCalled()
+    expect(complete).never.toHaveBeenCalled()
+    expect(reward).never.toHaveBeenCalled()
+end
+
+@test("in an open-world group it accepts and hands in the guide's quests")
 local function group()
     mock.fake("IsInGroup", function() return true end)
     mock.fireEvent("GOSSIP_SHOW", 0)
+    expect(selectAvailable).toHaveBeenCalledWith(GUIDE_QUEST)
     mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).toHaveBeenCalled()
+    choices = 1
+    mock.fireEvent("QUEST_PROGRESS")
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(complete).toHaveBeenCalled()
+    expect(reward).toHaveBeenCalledWith(1)
+end
+
+@test("in an open-world group it still leaves quests outside the guide alone")
+local function groupOther()
+    mock.fake("IsInGroup", function() return true end)
+    questID = OTHER_QUEST
+    mock.fireEvent("GOSSIP_SHOW", 0)
+    mock.fireEvent("QUEST_DETAIL", nil)
+    mock.fireEvent("QUEST_PROGRESS")
     expect(selectAvailable).never.toHaveBeenCalled()
     expect(accept).never.toHaveBeenCalled()
+    expect(complete).never.toHaveBeenCalled()
+end
+
+@test("a grouped dungeon run stays hands-off: no accepts, no hand-ins")
+local function groupDungeon()
+    mock.fake("IsInGroup", function() return true end)
+    mock.fake("IsInInstance", function() return true, "party" end)
+    choices = 1
+    mock.fireEvent("GOSSIP_SHOW", 0)
+    mock.fireEvent("QUEST_DETAIL", nil)
     mock.fireEvent("QUEST_PROGRESS")
-    expect(complete).toHaveBeenCalled()
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(selectAvailable).never.toHaveBeenCalled()
+    expect(accept).never.toHaveBeenCalled()
+    expect(complete).never.toHaveBeenCalled()
+    expect(reward).never.toHaveBeenCalled()
 end
 
 @test("a quest the game flags completed while it's still in the log isn't done")

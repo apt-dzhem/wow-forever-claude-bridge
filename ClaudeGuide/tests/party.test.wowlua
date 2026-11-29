@@ -96,6 +96,33 @@ local function syncNeverAuto()
     expect(wanted(802, true)).toBe(true)
 end
 
+@test("in an open-world party normal guide quests are auto accepted and handed in, sync ones never")
+local function partyAutoAccept()
+    local accept = mock.fake("AcceptQuest", function() end)
+    local complete = mock.fake("CompleteQuest", function() end)
+    mock.fake("IsQuestCompletable", function() return true end)
+    partner("Ally")
+    expect(IsInGroup()).toBe(true)
+    open(syncGuide())
+    questID = 802
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).toHaveBeenCalledTimes(1)
+    mock.fireEvent("QUEST_PROGRESS")
+    expect(complete).toHaveBeenCalledTimes(1)
+    questID = 801
+    mock.fireEvent("QUEST_DETAIL", nil)
+    mock.fireEvent("QUEST_PROGRESS")
+    expect(accept).toHaveBeenCalledTimes(1)
+    expect(complete).toHaveBeenCalledTimes(1)
+    db.autoQuest = "all"
+    expect(wanted(801, true)).toBe(false)
+    expect(wanted(801, false)).toBe(false)
+    mock.fake("IsInInstance", function() return true, "party" end)
+    db.autoQuest = "guide"
+    expect(wanted(802, true)).toBe(false)     -- in the dungeon: hands off
+    expect(wanted(802, false)).toBe(false)
+end
+
 @test("escorts the client recognises are sync too: an escort tag, or an event objective")
 local function syncDetected()
     db.autoQuest = "all"
