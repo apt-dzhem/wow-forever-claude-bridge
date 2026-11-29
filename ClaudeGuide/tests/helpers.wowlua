@@ -5,7 +5,7 @@ export interface FakeWorld
     onQuest: { [number]: boolean }
     done: { [number]: boolean }
     complete: { [number]: boolean }
-    objectives: { [number]: { { text: string, finished: boolean } } }
+    objectives: { [number]: { { text: string, finished: boolean, type?: string, numFulfilled?: number, numRequired?: number } } }
     bags: { [number]: number }
     map: number
     x: number
