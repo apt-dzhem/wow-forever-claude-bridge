@@ -217,6 +217,7 @@ export class ChecklistView
         self.gscroll:SetScrollChild(self.gchild)
     end
 
+    -- hides the banner and the cards (a steps guide, or none, is open)
     function hide()
         self.gscroll:Hide()
         self.banner:Hide()

@@ -1,33 +1,29 @@
--- The guide window: a card for the current step, the step list, or a checklist's quest cards.
+-- The guide window: its header (title, Guides, fold, close, Next guide) and progress bar, then
+-- for a steps guide the step card (./stepcard), Also active (./activepanel) and the step list
+-- (./steplist), or for a checklist its banner and quest cards (./checklistview).
 import db from "/db"
 import type Guide from "/types"
 import * as app from "/app"
 import progress, firstApplicable, guideProgress, isChecklist, listed from "/progress"
 import effective from "/nav"
-import ACCENT, Flat, FlatButton from "./style"
-import WINDOW_W as W, PAD from "./style"
-
+import event, bucket from "wowlua:events"
+import ACCENT, Flat, FlatButton, WINDOW_W as W, PAD from "./style"
 import useButton from "./useitem"
 import targetButton, placeChips, followChips from "./targetbtn"
-import event, bucket from "wowlua:events"
 import StepCard from "./stepcard"
 import ActivePanel from "./activepanel"
-import StepList from "./steplist"
-import ChecklistView from "./checklistview"
-import GuideMenu from "./guidemenu"
-import type GoalCard from "./checklistview"
-import type StepRow from "./steplist"
 import type ActiveRow from "./activepanel"
+import StepList from "./steplist"
+import type StepRow from "./steplist"
+import ChecklistView from "./checklistview"
+import type GoalCard from "./checklistview"
+import GuideMenu from "./guidemenu"
 import * as welcome from "./welcome"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
 
 const NEXT_W = 76   -- the header's Next guide button
-
--- ---------------------------------------------------------------------------
--- The window
--- ---------------------------------------------------------------------------
 
 class GuideWindow extends Frame
     title: FontString
@@ -169,6 +165,7 @@ class GuideWindow extends Frame
         self:render()  -- the use-item button sits at screen coordinates: move it along
     end
 
+    -- a checklist guide: its banner and quest cards
     function renderChecklist(g: Guide)
         self.card:Hide()
         self.activePanel:Hide()
@@ -179,6 +176,7 @@ class GuideWindow extends Frame
         self:SetHeight(h)
     end
 
+    -- a steps guide: the card, Also active and (unless folded) the list
     function renderSteps(g: Guide)
         self.checklist:hide()
         local p = progress(g)
@@ -214,6 +212,7 @@ class GuideWindow extends Frame
         self:SetHeight(height)
     end
 
+    -- the header and progress bar, then the open guide (or a hint to pick one)
     function render()
         local g = app.current()
         self.fold.label:SetText(db.compact and "+" or "-")
@@ -249,18 +248,23 @@ end
 
 local win: GuideWindow? = nil
 
+-- The window is open.
 export function isShown(): boolean
     return win ~= nil and win:IsShown()
 end
 
+-- The step the card showed at the last render (tick redraws when the nearest step changes).
 export function shownStep(): number?
     return win and win.shownStep
 end
 
+-- Redraws the window for the open guide; does nothing while it's hidden.
 export function render()
     if win and win:IsShown() then win:render() end
 end
 
+-- Opens or closes the window (`show`, or flips it), remembered in db.shown. Closing it also
+-- hides the secure buttons over it.
 export function toggle(show: boolean?)
     win ??= GuideWindow.new()
     local want = show

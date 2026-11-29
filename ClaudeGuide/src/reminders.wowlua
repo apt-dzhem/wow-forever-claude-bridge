@@ -64,6 +64,8 @@ export function nagHandins(force: boolean?)
     shout("Before you leave", "hand in " .. table.concat(list, "; "), false)
 end
 
+-- Something happened (`kind`: a unit seen or targeted, a kill, a subzone entered) to `name`: fires
+-- the active checklists' reminders for it that are live (once per quest state per visit).
 export function remind(kind: ReminderTrigger, name: any)
     local key = plain(name)
     if not key then return end
@@ -106,6 +108,7 @@ local function questOrBags(_e: "QUEST_LOG_UPDATE" | "BAG_UPDATE_DELAYED")
     checkNewlyReady()
 end
 
+-- A loading screen: every reminder can fire again, and the banner's alerts are dropped.
 export function newVisit()
     fired = {}
     lastHandinNag = -1000

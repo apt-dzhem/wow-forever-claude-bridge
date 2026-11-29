@@ -46,6 +46,7 @@ export function target(): Spawn?
     return current
 end
 
+-- The spawn the arrow leads to counts as checked now; the arrow moves on to the next.
 export function skip()
     local s = current
     if s then
@@ -54,6 +55,7 @@ export function skip()
     end
 end
 
+-- Every spawn counts as unchecked again.
 export function reset()
     current = nil
     for _, m in ipairs(marked) do
@@ -66,6 +68,7 @@ local function fmtTime(sec: number): string
     return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
 end
 
+-- Twenty times a second: checks the spawns you pass and points the arrow at the next one.
 export function tick()
     if not db.farm or #marked == 0 then
         current = nil
@@ -132,11 +135,13 @@ export function tick()
     end
 end
 
+-- The farm arrow on or off (/spawns farm).
 export function toggle()
     db.farm = not db.farm
     print(`farm arrow {db.farm and "on" or "off"}.`)
 end
 
+-- How long a checked spawn waits before the arrow goes back to it (the mob's respawn).
 export function setTimer(sec: number)
     db.timer = sec
     print(`checked spawns wait {fmtTime(sec)} before the arrow goes back.`)

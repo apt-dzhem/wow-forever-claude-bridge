@@ -14,6 +14,7 @@ import * as app from "/app"
 import applies from "/conditions"
 import type Gated from "/conditions"
 import isSync from "/sync"
+import inInstance from "/rooms"
 import event from "wowlua:events"
 import print from "wowlua:log"
 
@@ -53,18 +54,12 @@ local function inGuide(g: Guide, questID: number, anyway: boolean): boolean
     return false
 end
 
--- not inside a party or raid instance (open world, battlegrounds and the like are fine)
-local function outsideGroupInstance(): boolean
-    local inInstance, kind = IsInInstance()
-    return not (inInstance and (kind == "party" or kind == "raid"))
-end
-
 -- accepting: true when it would accept the quest, false when it would hand it in. Sync quests and
 -- group instances are off limits either way; a hand-in counts even when lean mode skips its step
 -- (an optional quest you finished anyway is free XP at the NPC you're talking to).
 export function wanted(questID: number?, accepting: boolean): boolean
     if not questID or questID == 0 or db.autoQuest == "off" or IsShiftKeyDown() then return false end
-    if not outsideGroupInstance() then return false end
+    if inInstance() then return false end   -- a party or raid instance (battlegrounds are fine)
     local g = app.current()
     if isSync(g, questID) then return false end
     if db.autoQuest == "all" then return true end

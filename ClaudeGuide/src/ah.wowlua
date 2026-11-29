@@ -10,6 +10,7 @@ declare message CLAUDEGUIDE_AH_CHANGED()
 
 local open = false
 
+-- The Auction House window is open.
 export function isOpen(): boolean
     return open
 end
@@ -20,6 +21,8 @@ local function changed(e: "AUCTION_HOUSE_SHOW" | "AUCTION_HOUSE_CLOSED")
     send("CLAUDEGUIDE_AH_CHANGED")
 end
 
+-- Searches the Auction House for `item`: Auctionator's exact search when it's loaded, else the
+-- Buy tab's search bar.
 export function search(item: number)
     local name = C_Item.GetItemNameByID(item)
     if not name then

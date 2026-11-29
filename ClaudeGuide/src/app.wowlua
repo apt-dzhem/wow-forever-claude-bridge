@@ -14,12 +14,14 @@ import print from "wowlua:log"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 
+-- The open guide; nil when none is, or when it's a one-time guide that's finished (retired).
 export function current(): Guide?
     local g = findGuide(db.current)
     if g and retired(g) then return nil end
     return g
 end
 
+-- Redraws the window (nothing while it's hidden).
 export function render()
     window.render()
 end
@@ -153,6 +155,7 @@ export function nextGuide(): Guide?
     return g and nextInFolder(guides, g)
 end
 
+-- Opens the next guide in the open one's folder (the header's Next guide).
 export function goNext()
     local nxt = nextGuide()
     if nxt then select(nxt.id) end
@@ -224,6 +227,8 @@ export function markTodo(i: number)
     render()
 end
 
+-- Makes step `i` the current one (a click in the list), un-passing the skipped steps it goes back
+-- over.
 export function jump(i: number)
     local g = current()
     if not g or isChecklist(g) or not (g.steps ?? {})[i] then return end
@@ -239,6 +244,7 @@ export function jump(i: number)
     enterStep(g)
 end
 
+-- Opens guide `id` (and the window) and moves it past what's done; `quiet`: no chat line.
 export function select(id: string, quiet: boolean?)
     local g = findGuide(id)
     if not g then
@@ -252,6 +258,7 @@ export function select(id: string, quiet: boolean?)
     if not quiet then print(`|cffffd100{g.title}|r.`) end
 end
 
+-- Forgets the open steps guide's progress and works out its place again from quest state.
 export function reset()
     local g = current()
     if not g or isChecklist(g) then return end
@@ -273,6 +280,7 @@ export function shareCurrent()
     share(current())
 end
 
+-- A map-pin link to chat for where the arrow points (/cg pin, the card's Pin icon).
 export function pinCurrent()
     local t = target(current())
     pin(t, t and t.text)

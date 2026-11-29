@@ -3,6 +3,7 @@
 -- is logged per instance (db.roomsSeen) so new dungeons' room names can be learned from a run.
 import db from "/db"
 
+-- Inside a dungeon or raid (a party or raid instance; battlegrounds and arenas don't count).
 export function inInstance(): boolean
     local inside, kind = IsInInstance()
     return inside == true and (kind == "party" or kind == "raid")
@@ -22,6 +23,7 @@ export function currentRoom(): string?
     return sub
 end
 
+-- You're in one of `rooms` (subzone names) of the instance you're in.
 export function isHere(rooms: string[]?): boolean
     local here = currentRoom()
     if not (here and rooms) then return false end

@@ -151,6 +151,7 @@ export class StepList extends ScrollFrame
         self:applyScroll()
     end
 
+    -- the waiting offset goes in once the list's range allows it (retried for a while)
     function applyScroll()
         local want = self.wantScroll
         if not want then return end

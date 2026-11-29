@@ -18,6 +18,7 @@ local function api(): any
     return (_G :: any).MapzerothAPI
 end
 
+-- Mapzeroth is installed and can route.
 export function available(): boolean
     local a = api()
     return a ~= nil and type(a.RouteTo) == "function"
@@ -47,6 +48,7 @@ local function routeTo(s: Step?): (boolean, string?)
     return ok == true, why
 end
 
+-- Starts Mapzeroth's trip to step `idx` of `g` (its destination); says in chat why it can't.
 export function routeCurrent(g: Guide?, idx: number?)
     if not g or not idx then return end
     local ok, why = routeTo(destination(g, idx))

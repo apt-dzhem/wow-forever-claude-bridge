@@ -46,6 +46,7 @@ export function heading(s: Place?): (number?, number?)
     return dist, rot
 end
 
+-- A map's name, or "map 1234" when the client doesn't know it.
 export function mapName(map: number): string
     local info = C_Map.GetMapInfo(map)
     return info and info.name or `map {map}`
@@ -57,6 +58,7 @@ end
 
 local viaCache: { [Via]: Target } = setmetatable({}, { __mode = "k" })
 
+-- Checkpoint `k` of step `s` as the arrow's target (cached), or nil past the last one.
 export function viaTarget(s: Step, k: number): Target?
     local v = s.via and s.via[k]
     if not v then return nil end
@@ -92,6 +94,7 @@ end
 
 local caveCache: { [Cave]: Target } = setmetatable({}, { __mode = "k" })
 
+-- The entrance of step `s`'s cave as the arrow's target (cached); nil for a step without one.
 export function caveTarget(s: Step): Target?
     local c = s.cave
     if not c then return nil end

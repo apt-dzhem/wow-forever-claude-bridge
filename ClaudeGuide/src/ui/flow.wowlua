@@ -109,6 +109,7 @@ local function pieces(raw: string, names: string[]): Piece[]
     return out
 end
 
+-- Text laid out word by word on `owner` in `font`, its target names as chip spots (layout).
 export class Flow
     owner: Frame
     font: string

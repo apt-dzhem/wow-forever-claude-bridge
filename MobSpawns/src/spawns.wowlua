@@ -274,12 +274,14 @@ export function restyle(now: number, timer: number, target: Spawn?)
     end
 end
 
+-- Removes every mark from the map and minimap.
 export function clear()
     wipe(marked)
     draw()
     print("marks cleared.")
 end
 
+-- How many map pins are in use.
 export function pinCount(): number
     return used
 end
