@@ -25,9 +25,10 @@ export function isChecklist(g: Guide?): boolean
     return g ~= nil and g.mode == "checklist"
 end
 
--- A step that doesn't apply to this character right now (Step.classes, Step.onlyIf). The engine
--- treats it as if it weren't in the guide: never current, never pointed or routed to, left out
--- of the list and the counts. Steps without those fields always apply.
+-- A step that doesn't apply to this character right now: its classes or onlyIf don't fit, or it's
+-- optional and lean mode is on (conditions.applies). The engine treats it as if it weren't in the
+-- guide: never current, never pointed or routed to, left out of the list and the counts. Steps
+-- without those fields always apply.
 export function skipped(g: Guide, i: number): boolean
     local s = (g.steps ?? {})[i]
     return s ~= nil and not applies(s)

@@ -1,9 +1,14 @@
 -- Effort hints on the card (Step.kills, xp, drop) and lean mode (Step.optional, /cg lean).
 import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as saved from "wowlua:saved"
 import guides from "/guides/index"
 import type Guide from "/types"
 import db from "/db"
 import * as app from "/app"
+import progress, guideProgress from "/progress"
+import target, effective from "/nav"
+import wanted from "/autoquest"
 import effortText from "/ui/window"
 import fakeWorld from "./helpers"
 
@@ -20,11 +25,37 @@ local function card(): any
     return G.ClaudeGuideFrame.card
 end
 
+-- the step the window and the arrow are on
+local function shown(g: Guide): string
+    local s = (g.steps ?? {})[effective(g)]
+    return s and s.text or "(finished)"
+end
+
+local function total(g: Guide): number
+    local _, n = guideProgress(g)
+    return n
+end
+
+local function rowsShown(): number
+    local n = 0
+    for _, r in ipairs(G.ClaudeGuideFrame.rows) do
+        if r:IsShown() then n += 1 end
+    end
+    return n
+end
+
+local function lastPrinted(): string
+    local p = mock.printed()
+    return p[#p] ?? ""
+end
+
 @beforeEach
 local function setup()
     fakeWorld()
     db.progress = {}
     db.compact = false
+    db.lean = true
+    db.autoQuest = "guide"
 end
 
 @afterEach
@@ -68,4 +99,73 @@ local function goalEffort()
         { quest = 602, title = "Goal with effort", kills = 3, xp = 2400 },
     } })
     expect(G.ClaudeGuideFrame.cards[1].body:GetText()).toContain("~3 kills · 2400 XP")
+end
+
+-- ---------------------------------------------------------------------------
+-- lean mode
+-- ---------------------------------------------------------------------------
+
+@test("lean mode is on by default")
+local function leanDefault()
+    saved.handle(db):reset()
+    expect(db.lean).toBe(true)
+end
+
+local function leanGuide(): Guide
+    return { id = "eff-lean", title = "Lean test", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "accept", quest = 701, map = 2652, x = 51, y = 51, text = "Optional quest", optional = true },
+        { kind = "do", text = "Core" },
+    } }
+end
+
+@test("lean mode skips optional steps: current step, list, arrow, counts and auto-quest")
+local function leanSkips()
+    mock.fake("IsShiftKeyDown", function() return false end)
+    mock.fake("IsInGroup", function() return false end)
+    mock.fake("IsInInstance", function() return false, "none" end)
+    local g = open(leanGuide())
+    expect(total(g)).toBe(2)
+    expect(rowsShown()).toBe(2)
+    expect(wanted(701, true)).toBe(false)
+    app.step(1)
+    expect(shown(g)).toBe("Core")
+    expect((target(g) :: any).text).toBe("Core")
+    expect(progress(g).cur).toBe(3)
+end
+
+@test("/cg lean toggles it: optional steps come back, and go again")
+local function leanToggle()
+    local g = open(leanGuide())
+    mock.slash("/cg lean")
+    expect(db.lean).toBe(false)
+    expect(lastPrinted()).toContain("lean mode off")
+    expect(total(g)).toBe(3)
+    expect(rowsShown()).toBe(3)
+    expect(wanted(701, true)).toBe(true)
+    app.step(1)
+    expect(shown(g)).toBe("Optional quest")
+    expect(card().kind:GetText()).toContain("optional")
+    mock.slash("/cg lean")                    -- on again: the current optional step is skipped
+    expect(db.lean).toBe(true)
+    expect(lastPrinted()).toContain("lean mode on")
+    expect(progress(g).cur).toBe(3)
+    expect(shown(g)).toBe("Core")
+end
+
+@test("/cg help lists /cg lean")
+local function leanHelp()
+    mock.slash("/cg help")
+    expect(lastPrinted()).toContain("/cg lean")
+end
+
+@test("lean mode leaves optional checklist goals out")
+local function leanGoals()
+    local g = open({ id = "eff-goals", title = "Lean checklist", mode = "checklist", goals = {
+        { quest = 702, title = "Core goal" },
+        { quest = 703, title = "Optional goal", optional = true },
+    } })
+    expect(total(g)).toBe(1)
+    db.lean = false
+    expect(total(g)).toBe(2)
 end

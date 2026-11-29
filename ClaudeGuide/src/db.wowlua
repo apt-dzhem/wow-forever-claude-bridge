@@ -27,6 +27,7 @@ export interface Settings
     arrowLocked: boolean
     autoPin: boolean            -- pin each step on the map
     autoQuest: AutoQuestMode
+    lean: boolean               -- skip steps and goals marked optional (/cg lean)
     progress: { [string]: Progress }
     seen: { [string]: boolean } -- guide ids already announced
     zonePrev?: string           -- guide to return to after an autoZone checklist
@@ -72,6 +73,7 @@ export local db = saved.bind("ClaudeGuideDB", {
         arrowLocked = false,
         autoPin = true,
         autoQuest = "guide",
+        lean = true,
         progress = {},
         seen = {},
         blocked = {},
