@@ -25,7 +25,7 @@ import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 import after from "wowlua:timer"
-import event from "wowlua:events"
+import event, bucket from "wowlua:events"
 import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 import stepQuest, isDungeon from "/questinfo"
 import * as welcome from "./welcome"
@@ -1633,15 +1633,9 @@ end
 welcome.onPickGuide(openMenu)
 
 -- a quest's data arrived (its tag, for "[49D]"): look again, once for a burst of them
-local relook = false
-@event("QUEST_DATA_LOAD_RESULT")
+@bucket(0.3, "QUEST_DATA_LOAD_RESULT")
 local function questData()
-    if relook then return end
-    relook = true
-    after(0.3, function()
-        relook = false
-        render()
-    end)
+    render()
 end
 
 -- the secure buttons exist from load on: creating them later could land in combat, where it's blocked
@@ -1649,4 +1643,7 @@ useButton()
 targetButton()
 
 -- the Auction House opening or closing shows or hides Find on AH
-ah.onChange(render)
+@event("CLAUDEGUIDE_AH_CHANGED")
+local function ahChanged()
+    render()
+end

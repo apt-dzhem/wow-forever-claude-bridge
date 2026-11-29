@@ -1,25 +1,23 @@
 -- Buy steps (`buy = true` with an `item`): while the Auction House is open the step card shows a
 -- "Find on AH" button that searches for the item. Auctionator's exact search when it's loaded
 -- (its Shopping tab), otherwise the Blizzard Buy tab's search bar.
-import event from "wowlua:events"
+import event, send from "wowlua:events"
 import print from "wowlua:log"
 import itemName from "/quest"
 
+-- the Auction House opened or closed (isOpen tells which)
+declare message CLAUDEGUIDE_AH_CHANGED()
+
 local open = false
-local listeners: (() -> ())[] = {}
 
 export function isOpen(): boolean
     return open
 end
 
-export function onChange(f: () -> ())
-    listeners[#listeners + 1] = f
-end
-
 @event("AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED")
 local function changed(e: "AUCTION_HOUSE_SHOW" | "AUCTION_HOUSE_CLOSED")
     open = e == "AUCTION_HOUSE_SHOW"
-    for _, f in ipairs(listeners) do f() end
+    send("CLAUDEGUIDE_AH_CHANGED")
 end
 
 export function search(item: number)

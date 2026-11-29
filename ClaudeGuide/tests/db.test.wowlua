@@ -1,0 +1,24 @@
+-- ClaudeGuideDB from before versioning (the plain-Lua addon) is migrated when it loads.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import db from "/db"
+
+@test("saved data from before versioning gets named positions and complete progress at load")
+local function unversioned()
+    if mock.reloads() == 0 then
+        local raw: any = db
+        rawset(raw, "__version", nil)        -- as the plain-Lua version saved it
+        raw.pos = { "TOPLEFT", "BOTTOMLEFT", 100, 500 }
+        raw.arrowPos = { "TOP", "TOP", 0, -110 }
+        raw.progress = { old = { cur = 3 } }
+        raw.welcomed = nil
+        mock.reloadUI()
+    end
+    expect(db.pos).toEqual({ point = "TOPLEFT", rel = "BOTTOMLEFT", x = 100, y = 500 })
+    expect(db.arrowPos).toEqual({ point = "TOP", rel = "TOP", x = 0, y = -110 })
+    expect(db.progress.old.cur).toBe(3)
+    expect(db.progress.old.done).toEqual({})
+    expect(db.progress.old.via).toEqual({})
+    expect(db.welcomed).toBe(0)
+    expect(mock.errors()).toEqual({})
+end

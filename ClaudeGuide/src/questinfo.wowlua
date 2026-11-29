@@ -6,10 +6,10 @@
 import type Guide, Step from "/types"
 import event from "wowlua:events"
 
-const TAG_ELITE = 1
-const TAG_CLASS = 21
-const TAG_RAID = { [62] = true, [88] = true, [89] = true }
-const TAG_DUNGEON = 81
+const TAG_ELITE = Enum.QuestTag.Group
+const TAG_CLASS = 21                -- not in this client's Enum.QuestTag
+const TAG_RAID = { [Enum.QuestTag.Raid] = true, [Enum.QuestTag.Raid10] = true, [Enum.QuestTag.Raid25] = true }
+const TAG_DUNGEON = Enum.QuestTag.Dungeon
 const GOLD_SPAN = "|cffffd100(.-)|r"
 
 interface QuestKind
@@ -101,10 +101,7 @@ export function levelTag(q: number, classQuest: boolean?): string
     if not k.level and k.suffix == "" then return "" end
     local text = `[{k.level and tostring(k.level) or ""}{k.suffix}]`
     local color = k.level and GetQuestDifficultyColor(k.level)
-    if color then
-        return string.format("|cff%02x%02x%02x%s|r", math.floor(color.r * 255), math.floor(color.g * 255),
-            math.floor(color.b * 255), text)
-    end
+    if color then return `{RGBTableToColorCode(color)}{text}|r` end
     return `|cffb0b8c8{text}|r`
 end
 
@@ -194,6 +191,11 @@ end
 -- ---------------------------------------------------------------------------
 -- Chat links
 -- ---------------------------------------------------------------------------
+
+-- `text` without colours, textures and link codes (a link's own text stays): for chat and labels
+export function plainText(text: string): string
+    return C_StringUtil.StripHyperlinks(text, false, true)
+end
 
 -- the game's own link to quest `q` while it's in the log, else `fallback` as plain text: the
 -- client drops a chat message whose link it didn't make itself (a hand-built quest link for a quest

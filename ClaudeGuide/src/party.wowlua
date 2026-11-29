@@ -16,7 +16,7 @@ import render from "/ui/window"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 import print from "wowlua:log"
-import goldNames, resolve, stepQuest, chatQuestLink, chatItemLink from "/questinfo"
+import goldNames, resolve, stepQuest, chatQuestLink, chatItemLink, plainText as plain from "/questinfo"
 
 const SHARE_GAP = 10
 const MAX_LINE = 255
@@ -32,10 +32,6 @@ local function clip(text: string, max: number): string
     return string.sub(text, 1, cut) .. "..."
 end
 
--- chat takes no colour codes or textures outside links
-local function plain(text: string): string
-    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1"))
-end
 
 -- `text` for chat: its gold quest names as the game's quest links, everything else plain
 local function chatText(text: string, g: Guide?, default: number?): string
@@ -131,14 +127,10 @@ export function canPush(q: number?): boolean
     return q ~= nil and IsInGroup() and onQuest(q) and C_QuestLog.IsPushableQuest(q)
 end
 
+-- Shares quest `q` with the party as the game's own Share button does, when it can be shared now.
 export function pushQuest(q: number)
     if not canPush(q) then return print("can't share that quest right now.") end
-    local index = C_QuestLog.GetLogIndexForQuestID(q)
-    if not index then return end
-    -- as Forever's own UI shares a quest (QuestUtil.ShareQuest): by its log index, which the
-    -- checker's signature for QuestLogPushQuest leaves out
-    local push: any = QuestLogPushQuest
-    push(index)
+    QuestUtil.ShareQuest(q)
 end
 
 -- Opens quest `q` in the quest log (the world map's quest details on this client).
@@ -166,10 +158,6 @@ interface PeerQuest
 end
 
 local peers: { [string]: { [number]: PeerQuest } } = {}
-
-local function shortName(name: string): string
-    return string.match(name, "^[^-]+") ?? name
-end
 
 local function entry(q: number): string
     local state = "m"
@@ -271,7 +259,7 @@ end
 local function heard(prefix: string, text: string, _channel: string, sender: string)
     if issecretvalue(prefix) or issecretvalue(text) or issecretvalue(sender) then return end
     if prefix ~= PREFIX then return end
-    local name = shortName(sender)
+    local name = Ambiguate(sender, "short")
     local me = UnitName("player")
     if issecretvalue(me) or name == me then return end    -- our own message, echoed back
     local quests = parse(text)

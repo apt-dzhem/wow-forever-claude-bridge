@@ -120,7 +120,7 @@ local function targetChanged()
 end
 
 export function run(msg: string)
-    msg = string.match(msg, "^%s*(.-)%s*$") ?? ""
+    msg = strtrim(msg)
     local cmd = string.lower(msg)
     if cmd == "" then
         markTarget()
@@ -160,6 +160,7 @@ end
 --   MobSpawnsAPI.mark(name, farm)   marks them on the map and minimap; farm: the arrow leads through them
 --   MobSpawnsAPI.clear()            removes every mark
 --   MobSpawnsAPI.points(name)       its spawn points plus points along its patrol paths ({ map, x, y })
+@global("MobSpawnsAPI")
 export const api = {
     count = function(name: string): number
         if not NpcDB then return 0 end
@@ -179,7 +180,6 @@ export const api = {
         return points(name, idsFor(name, nil))
     end,
 }
-rawset(_G, "MobSpawnsAPI", api)
 
 @slash("/spawns", "/mobspawns")
 local function command(msg: string)
