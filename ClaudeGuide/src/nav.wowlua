@@ -262,13 +262,14 @@ local function goalTarget(goal: Goal, turnin: boolean): Target?
     return t
 end
 
--- A steps guide points at the current step (or its next checkpoint, then its cave's entrance).
--- A checklist points at the nearest spot of a quest in progress, then a turn-in, then a pickup.
+-- A steps guide points at the current step: its cave's entrance first (Step.cave), then its next
+-- checkpoint (Step.via; in a cave, the way on inside), then its spot. A checklist points at the
+-- nearest spot of a quest in progress, then a turn-in, then a pickup.
 export function target(g: Guide?): (Step | Target)?
     if not g then return nil end
     if not isChecklist(g) then
         local ei = effective(g)
-        return viaPoint(g, ei) ?? cavePoint(g, ei) ?? (g.steps ?? {})[ei]
+        return cavePoint(g, ei) ?? viaPoint(g, ei) ?? (g.steps ?? {})[ei]
     end
     local spot = nearestSpot(g)
     if spot then return spot end

@@ -4,7 +4,7 @@
 import isLoaded from "/db"
 import * as app from "/app"
 import progress, isChecklist from "/progress"
-import target, heading, effective, viaTarget, caveTarget, caveKey from "/nav"
+import target, heading, effective, viaTarget, caveKey from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
 import navigating from "/route"
@@ -88,13 +88,6 @@ export function tick()
         end
         local fd = heading(step)
         if fd and fd <= (step.radius ?? 12) then reached = s.total end
-        -- the cave's entrance is past the last checkpoint
-        local ct = caveTarget(step)
-        local cd = heading(ct)
-        if ct and cd and cd <= ct.radius then
-            reached = s.total
-            p.caveIn = caveKey(step)
-        end
         if reached then
             p.via[ei] = reached
             PlaySound(SOUNDKIT.MAP_PING)

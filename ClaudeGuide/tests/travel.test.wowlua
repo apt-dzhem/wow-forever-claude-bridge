@@ -114,19 +114,21 @@ local function caveEntrance()
     expect((target(g) :: any).isCave).toBe(true)
 end
 
-@test("a cave's own subzone counts as inside, and reaching the entrance skips the checkpoints left")
+@test("a cave's own subzone counts as inside, and its checkpoints are the way on inside")
 local function caveSubzone()
     w.x, w.y = 0.1, 0.1
     local g = open({
         { kind = "go", map = 2652, x = 50, y = 50, text = "Swamp Talker",
-          via = { { x = 20, y = 20, text = "Road" }, { x = 30, y = 30 } },
+          via = { { x = 45, y = 40, text = "Left tunnel" } },
           cave = { x = 40, y = 40, name = "Stagalbog Cave" } },
         { kind = "do", text = "end" },
     })
-    expect((target(g) :: any).isVia).toBe(true)
-    w.x, w.y = 0.4, 0.4                      -- straight to the entrance, past both checkpoints
+    expect((target(g) :: any).text).toBe("Enter Stagalbog Cave")   -- not the tunnel inside
+    w.x, w.y = 0.4, 0.4                      -- at the entrance
     tick()
-    expect(progress(g).via[1]).toBe(2)
+    expect((target(g) :: any).text).toBe("Checkpoint 1/1: Left tunnel")
+    w.x, w.y = 0.45, 0.4
+    tick()
     expect((target(g) :: any).text).toBe("Swamp Talker")
     progress(g).caveIn = nil                 -- (as if you'd come back out)
     w.x, w.y = 0.1, 0.1
