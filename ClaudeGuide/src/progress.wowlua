@@ -7,6 +7,7 @@ import applies from "/conditions"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
+export const CROSS = "|TInterface\\RaidFrame\\ReadyCheck-NotReady:12:12|t "
 
 export type GoalState = "ready" | "active" | "missing" | "done"
 
