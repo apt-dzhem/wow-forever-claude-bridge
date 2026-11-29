@@ -591,7 +591,7 @@ local function spawnCount(mob: string): number
     local n = spawnCounts[mob]
     if n == nil then
         local api = spawnsAPI()
-        n = api and api.count(mob) or 0
+        n = (api and api.count) and api.count(mob) or 0
         -- none (yet): QuestieDB may still be loading, so ask again next time
         if (n :: number) > 0 then spawnCounts[mob] = n end
     end
@@ -981,7 +981,11 @@ class StepCard extends Frame
                 self.loc:ClearAllPoints()
                 self.loc:SetPoint("LEFT", self, "TOPLEFT", 12, -(y + 6 + 18))
                 local t = target(g)
-                if t and (t :: any).isSpot then
+                if t and (t :: any).isMob then
+                    local mp = t :: any
+                    self.loc:SetText(string.format("|cffffd100Searching %s|r  %.1f, %.1f  |cff8890a0(%d of %d spots checked)|r",
+                        mp.label, mp.x, mp.y, mp.checked, mp.total))
+                elseif t and (t :: any).isSpot then
                     local sp = t :: any
                     local tail = sp.checked >= sp.total and `all {sp.total} checked` or `{sp.checked} of {sp.total} checked`
                     self.loc:SetText(string.format("|cffffd100Spot %d of %d|r  %s  |cff8890a0(%s)|r", sp.n, sp.total,

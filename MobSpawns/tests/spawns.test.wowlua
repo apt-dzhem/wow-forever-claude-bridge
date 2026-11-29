@@ -11,7 +11,8 @@ local function fakeAddons(): any
     function hbd:RemoveAllWorldMapIcons() self.world = 0 end
     function hbd:RemoveAllMinimapIcons() self.mini = 0 end
     local npcs: any = {
-        [5982] = { name = "Black Slayer", spawns = { [4] = { { 50.1, 40.2 }, { 51.0, 41.5 } } } },
+        [5982] = { name = "Black Slayer", spawns = { [4] = { { 50.1, 40.2 }, { 51.0, 41.5 } } },
+                   waypoints = { [4] = { { { 50.1, 40.2 }, { 50.5, 40.3 }, { 53.0, 42.0 }, { 56.0, 44.0 } } } } },
         [9999] = { name = "Black Slayer", spawns = { [4] = { { 60.0, 30.0 } } } },
         [7000] = { name = "Deep Thing", spawns = { [2100] = { { -1, -1 } } } },
     }
@@ -107,4 +108,15 @@ local function api()
     expect(hbd.world).toBe(3)
     G.MobSpawnsAPI.clear()
     expect(hbd.world).toBe(0)
+end
+
+@test("MobSpawnsAPI.points adds points along a mob's patrol path, ~1.5 map % apart")
+local function patrolPoints()
+    fakeAddons()
+    local G: any = _G
+    local pts = G.MobSpawnsAPI.points("Black Slayer")
+    -- 3 spawns, then the path: 50.1,40.2 / (50.5 too close) / 53.0,42.0 / 56.0,44.0
+    expect(#pts).toBe(6)
+    expect(pts[6].x).toBe(56.0)
+    expect(pts[6].map).toBe(1419)
 end

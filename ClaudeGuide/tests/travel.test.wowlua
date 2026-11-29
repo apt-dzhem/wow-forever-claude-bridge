@@ -171,3 +171,33 @@ local function possibleSpots()
     expect(progress(g).cur).toBe(2)
     expect((target(g) :: any).n).toBe(2)
 end
+
+@test("a kill step's arrow searches its mob's spawn and patrol points, nearest first, and starts over")
+local function mobSearch()
+    rawset(_G, "MobSpawnsAPI", {
+        points = function(name: string)
+            if name ~= "Gammerita" then return {} end
+            return { { map = 2652, x = 10, y = 10 }, { map = 2652, x = 30, y = 10 }, { map = 2652, x = 50, y = 10 },
+                     { map = 1, x = 50, y = 50 } }     -- another zone: left out
+        end,
+    })
+    w.x, w.y = 0.12, 0.1                     -- 20 yards from the first point
+    local g = open({
+        { kind = "complete", quest = 7816, obj = 1, map = 2652, x = 90, y = 90, kills = 1, drop = 100,
+          text = "Kill Gammerita (elite)", targets = { "Gammerita", "Saltwater Snapjaw" } },
+        { kind = "do", text = "end" },
+    })
+    local t = target(g) :: any
+    expect(t.isMob).toBe(true)
+    expect(t.x).toBe(30)                     -- the first one is checked by standing there
+    expect(t.total).toBe(3)
+    w.x, w.y = 0.3, 0.1
+    t = target(g) :: any
+    expect(t.x).toBe(50)
+    w.x, w.y = 0.5, 0.1                      -- all looked at: the search starts over
+    t = target(g) :: any
+    expect(t.isMob).toBe(true)
+    mock.waitFrames(1)
+    expect(_G.ClaudeGuideFrame.card.loc:GetText()).toContain("Searching Gammerita")
+    rawset(_G, "MobSpawnsAPI", nil)
+end
