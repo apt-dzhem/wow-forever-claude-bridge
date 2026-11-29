@@ -152,3 +152,28 @@ local function slashSet()
     mock.slash("/cg kills 20")
     expect(killed(g, 1)).toBe(20)
 end
+
+@test("/cg kills N changes the step on the card: the nearest of a group, or an active step clicked")
+local function slashOnCard()
+    w.onQuest[1426] = true
+    w.onQuest[1427] = true
+    w.objectives[1427] = { { text = "0/8 Mire Lord slain", finished = false, numFulfilled = 0, numRequired = 8 } }
+    local g = open({ id = "kills-card", title = "Card", steps = {
+        { kind = "complete", quest = 1426, obj = 1, kills = 10, map = 2652, x = 10, y = 10, text = "Murlocs",
+          targets = { "Marsh Murloc" }, group = "m" },
+        { kind = "complete", quest = 1426, obj = 2, kills = 10, map = 2652, x = 50, y = 50, text = "Inkspewers",
+          targets = { "Marsh Inkspewer" }, group = "m" },
+        { kind = "complete", quest = 1427, obj = 1, kills = 8, map = 2652, x = 52, y = 50, text = "Mire Lords",
+          targets = { "Mire Lord" } },
+    } })
+    mock.slash("/cg kills +5")               -- you stand by the Inkspewers: step 2 is on the card
+    expect(killed(g, 2)).toBe(5)
+    expect(killed(g, 1)).toBe(0)
+    expect(effort()).toBe("|cffffffff5|r/10 kills")
+    mock.click(G.ClaudeGuideFrame.activeRows[1])   -- the Mire Lords become the main step
+    mock.slash("/cg kills 3")
+    expect(killed(g, 3)).toBe(3)
+    expect(killed(g, 2)).toBe(5)
+    mock.slash("/cg kills")
+    expect(string.find(table.concat(mock.printed(), "\n"), "kills on this step: 3 (0 XP)", 1, true) ~= nil).toBe(true)
+end
