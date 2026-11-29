@@ -1,31 +1,30 @@
 -- The guide window: a card for the current step, the step list, or a checklist's quest cards.
 import db from "/db"
-import type Guide, Step, Goal from "/types"
+import type Guide, Goal from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, listed, CHECK from "/progress"
+import progress, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, listed, CHECK from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
-import effective, mapName, pin from "/nav"
+import effective, pin from "/nav"
 import itemCount, itemName, questTitle from "/quest"
-import ACCENT, DONE_ICON, STATES, Flat, FlatButton, setTex, setStepIcon, cardChrome, stepTip from "./style"
+import ACCENT, STATES, Flat, FlatButton, setTex, cardChrome from "./style"
 import WINDOW_W as W, PAD, LIST_W from "./style"
 
 import useButton from "./useitem"
 import targetButton, placeChips, followChips from "./targetbtn"
-import * as menu from "wowlua:menu"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
 import currentAlerts, insideHandins from "/alerts"
-import after from "wowlua:timer"
 import event, bucket from "wowlua:events"
 import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
-import stepQuest from "/questinfo"
 import effortText from "./cardtext"
 import StepCard from "./stepcard"
 import ActivePanel from "./activepanel"
+import StepList from "./steplist"
+import type StepRow from "./steplist"
 import type ActiveRow from "./activepanel"
 import * as welcome from "./welcome"
 
@@ -33,101 +32,7 @@ import * as welcome from "./welcome"
 local follower = CreateFrame("Frame")
 
 const NEXT_W = 76   -- the header's Next guide button
-const ROW_H = 20
-const LIST_H = 200
 const GOALS_MAX_H = 430
-
--- ---------------------------------------------------------------------------
--- Step list rows
--- ---------------------------------------------------------------------------
-
-class StepRow extends Button
-    index: number
-    bg: Texture
-    bar: Texture
-    num: FontString
-    icon: Texture
-    text: FontString
-
-    constructor(parent: Frame, index: number)
-        super(nil, parent)
-        self.index = index
-        self:SetHeight(ROW_H)
-        self:SetPoint("TOPLEFT", 0, -(index - 1) * ROW_H)
-        self:SetPoint("RIGHT", parent, "RIGHT")
-        self.bg = self:CreateTexture(nil, "BACKGROUND")
-        self.bg:SetAllPoints()
-        self.bar = self:CreateTexture(nil, "ARTWORK")
-        self.bar:SetPoint("TOPLEFT")
-        self.bar:SetPoint("BOTTOMLEFT")
-        self.bar:SetWidth(2)
-        self.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
-        self.num = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        self.num:SetPoint("LEFT", 4, 0)
-        self.num:SetWidth(20)
-        self.num:SetJustifyH("RIGHT")
-        self.icon = self:CreateTexture(nil, "OVERLAY")
-        self.icon:SetSize(12, 12)
-        self.icon:SetPoint("LEFT", self.num, "RIGHT", 6, 0)
-        self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.text:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
-        self.text:SetPoint("RIGHT", -4, 0)
-        self.text:SetJustifyH("LEFT")
-        self.text:SetWordWrap(false)
-        local hl = self:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.06)
-        enableLinks(self)
-        self:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    end
-
-    -- on a quest's name: open the quest; elsewhere: go to the step; right-click: mark it
-    @script("OnClick")
-    function clicked(button: string)
-        if button == "RightButton" then
-            local i = self.index
-            return menu.open(self, function(m: menu.MenuBuilder)
-                m:button("Mark as skipped", function() app.markSkipped(i) end)
-                m:button("Mark as to do", function() app.markTodo(i) end)
-            end)
-        end
-        local q = hoveredQuest(self)
-        if q then return openLinked(q) end
-        app.jump(self.index)
-    end
-
-    @script("OnEnter")
-    function tip()
-        local g = app.current()
-        local s = g and (g.steps ?? {})[self.index]
-        if not s then return end
-        stepTip(self, s, (s.map and s.x and s.y) and string.format("%s  %.1f, %.1f", mapName(s.map), s.x, s.y) or nil)
-    end
-
-    @script("OnLeave")
-    function untip()
-        GameTooltip:Hide()
-    end
-
-    -- shown in list slot `slot` for step `index` (travel Mapzeroth plans is left out of the list);
-    -- a done step has a tick, a skipped one is just greyed out
-    function show(s: Step, done: boolean, isCur: boolean, index: number, slot: number, skippedIt: boolean?)
-        self.index = index
-        self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", 0, -(slot - 1) * ROW_H)
-        self:SetPoint("RIGHT", self:GetParent() :: any, "RIGHT")
-        self.num:SetText(tostring(slot))
-        local skip = done and skippedIt == true
-        if done and not skip then setTex(self.icon, DONE_ICON) else setStepIcon(self.icon, s) end
-        self.icon:SetDesaturated(skip)
-        self.icon:SetAlpha(skip and 0.5 or 1)
-        self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
-        self.bar:SetShown(isCur)
-        self.bg:SetColorTexture(1, 1, 1, isCur and 0.07 or 0)
-        self.text:SetAlpha(isCur and 1 or (skip and 0.6 or (done and 0.45 or 1)))
-        self:Show()
-    end
-end
 
 -- ---------------------------------------------------------------------------
 -- Checklist quest cards
@@ -342,18 +247,14 @@ class GuideWindow extends Frame
     card: StepCard
     activePanel: ActivePanel    -- the other quests you can work on here, under the card
     activeRows: ActiveRow[]     -- its rows
-    scroll: ScrollFrame
-    child: Frame
-    rows: StepRow[] = {}
+    scroll: StepList            -- the step list
+    rows: StepRow[]             -- its rows
     gscroll: ScrollFrame
     gchild: Frame
     cards: GoalCard[] = {}
     banner: Frame
     bannerText: FontString
     shownStep: number? = nil
-    wantScroll: number? = nil   -- the list offset that waits for the client's scroll range (scrollTo)
-    scrollUntil: number = 0     -- how long it waits (GetTime)
-    scrollTimer: boolean = false
     dragging: boolean = false
 
     constructor()
@@ -432,16 +333,8 @@ class GuideWindow extends Frame
         self.card:SetPoint("TOPLEFT", PAD, -50)
         self.card:SetPoint("TOPRIGHT", -PAD, -50)
 
-        self.scroll = CreateFrame("ScrollFrame", nil, self, "UIPanelScrollFrameTemplate")
-        self.child = CreateFrame("Frame", nil, self.scroll)
-        self.child:SetWidth(LIST_W)
-        self.child:SetHeight(1)
-        self.scroll:SetScrollChild(self.child)
-        -- after a reload the list has no scroll range for a while and the client clamps any offset
-        -- to 0: the offset waits (scrollTo) and goes in once the range is there
-        self.scroll:HookScript("OnScrollRangeChanged", function() self:applyScroll() end)
-        self.scroll:HookScript("OnShow", function() self:applyScroll() end)
-        self.scroll:HookScript("OnMouseWheel", function() self.wantScroll = nil end)
+        self.scroll = StepList.new(self)
+        self.rows = self.scroll.rows
 
         -- what to do right now (the last reminder) and what to hand in before you leave
         self.banner = CreateFrame("Frame", nil, self)
@@ -633,62 +526,9 @@ class GuideWindow extends Frame
             self.scroll:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -8)
             self.scroll:SetPoint("RIGHT", self, "RIGHT", -PAD - 22, 0)
             self.scroll:Show()
-            for k, i in ipairs(shown) do
-                local r = self.rows[k]
-                if not r then
-                    r = StepRow.new(self.child, k)
-                    self.rows[k] = r
-                end
-                local lg = (progress(g).log ?? {})[i]
-                r:show(steps[i], stepDone(g, i), i == ei, i, k, lg ~= nil and lg.how == "skip")
-            end
-            for i = total + 1, #self.rows do self.rows[i]:Hide() end
-            self.child:SetHeight(total * ROW_H)
-            local listH = math.min(LIST_H, total * ROW_H)  -- short guides get a short list
-            self.scroll:SetHeight(listH)
-            height += 8 + listH
-            -- keep the highlighted step in view
-            local slot = curSlot
-            for k, i in ipairs(shown) do
-                if i == ei then slot = k end
-            end
-            local top = (slot - 1) * ROW_H
-            local off = self.wantScroll ?? self.scroll:GetVerticalScroll()
-            if top < off or top > off + listH - ROW_H * 2 then
-                self:scrollTo(math.max(0, math.min(top - ROW_H * 2, total * ROW_H - listH)))
-            end
+            height += 8 + self.scroll:show(g, shown, ei, curSlot)
         end
         self:SetHeight(height)
-    end
-
-    -- scroll the step list to `want` now if the client knows the list's range, else when it does
-    function scrollTo(want: number)
-        self.wantScroll = want
-        self.scrollUntil = GetTime() + 30         -- a loading screen after a reload can be long
-        self:applyScroll()
-    end
-
-    function applyScroll()
-        local want = self.wantScroll
-        if not want then return end
-        if self.scroll:GetVerticalScrollRange() + 0.5 < want then
-            -- not laid out yet: OnScrollRangeChanged or a retry brings it back
-            if not self.scrollTimer and GetTime() < self.scrollUntil then
-                self.scrollTimer = true
-                after(0.1, function()
-                    self.scrollTimer = false
-                    self:applyScroll()
-                end)
-            end
-            return
-        end
-        self.scroll:SetVerticalScroll(want)
-        -- let go a frame later once it held (the range can still change in this frame's layout)
-        after(0, function()
-            if self.wantScroll == want and math.abs(self.scroll:GetVerticalScroll() - want) < 1 then
-                self.wantScroll = nil
-            end
-        end)
     end
 
     function render()
