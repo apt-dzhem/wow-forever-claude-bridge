@@ -43,6 +43,9 @@ end
 -- back into play. Steps without these fields always apply.
 --   { kind = "accept", quest = 12345, classes = { "DRUID" }, text = "Accept the druid quest" }
 --   { kind = "turnin", quest = 23456, onlyIf = { ready = { 23456 } }, text = "Turn in X if it's done" }
+--
+-- Effort hints: `kills`, `xp` and `drop` only show on the step card, as "~12 kills · 1450 XP @25%",
+-- so you can tell what a step costs and what it's worth.
 export interface Step
     kind: StepKind
     text: string
@@ -64,6 +67,9 @@ export interface Step
     via?: Via[]
     classes?: string[]  -- classFile tokens ("DRUID", "PRIEST", ...): step only for these classes
     onlyIf?: Cond       -- step only applies while this holds
+    xp?: number         -- the quest's XP, shown on the card
+    kills?: number      -- expected kills for this step, shown on the card as "~N kills"
+    drop?: number       -- drop chance (%) of the step's item objective, shown on the card as "@N%"
 end
 
 -- A place in a checklist's zone for one quest. Done once objective `obj` or `item` is;
@@ -125,6 +131,9 @@ export interface Goal
     rooms?: string[]    -- dungeon rooms (subzone names) where it happens: sorted first while you're there
     classes?: string[]  -- as on a Step: a goal that doesn't apply is left out of the checklist,
     onlyIf?: Cond       -- its counts, the arrow's spots, reminders and auto accept/turn-in
+    xp?: number         -- as on a Step: shown on the goal's card
+    kills?: number
+    drop?: number
 end
 
 export interface Guide

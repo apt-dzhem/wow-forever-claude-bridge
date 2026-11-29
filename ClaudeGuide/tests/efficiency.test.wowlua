@@ -1,0 +1,71 @@
+-- Effort hints on the card (Step.kills, xp, drop) and lean mode (Step.optional, /cg lean).
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db from "/db"
+import * as app from "/app"
+import effortText from "/ui/window"
+import fakeWorld from "./helpers"
+
+local G: any = _G
+
+-- adds a test guide (ids start with "eff-") and opens it
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function card(): any
+    return G.ClaudeGuideFrame.card
+end
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    db.progress = {}
+    db.compact = false
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 4) == "eff-" then table.remove(guides, i) end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- effort on the card
+-- ---------------------------------------------------------------------------
+
+@test("the step card shows ~N kills · X XP @N% for the fields a step has")
+local function cardEffort()
+    open({ id = "eff-card", title = "Effort test", steps = {
+        { kind = "complete", quest = 601, text = "Collect 8 tusks", kills = 12.4, xp = 1450, drop = 25 },
+        { kind = "do", text = "XP only", xp = 900 },
+        { kind = "do", text = "Plain" },
+    } })
+    expect(card().effort).toBeShown()
+    expect(card().effort:GetText()).toBe("~12 kills · 1450 XP @25%")
+    app.step(1)
+    expect(card().effort:GetText()).toBe("900 XP")
+    app.step(1)
+    expect(card().effort).never.toBeShown()
+end
+
+@test("effort text: one kill, a drop chance alone, nothing without the fields")
+local function effortFormat()
+    expect(effortText({ kills = 1 })).toBe("~1 kill")
+    expect(effortText({ kills = 0, xp = 2100 })).toBe("~0 kills · 2100 XP")
+    expect(effortText({ drop = 2.5 })).toBe("@2.5%")
+    expect(effortText({ kills = 6, drop = 40 })).toBe("~6 kills @40%")
+    expect(effortText({})).toBe(nil)
+end
+
+@test("a checklist goal's card shows its effort too")
+local function goalEffort()
+    open({ id = "eff-list", title = "Effort checklist", mode = "checklist", goals = {
+        { quest = 602, title = "Goal with effort", kills = 3, xp = 2400 },
+    } })
+    expect(G.ClaudeGuideFrame.cards[1].body:GetText()).toContain("~3 kills · 2400 XP")
+end

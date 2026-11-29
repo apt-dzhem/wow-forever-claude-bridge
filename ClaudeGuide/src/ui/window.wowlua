@@ -26,6 +26,28 @@ const GOALS_MAX_H = 430
 const TEXT_W = W - 2 * PAD - 24
 const LIST_W = W - 2 * PAD - 22
 
+interface Effort
+    kills?: number
+    xp?: number
+    drop?: number
+end
+
+-- "~12 kills · 1450 XP @25%" for a step or goal with kills, xp or drop (nil without them)
+export function effortText(e: Effort): string?
+    local parts: string[] = {}
+    if e.kills then
+        local n = math.floor(e.kills + 0.5)
+        parts[#parts + 1] = `~{n} {n == 1 and "kill" or "kills"}`
+    end
+    if e.xp then parts[#parts + 1] = `{math.floor(e.xp + 0.5)} XP` end
+    if e.drop then
+        local at = `@{string.format("%g", e.drop)}%`
+        if #parts > 0 then parts[#parts] = `{parts[#parts]} {at}` else parts[1] = at end
+    end
+    if #parts == 0 then return nil end
+    return table.concat(parts, " · ")
+end
+
 -- ---------------------------------------------------------------------------
 -- Step list rows
 -- ---------------------------------------------------------------------------
@@ -187,6 +209,8 @@ class GoalCard extends Button
         elseif st == "missing" and goal.pickup then
             lines[#lines + 1] = `|cffffd100Pick up:|r {goal.pickup}`
         end
+        local effort = st ~= "done" and effortText(goal) or nil
+        if effort then lines[#lines + 1] = `|cffb0b8c8{effort}|r` end
         if st ~= "done" and goal.tip then lines[#lines + 1] = `|cff8890a0{goal.tip}|r` end
 
         local h = 30
@@ -314,6 +338,7 @@ class StepCard extends Frame
     icon: Texture
     kind: FontString
     text: FontString
+    effort: FontString
     note: FontString
     objs: FontString
     loc: FontString
@@ -341,6 +366,8 @@ class StepCard extends Frame
         self.kind:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
         self.text = self:wrapped("GameFontHighlight")
         self.text:SetPoint("TOPLEFT", 12, -32)
+        self.effort = self:wrapped("GameFontNormalSmall")
+        self.effort:SetTextColor(0.69, 0.72, 0.78)
         self.note = self:wrapped("GameFontDisableSmall")
         self.objs = self:wrapped("GameFontHighlightSmall")
         self.objs:SetSpacing(2)
@@ -392,6 +419,16 @@ class StepCard extends Frame
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
             self.text:SetText(s.text)
             y += self.text:GetStringHeight()
+            local effort = effortText(s)
+            if effort then
+                self.effort:ClearAllPoints()
+                self.effort:SetPoint("TOPLEFT", 12, -(y + 4))
+                self.effort:SetText(effort)
+                self.effort:Show()
+                y += 4 + self.effort:GetStringHeight()
+            else
+                self.effort:Hide()
+            end
             if s.note then
                 self.note:ClearAllPoints()
                 self.note:SetPoint("TOPLEFT", 12, -(y + 4))
@@ -447,6 +484,7 @@ class StepCard extends Frame
             self.kind:SetTextColor(0.4, 1, 0.45)
             self.text:SetText("Guide complete. Pick another one under Guides.")
             y += self.text:GetStringHeight()
+            self.effort:Hide()
             self.note:Hide()
             self.objs:Hide()
             self.arrow:Hide()
