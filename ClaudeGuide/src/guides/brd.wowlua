@@ -4,7 +4,7 @@ import type Guide from "/types"
 -- Every Horde Blackrock Depths quest at once, in route order. Opens by itself inside the dungeon.
 export const guide: Guide = {
     id = "brd",
-    title = "Blackrock Depths quests",
+    title = "Blackrock Depths quests", folder = "Dungeons/Blackrock Depths",
     mode = "checklist",
     autoZone = "Blackrock Depths",
     instanceID = 230,

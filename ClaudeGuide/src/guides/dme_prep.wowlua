@@ -7,7 +7,7 @@ import type Guide from "/types"
 -- Data: ForeverQuest, Forever Dungeon Journal; chain and unlock checked on warcraft.wiki.gg.
 export const guide: Guide = {
     id = "dme-prep",
-    title = "Dire Maul East: get every quest",
+    title = "Dire Maul East: get every quest", folder = "Dungeons/Dire Maul East",
     subtitle = "Orgrimmar, Feralas, Moonglade, Silithus",
     minLevel = 56,
     oneTime = true,

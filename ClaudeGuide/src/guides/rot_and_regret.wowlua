@@ -4,7 +4,7 @@ import type Guide from "/types"
 -- The Shen'dralas pylon chain that unlocks Rot and Regret, through the Maraudon run.
 export const guide: Guide = {
     id = "rot-and-regret",
-    title = "Rot and Regret",
+    title = "Rot and Regret", folder = "Quests",
     subtitle = "Shen'dralas pylon chain into Maraudon",
     steps = {
         { kind = "accept", quest = 92914, map = SHEN, x = 43.6, y = 34.2,

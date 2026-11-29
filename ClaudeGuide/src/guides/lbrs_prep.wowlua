@@ -8,7 +8,7 @@ import type Guide from "/types"
 -- Spots: ForeverQuest's data, Forever Dungeon Journal (egg cave path, ST entrance).
 export const guide: Guide = {
     id = "lbrs-prep",
-    title = "LBRS: get every quest",
+    title = "LBRS: get every quest", folder = "Dungeons/Lower Blackrock Spire",
     subtitle = "Kargath, the Mosh'aru chain (Sunken Temple, EPL), Flame Crest",
     minLevel = 55,
     steps = {

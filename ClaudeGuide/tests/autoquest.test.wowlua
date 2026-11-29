@@ -2,6 +2,7 @@ import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import db from "/db"
 import * as app from "/app"
+import guides from "/guides/index"
 import fakeWorld from "./helpers"
 import stepDone from "/progress"
 import findGuide from "/guides/index"
@@ -209,16 +210,22 @@ local function otherChainNoJump()
     expect(db.progress["st-prep"].cur).toBe(1)
 end
 
-@test("a one-time guide closes and leaves the lists once it's finished")
+@test("a one-time guide outside a folder closes and leaves the lists once it's finished")
 local function oneTime()
     local w = fakeWorld()
-    app.select("dme-prep", true)
+    table.insert(guides, { id = "one-time-errand", title = "Errand", oneTime = true, steps = {
+        { kind = "accept", quest = 9801, text = "Accept A" },
+        { kind = "turnin", quest = 9801, text = "Turn in A" },
+        { kind = "do", text = "Talk to someone" },
+    } })
+    app.select("one-time-errand", true)
     expect(app.current() ~= nil).toBe(true)
-    for _, q in ipairs({ 7492, 7489, 7441, 5527, 5526 }) do w.done[q] = true end
+    w.done[9801] = true
     app.advance()
     for _ = 1, 20 do
         if not app.current() then break end
         app.step(1)
     end
     expect(app.current()).toBe(nil)
+    table.remove(guides)
 end

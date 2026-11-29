@@ -14,7 +14,7 @@ import type Guide from "/types"
 -- is handed in, even after the materials are used up.
 export const guide: Guide = {
     id = "wild-leather",
-    title = "Wild Leather patterns",
+    title = "Wild Leather patterns", folder = "Professions",
     subtitle = "Vest at 205, Vests to 226, then Leggings",
     steps = {
         -- ---------------------------------------------------------------- the Vest

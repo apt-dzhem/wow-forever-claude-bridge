@@ -17,7 +17,7 @@ local NEEDLES = 1441
 
 export const guide: Guide = {
     id = "speed-20-35",
-    title = "Speed 20-35: Orc Hunter",
+    title = "Speed 20-35: Orc Hunter", folder = "Levelling/Orc Hunter speedrun",
     minLevel = 20,
     maxLevel = 35,
     subtitle = "Barrens > Ashenvale > Stonetalon > Needles > Desolace > STV",

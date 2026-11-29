@@ -912,7 +912,9 @@ class StepCard extends Frame
             setTex(self.icon, DONE_ICON)
             self.kind:SetText("FINISHED")
             self.kind:SetTextColor(0.4, 1, 0.45)
-            self.text:SetText("Guide complete. Pick another one under Guides.")
+            local nxt = app.nextGuide()
+            self.text:SetText(nxt and `Guide complete. Next in line: |cffffd100{nxt.title}|r (Next > at the top).`
+                or "Guide complete. Pick another one under Guides.")
             y += self.text:GetStringHeight()
             self.effort:Hide()
             self.sync:Hide()
@@ -965,6 +967,7 @@ class GuideWindow extends Frame
     title: FontString
     sub: FontString
     fold: FlatButton
+    nextGuideButton: FlatButton
     menu: GuideMenu
     bar: Texture
     card: StepCard
@@ -998,8 +1001,9 @@ class GuideWindow extends Frame
 
         self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         self.title:SetPoint("TOPLEFT", PAD + 2, -9)
-        self.title:SetPoint("RIGHT", -88, 0)
+        self.title:SetPoint("RIGHT", -116, 0)
         self.title:SetJustifyH("LEFT")
+        self.title:SetWordWrap(false)
         self.title:SetTextColor(1, 1, 1)
         self.sub = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         self.sub:SetPoint("TOPLEFT", self.title, "BOTTOMLEFT", 0, -2)
@@ -1020,6 +1024,21 @@ class GuideWindow extends Frame
         menuButton:SetPoint("RIGHT", self.fold, "LEFT", -4, 0)
         self.menu = GuideMenu.new(self)
         menuButton:SetScript("OnClick", function() self.menu:toggle() end)
+        -- the next guide in the open one's folder (Duo 45-60: the next part of the route)
+        self.nextGuideButton = FlatButton.new(self, "Next >", 48, 20)
+        self.nextGuideButton:SetPoint("RIGHT", menuButton, "LEFT", -4, 0)
+        self.nextGuideButton:SetScript("OnClick", function() app.goNext() end)
+        self.nextGuideButton:HookScript("OnEnter", function()
+            local g, nxt = app.current(), app.nextGuide()
+            if not (g and nxt) then return end
+            GameTooltip:SetOwner(self.nextGuideButton, "ANCHOR_BOTTOM")
+            GameTooltip:AddLine(`Next guide in {g.folder}`)
+            GameTooltip:AddLine(nxt.title, 1, 0.82, 0)
+            GameTooltip:AddLine("Opens by itself once this one is finished.", 0.8, 0.8, 0.8, true)
+            GameTooltip:Show()
+        end)
+        self.nextGuideButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        self.nextGuideButton:Hide()
 
         local barBg = self:CreateTexture(nil, "ARTWORK")
         barBg:SetPoint("TOPLEFT", PAD, -40)
@@ -1246,6 +1265,10 @@ class GuideWindow extends Frame
     function render()
         local g = app.current()
         self.fold.label:SetText(db.compact and "+" or "-")
+        local hasNext = g ~= nil and app.nextGuide() ~= nil
+        self.nextGuideButton:SetShown(hasNext)
+        -- the title stops before the header's buttons
+        self.title:SetPoint("RIGHT", hasNext and -168 or -116, 0)
         if not g then
             self.title:SetText("ClaudeGuide")
             self.sub:SetText("No guide selected. Click Guides.")

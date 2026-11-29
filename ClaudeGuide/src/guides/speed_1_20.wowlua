@@ -15,7 +15,7 @@ local KALIMDOR = 1414
 
 export const guide: Guide = {
     id = "speed-1-20",
-    title = "Speed 1-20: Orc Hunter",
+    title = "Speed 1-20: Orc Hunter", folder = "Levelling/Orc Hunter speedrun",
     minLevel = 1,
     maxLevel = 20,
     subtitle = "Durotar > Barrens > Stonetalon > Thunder Bluff",

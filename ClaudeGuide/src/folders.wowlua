@@ -56,3 +56,19 @@ export function counts(f: Folder): (number, number)
     end
     return done, total
 end
+
+-- The guide after `g` in its folder (exact folder, list order): the next steps guide there that
+-- isn't finished. Checklists are skipped (they open by themselves in their dungeon). nil for a guide
+-- without a folder, or the folder's last one.
+export function nextInFolder(list: Guide[], g: Guide): Guide?
+    if not g.folder or g.folder == "" then return nil end
+    local seen = false
+    for _, o in ipairs(list) do
+        if o == g then
+            seen = true
+        elseif seen and o.folder == g.folder and o.mode ~= "checklist" and not finished(o) and not retired(o) then
+            return o
+        end
+    end
+    return nil
+end
