@@ -322,3 +322,27 @@ local function listMarks()
     expect(progress(g).done[2]).toBe(nil)
     table.remove(guides)
 end
+
+@test("halfway between two steps of a group the card keeps its step until another is clearly nearer")
+local function groupHysteresis()
+    table.insert(guides, { id = "test-hyst", title = "Test hysteresis", steps = {
+        { kind = "complete", quest = 9851, obj = 1, map = 2652, x = 40, y = 50, text = "West", group = "h" },
+        { kind = "complete", quest = 9851, obj = 2, map = 2652, x = 60, y = 50, text = "East", group = "h" },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9851] = true
+    w.objectives[9851] = { { text = "0/5 West", finished = false }, { text = "0/5 East", finished = false } }
+    w.x, w.y = 0.499, 0.5                     -- a yard nearer the west step
+    app.select("test-hyst", true)
+    local g = app.current() :: any
+    expect(effective(g)).toBe(1)
+    w.x = 0.503                               -- the east step is 6 yards nearer: not enough
+    expect(effective(g)).toBe(1)
+    w.x = 0.51                                -- 20 yards nearer: it takes over
+    expect(effective(g)).toBe(2)
+    w.x = 0.497                               -- and keeps the card on the way back
+    expect(effective(g)).toBe(2)
+    w.x = 0.489
+    expect(effective(g)).toBe(1)
+    table.remove(guides)
+end
