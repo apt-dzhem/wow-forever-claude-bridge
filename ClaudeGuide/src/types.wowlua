@@ -113,7 +113,7 @@ export interface Step
     level?: number      -- done once the character is this level (grinding, trainer timing)
     useItem?: number    -- a clickable button that uses this item
     buy?: boolean       -- an Auction House purchase of `item`: Find on AH searches it while the AH is open
-    targets?: string[]  -- a clickable button that targets the first of these mobs in range
+    targets?: string[]  -- mobs or NPCs to target: each name on the card is a link that targets it
     group?: string      -- neighbouring steps with one group: any order, nearest first
     map?: number
     x?: number

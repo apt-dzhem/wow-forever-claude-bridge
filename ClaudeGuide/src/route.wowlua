@@ -42,7 +42,7 @@ local function plain(text: string?): string?
 end
 
 -- Asks Mapzeroth for the quickest trip to a step and starts it. Returns false and why when it can't.
-export function routeTo(s: Step?): (boolean, string?)
+local function routeTo(s: Step?): (boolean, string?)
     if not available() then return false, "Mapzeroth isn't installed" end
     if not (s and s.map and s.x and s.y) then return false, "this step has no place" end
     local name = utf8.truncate(plain(s.text) ?? "ClaudeGuide", 60, "...") :: string

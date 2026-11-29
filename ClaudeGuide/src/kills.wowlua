@@ -18,7 +18,7 @@ end
 
 -- "^(.+) dies, you gain (%d+)" from the client's own message format, so it works in any locale
 local cached: string? = nil
-export function killPattern(): string
+local function killPattern(): string
     if cached then return cached end
     local fmt: string = G.COMBATLOG_XPGAIN_FIRSTPERSON ?? "%s dies, you gain %d experience."
     local head = string.match(fmt, "^(.-)%%%d?%$?d") ?? fmt          -- up to the XP number

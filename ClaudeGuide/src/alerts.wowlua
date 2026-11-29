@@ -7,7 +7,7 @@ import goalState, isChecklist from "/progress"
 import questTitle from "/quest"
 import applies from "/conditions"
 
-export interface Alert
+interface Alert
     title: string
     text: string
     at: number
@@ -57,7 +57,7 @@ export function activeChecklists(): Guide[]
 end
 
 -- handed in to someone inside the dungeon
-export function turnsInInside(goal: Goal): boolean
+local function turnsInInside(goal: Goal): boolean
     if goal.turninInside then return true end
     local t = goal.turnin
     return t ~= nil and string.find(string.lower(t), "inside", 1, true) ~= nil

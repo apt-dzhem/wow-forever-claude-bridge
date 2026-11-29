@@ -114,7 +114,7 @@ local function inSubzone(c: Cave): boolean
 end
 
 -- you're inside step `s`'s cave (true for a step without one)
-export function inCave(g: Guide, s: Step): boolean
+local function inCave(g: Guide, s: Step): boolean
     local key = caveKey(s)
     if not key then return true end
     local p = progress(g)
@@ -138,7 +138,7 @@ end
 
 local spotTargets: { [StepSpot]: Target } = setmetatable({}, { __mode = "k" })
 
-export function stepSpotTarget(s: Step, k: number): Target?
+local function stepSpotTarget(s: Step, k: number): Target?
     local sp = s.spots and s.spots[k]
     if not sp then return nil end
     local t = spotTargets[sp]
@@ -202,7 +202,7 @@ local mobSeen: { [Step]: { [number]: boolean } } = setmetatable({}, { __mode = "
 
 -- The mobs a kill or loot step is about: on a one-kill step the one its text names, else all its
 -- targets. None for quest givers, flights and sync steps (an escort's NPC walks, its spot is the goal).
-export function stepMobs(s: Step): string[]
+local function stepMobs(s: Step): string[]
     local out: string[] = {}
     if not s.targets or s.kills == nil or s.sync then return out end
     if s.kind == "accept" or s.kind == "turnin" or s.kind == "talk" or s.kind == "fly" then return out end
