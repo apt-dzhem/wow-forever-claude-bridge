@@ -195,15 +195,17 @@ end
 -- Chat links
 -- ---------------------------------------------------------------------------
 
--- the game's own link to quest `q` (named `fallback` when the client has no title for it), or the
--- plain name when its level is unknown (a malformed link would get the message blocked)
+-- the game's own link to quest `q` while it's in the log, else `fallback` as plain text: the
+-- client drops a chat message whose link it didn't make itself (a hand-built quest link for a quest
+-- you haven't got killed the whole message, silently)
 export function chatQuestLink(q: number, fallback: string): string
-    local link = GetQuestLink(q)
-    if link and link ~= "" then return link end
-    local title = C_QuestLog.GetTitleForQuestID(q) ?? fallback
-    local level = questKind(q).level
-    if not level then return title end
-    return `|cffffff00|Hquest:{q}:{level}|h[{title}]|h|r`
+    if C_QuestLog.IsOnQuest(q) == true then
+        local link = GetQuestLink(q)
+        if link and string.find(link, "|Hquest:", 1, true) and not string.find(link, "[]", 1, true) then
+            return link
+        end
+    end
+    return fallback
 end
 
 -- the game's link to item `id`, or its name until the client has it

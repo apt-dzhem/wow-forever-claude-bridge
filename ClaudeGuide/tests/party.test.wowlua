@@ -461,7 +461,7 @@ local function glance()
     G.ForeverDungeonJournal_NS = nil
 end
 
-@test("chat posts quests and items as the game's links")
+@test("chat posts quests in the log and items as the game's own links, other quests as plain names")
 local function chatLinks()
     mock.fake("C_QuestLog.GetTitleForQuestID", function(id: number)
         if id == 9931 then return "An'she's Radiance" end
@@ -472,7 +472,12 @@ local function chatLinks()
         return nil
     end)
     local g = radianceGuide()
+    -- not in the log yet: the name as plain text (a link the game didn't make gets the message dropped)
     local msg = stepMessage((g.steps :: any)[1], g)
+    expect(msg).toBe("Accept An'she's Radiance from Olana Brighthoof")
+    -- in the log: the game's own link
+    w.onQuest[9931] = true
+    msg = stepMessage((g.steps :: any)[1], g)
     expect(msg).toContain("|cffffff00|Hquest:9931:49|h[An'she's Radiance]|h|r")
     expect(msg).toContain("from Olana Brighthoof")
     expect(msg).never.toContain("ffd100")
