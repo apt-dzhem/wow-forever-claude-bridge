@@ -1,0 +1,64 @@
+-- Switching from a step card to a checklist or to no guide leaves nothing of the card behind.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import db from "/db"
+import guides from "/guides/index"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    db.compact = false
+end
+
+local function chipsVisible(): number
+    local n = 0
+    for i = 1, 12 do
+        local c = G[`ClaudeGuideTargetChip{i}`]
+        if c and c:IsVisible() then n += 1 end
+    end
+    return n
+end
+
+-- a step with a name link and another quest you can work on: chips and the Also active panel
+local function openActive()
+    table.insert(guides, { id = "test-switch", title = "Test switch", steps = {
+        { kind = "complete", quest = 9411, obj = 1, map = 2652, x = 50, y = 50, kills = 10,
+          text = "Kill bandits", targets = { "Bandit" } },
+        { kind = "complete", quest = 9412, obj = 1, map = 2652, x = 55, y = 50, text = "Collect pouches" },
+    } })
+    w.onQuest[9411], w.onQuest[9412] = true, true
+    w.objectives[9412] = { { text = "2/6 Pouch", finished = false, numFulfilled = 2, numRequired = 6 } }
+    app.select("test-switch", true)
+    mock.waitFrames(2)
+    expect(G.ClaudeGuideFrame.activePanel).toBeShown()
+    expect(chipsVisible() > 0).toBe(true)
+end
+
+@test("a step card's name links and Also active panel go away when a checklist opens")
+local function toChecklist()
+    openActive()
+    app.select("lbrs", true)
+    mock.waitFrames(2)
+    expect(chipsVisible()).toBe(0)
+    expect(G.ClaudeGuideFrame.activePanel).never.toBeVisible()
+    table.remove(guides)
+end
+
+@test("a step card's name links and Also active panel go away when no guide is open")
+local function toNothing()
+    openActive()
+    db.current = nil                         -- as when a one-time guide is finished
+    app.render()
+    mock.waitFrames(2)
+    expect(chipsVisible()).toBe(0)
+    expect(G.ClaudeGuideFrame.activePanel).never.toBeVisible()
+    expect(G.ClaudeGuideFrame:GetHeight()).toBe(60)
+    table.remove(guides)
+end
