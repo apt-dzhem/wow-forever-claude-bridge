@@ -41,9 +41,9 @@ export function firstApplicable(g: Guide, i: number): number
     return i
 end
 
--- A step that only moves you somewhere (fly, zeppelin, ride): a go step with nothing of its own.
+-- A step that only moves you somewhere (fly, zeppelin, ride): a go or fly step with nothing of its own.
 export function isTravel(s: Step): boolean
-    return s.kind == "go" and s.quest == nil and s.item == nil and s.level == nil and s.targets == nil
+    return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil and s.targets == nil
 end
 
 -- With Mapzeroth installed it plans the trip (flights, zeppelins, hearth), so a travel step is

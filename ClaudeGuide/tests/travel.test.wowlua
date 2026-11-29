@@ -1,0 +1,136 @@
+-- Fly steps finish on take-off; cave steps lead to the entrance first.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import db from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import target from "/nav"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local taxi = false
+local subzone = ""
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    taxi, subzone = false, ""
+    mock.fake("UnitOnTaxi", function() return taxi end)
+    mock.fake("GetSubZoneText", function() return subzone end)
+    mock.fake("GetMinimapZoneText", function() return subzone end)
+end
+
+@afterEach
+local function cleanup()
+    taxi = false
+    tick()                                   -- the tick's taxi state back on the ground
+    table.remove(guides)
+end
+
+local function open(steps: any): any
+    table.insert(guides, { id = "test-travel", title = "Test travel", steps = steps })
+    app.select("test-travel", true)
+    tick()
+    return app.current()
+end
+
+@test("a fly step finishes on take-off, not at the flight master")
+local function flyTakeOff()
+    local g = open({
+        { kind = "fly", map = 2652, x = 50, y = 50, text = "Fly to A", targets = { "Flight Master" } },
+        { kind = "fly", map = 2652, x = 10, y = 10, text = "Fly on to B from A" },
+        { kind = "do", text = "at B" },
+    })
+    w.x, w.y = 0.5, 0.5                      -- standing at the flight master
+    tick()
+    tick()
+    expect(progress(g).cur).toBe(1)
+    taxi = true                              -- take-off
+    tick()
+    expect(progress(g).cur).toBe(2)
+    tick()                                   -- still in the air: the next flight isn't taken yet
+    expect(progress(g).cur).toBe(2)
+    w.x, w.y = 0.1, 0.1                      -- land at A, next to the next flight master
+    taxi = false
+    tick()
+    expect(progress(g).cur).toBe(2)
+    taxi = true
+    tick()
+    expect(progress(g).cur).toBe(3)
+end
+
+@test("a fly step that became current in the air finishes when you land away from its flight master")
+local function flyLanding()
+    local g = open({
+        { kind = "do", text = "before" },
+        { kind = "fly", map = 2652, x = 50, y = 50, text = "Fly to A" },
+        { kind = "do", text = "at A" },
+    })
+    w.x, w.y = 0.5, 0.5
+    taxi = true
+    tick()                                   -- took off during the "before" step
+    app.step(1)
+    expect(progress(g).cur).toBe(2)
+    w.x, w.y = 0.9, 0.9                      -- 565 yards from that flight master
+    taxi = false
+    tick()
+    expect(progress(g).cur).toBe(3)
+end
+
+@test("a cave step points at the entrance until you're in, and the next step inside stays inside")
+local function caveEntrance()
+    local cave = { x = 40, y = 40 }
+    local g = open({
+        { kind = "go", map = 2652, x = 45, y = 50, text = "Loot the chest", cave = cave },
+        { kind = "go", map = 2652, x = 50, y = 50, text = "Kill the boss", cave = cave },
+        { kind = "go", map = 2652, x = 80, y = 80, text = "Out in the open" },
+        { kind = "go", map = 2652, x = 60, y = 60, text = "Back in", cave = cave },
+        { kind = "do", text = "end" },
+    })
+    w.x, w.y = 0.1, 0.1
+    tick()
+    local t = target(g) :: any
+    expect(t.isCave).toBe(true)
+    expect(t.x).toBe(40)
+    w.x, w.y = 0.401, 0.401                  -- at the entrance
+    tick()
+    expect((target(g) :: any).text).toBe("Loot the chest")
+    w.x, w.y = 0.45, 0.5
+    tick()                                   -- at the chest: done
+    expect(progress(g).cur).toBe(2)
+    expect((target(g) :: any).text).toBe("Kill the boss")   -- same cave: no trip back to the entrance
+    w.x, w.y = 0.5, 0.5
+    tick()
+    expect(progress(g).cur).toBe(3)
+    tick()                                   -- a step outside: the cave is behind you
+    expect(progress(g).caveIn).toBe(nil)
+    w.x, w.y = 0.8, 0.8
+    tick()
+    expect(progress(g).cur).toBe(4)
+    expect((target(g) :: any).isCave).toBe(true)
+end
+
+@test("a cave's own subzone counts as inside, and reaching the entrance skips the checkpoints left")
+local function caveSubzone()
+    w.x, w.y = 0.1, 0.1
+    local g = open({
+        { kind = "go", map = 2652, x = 50, y = 50, text = "Swamp Talker",
+          via = { { x = 20, y = 20, text = "Road" }, { x = 30, y = 30 } },
+          cave = { x = 40, y = 40, name = "Stagalbog Cave" } },
+        { kind = "do", text = "end" },
+    })
+    expect((target(g) :: any).isVia).toBe(true)
+    w.x, w.y = 0.4, 0.4                      -- straight to the entrance, past both checkpoints
+    tick()
+    expect(progress(g).via[1]).toBe(2)
+    expect((target(g) :: any).text).toBe("Swamp Talker")
+    progress(g).caveIn = nil                 -- (as if you'd come back out)
+    w.x, w.y = 0.1, 0.1
+    expect((target(g) :: any).text).toBe("Enter Stagalbog Cave")
+    subzone = "Stagalbog Cave"               -- walked in another way
+    expect((target(g) :: any).text).toBe("Swamp Talker")
+end

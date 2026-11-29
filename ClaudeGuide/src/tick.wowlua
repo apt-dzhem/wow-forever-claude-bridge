@@ -1,13 +1,31 @@
--- Twenty times a second: point both arrows, finish "go" steps on arrival, move through
--- checkpoints, and switch to whichever step of an any-order group is nearest.
+-- Twenty times a second: point both arrows, finish "go" steps on arrival and "fly" steps on
+-- take-off, move through checkpoints and into caves, and switch to whichever step of an any-order
+-- group is nearest.
 import isLoaded from "/db"
 import * as app from "/app"
 import progress, isChecklist from "/progress"
-import target, heading, effective, viaTarget from "/nav"
+import target, heading, effective, viaTarget, caveTarget, caveKey from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
 import navigating from "/route"
 import every from "wowlua:timer"
+import type Step from "/types"
+
+-- A flight master is this close when you take off; landing farther than FLOWN from a fly step's
+-- flight master means that flight is behind you (the step became current mid-air).
+const FLOWN = 200
+local onTaxi = false
+
+-- the fly step `step` is done: you took off while it was current, or landed away from its flight master
+local function flew(step: Step?): boolean
+    local now = UnitOnTaxi("player") == true
+    local was = onTaxi
+    onTaxi = now
+    if not (step and step.kind == "fly") or now == was then return false end
+    if now then return true end                       -- take-off
+    local d = heading(step)                           -- landing
+    return d ~= nil and d > FLOWN
+end
 
 -- blue when you face the spot, shading to red as you turn away
 local function dirColor(rot: number): (number, number, number)
@@ -38,10 +56,29 @@ export function tick()
         arrow.show(located and s.map or nil, s and s.text, dist, rot, close, r, gg, b)
     end
 
-    if not g or isChecklist(g) then return end
+    if not g or isChecklist(g) then
+        flew(nil)
+        return
+    end
     local ei = effective(g)
     local step = (g.steps ?? {})[ei]
-    if s and s.isVia and step then
+    local p = progress(g)
+    if flew(step) then
+        p.done[ei] = true
+        app.advance()
+        return
+    end
+    -- a step out in the open: the next cave starts at its entrance again
+    if p.caveIn and step and not step.cave and step.map and step.x then p.caveIn = nil end
+    if s and s.isCave and step then
+        -- at the entrance (or already at the spot): you're in
+        local fd = heading(step)
+        if close or (fd and fd <= (step.radius ?? 12)) then
+            p.caveIn = caveKey(step)
+            PlaySound(SOUNDKIT.MAP_PING)
+            app.render()
+        end
+    elseif s and s.isVia and step then
         -- reached this checkpoint, a later one, or the step's own spot: skip ahead to it
         local reached: number? = nil
         for k = s.n, s.total do
@@ -51,13 +88,20 @@ export function tick()
         end
         local fd = heading(step)
         if fd and fd <= (step.radius ?? 12) then reached = s.total end
+        -- the cave's entrance is past the last checkpoint
+        local ct = caveTarget(step)
+        local cd = heading(ct)
+        if ct and cd and cd <= ct.radius then
+            reached = s.total
+            p.caveIn = caveKey(step)
+        end
         if reached then
-            progress(g).via[ei] = reached
+            p.via[ei] = reached
             PlaySound(SOUNDKIT.MAP_PING)
             app.render()
         end
     elseif close and s and s.kind == "go" then
-        progress(g).done[ei] = true
+        p.done[ei] = true
         app.advance()
     elseif window.isShown() and window.shownStep() and window.shownStep() ~= ei then
         app.render()  -- another step of the group is nearest now

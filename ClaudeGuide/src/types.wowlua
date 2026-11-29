@@ -1,7 +1,7 @@
 -- The shapes of guides. Guides live in src/guides/ and are checked against these types when
 -- the addon builds, so a typo in a guide is a build error instead of a broken step in game.
 
-export type StepKind = "go" | "accept" | "complete" | "turnin" | "do"
+export type StepKind = "go" | "fly" | "accept" | "complete" | "turnin" | "do"
 
 -- A checkpoint walked before a step's spot, to route around terrain.
 export interface Via
@@ -9,6 +9,19 @@ export interface Via
     y: number
     map?: number        -- defaults to the step's map
     text?: string
+    radius?: number     -- yards, default 15
+end
+
+-- The cave a step's spot is in. Until you're inside, the arrow points at the entrance instead of
+-- straight at the spot through the rock. Inside means: you came within `radius` yards of the
+-- entrance (or of the spot itself) on the way to this step, or to an earlier step in the same cave,
+-- or your subzone is the cave's `name`. That sticks (saved, so a /reload inside is fine) until the
+-- guide moves on to a step out in the open or in another cave.
+export interface Cave
+    x: number           -- the entrance
+    y: number
+    map?: number        -- defaults to the step's
+    name?: string       -- the cave's own subzone name, as GetSubZoneText() shows it inside
     radius?: number     -- yards, default 15
 end
 
@@ -33,6 +46,8 @@ end
 --   turnin    the quest is handed in
 --   complete  all objectives done, or just objective `obj`
 --   go        you arrive within `radius` yards (default 12), or its `obj` is done
+--   fly       you take off on a flight while it's the current step, or you land far (200+ yards)
+--             from its flight master; arriving at the flight master doesn't finish it
 --   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
 --             reaches `level`
 -- A "do" step with none of those needs the Done button.
@@ -79,6 +94,7 @@ export interface Step
     y?: number
     radius?: number
     via?: Via[]
+    cave?: Cave         -- the spot is inside this cave: the arrow leads to its entrance first
     classes?: string[]  -- classFile tokens ("DRUID", "PRIEST", ...): step only for these classes
     onlyIf?: Cond       -- step only applies while this holds
     xp?: number         -- the quest's XP, shown on the card
@@ -179,6 +195,7 @@ export interface Target
     kind: string
     radius: number
     isVia?: boolean
+    isCave?: boolean    -- a cave's entrance (Step.cave)
     n?: number
     total?: number
     label?: string
