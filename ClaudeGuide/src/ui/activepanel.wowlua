@@ -1,0 +1,118 @@
+-- "Also active" under the step card: the other quests you can work on here (nav.activeSteps), a
+-- row each with its kind, text, live count and distance. A click makes one the main step
+-- (app.focus) without moving the guide's place.
+import type Guide, Step from "/types"
+import * as app from "/app"
+import activeSteps, heading from "/nav"
+import stepQuest from "/questinfo"
+import Flat, setStepIcon, stepTip from "./style"
+import shortProgress from "./cardtext"
+import linkQuests, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+
+const ROW_H = 18
+
+export class ActiveRow extends Button
+    index: number = 0
+    icon: Texture
+    text: FontString
+    info: FontString
+
+    -- the `k`-th row of `parent`
+    constructor(parent: Frame, k: number)
+        super(nil, parent)
+        self:SetHeight(ROW_H)
+        self:SetPoint("TOPLEFT", 6, -(18 + (k - 1) * ROW_H))
+        self:SetPoint("RIGHT", parent, "RIGHT", -6, 0)
+        self.icon = self:CreateTexture(nil, "OVERLAY")
+        self.icon:SetSize(12, 12)
+        self.icon:SetPoint("LEFT", 4, 0)
+        self.info = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.info:SetPoint("RIGHT", -4, 0)
+        self.info:SetJustifyH("RIGHT")
+        self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.text:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        self.text:SetPoint("RIGHT", self.info, "LEFT", -6, 0)
+        self.text:SetJustifyH("LEFT")
+        self.text:SetWordWrap(false)
+        local hl = self:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.08)
+        enableLinks(self)
+    end
+
+    -- step `i` (`s`), with `info` (its count and distance) on the right
+    function show(s: Step, i: number, info: string)
+        self.index = i
+        setStepIcon(self.icon, s)
+        self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
+        self.info:SetText(info)
+        self:Show()
+    end
+
+    -- on a quest's name: open the quest; elsewhere: make the step the main one
+    @script("OnClick")
+    function clicked()
+        local q = hoveredQuest(self)
+        if q then return openLinked(q) end
+        app.focus(self.index)
+    end
+
+    @script("OnEnter")
+    function tip()
+        local g = app.current()
+        local s = g and (g.steps ?? {})[self.index]
+        if s then stepTip(self, s, "Click: make this the main step (the guide keeps its place).") end
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+export class ActivePanel extends Frame
+    title: FontString
+    rows: ActiveRow[] = {}
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        local look = Flat.new(self)
+        look:color({ 0.08, 0.1, 0.13, 1 }, { 0.2, 0.23, 0.28, 1 })
+        self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.title:SetPoint("TOPLEFT", 10, -5)
+        self.title:SetPoint("RIGHT", -8, 0)
+        self.title:SetJustifyH("LEFT")
+        self.title:SetWordWrap(false)
+        self:Hide()
+    end
+
+    -- Under `card`, a row per active step of `g`; hidden when there's none. Returns its height
+    -- (0 when hidden).
+    function show(g: Guide, card: Frame): number
+        local act = activeSteps(g)
+        if #act == 0 then
+            self:Hide()
+            return 0
+        end
+        local steps = g.steps ?? {}
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -6)
+        self:SetPoint("RIGHT", card, "RIGHT")
+        self.title:SetText(`|cffb0b8c8Also active|r  |cff8890a0{#act}|r`)
+        for k, i in ipairs(act) do
+            self.rows[k] = self.rows[k] ?? ActiveRow.new(self, k)
+            local s = steps[i]
+            local parts: string[] = {}
+            local prog = shortProgress(s)
+            if prog ~= "" then parts[#parts + 1] = `|cffffffff{prog}|r` end
+            local d = heading(s)
+            if d then parts[#parts + 1] = `|cff8890a0{math.floor(d)} yd|r` end
+            self.rows[k]:show(s, i, table.concat(parts, "  "))
+        end
+        for k = #act + 1, #self.rows do self.rows[k]:Hide() end
+        local h = 18 + #act * ROW_H + 4
+        self:SetHeight(h)
+        self:Show()
+        return h
+    end
+end

@@ -142,6 +142,15 @@ export function cardChrome(f: Frame): Texture
     return accent
 end
 
+-- A step's text and note in the tooltip, and `extra` under them (the list's and Also active's rows).
+export function stepTip(owner: Frame, s: Step, extra: string?)
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:AddLine(s.text, 1, 1, 1, true)
+    if s.note then GameTooltip:AddLine(s.note, 0.7, 0.7, 0.75, true) end
+    if extra then GameTooltip:AddLine(extra, 0.55, 0.85, 1, true) end
+    GameTooltip:Show()
+end
+
 -- A small square button with an icon and a tooltip (`tip` gives its lines when it's hovered).
 export class IconButton extends Button
     icon: Texture
