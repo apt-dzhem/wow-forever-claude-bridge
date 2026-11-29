@@ -10,6 +10,7 @@ import type GoalState from "/progress"
 import effective, groupLeft, target, mapName, pin from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
 import onQuest, itemCount, itemName, questTitle from "/quest"
+import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
 import useButton from "./useitem"
 import targetButton from "./targetbtn"
@@ -34,10 +35,18 @@ interface Effort
     drop?: number
 end
 
--- "~12 kills · 1450 XP @25%" for a step or goal with kills, xp or drop (nil without them)
-export function effortText(e: Effort): string?
+-- "~12 kills · 1450 XP @25%" for a step or goal with kills, xp or drop (nil without them); with
+-- `killed` (the kills counted on the step) "5/12 kills", or "5 kills" without an estimate
+export function effortText(e: Effort, killed: number?): string?
     local parts: string[] = {}
-    if e.kills then
+    if killed then
+        local so = `|cffffffff{killed}|r`
+        if e.kills then
+            parts[#parts + 1] = `{so}/{math.floor(e.kills + 0.5)} kills`
+        else
+            parts[#parts + 1] = `{so} {killed == 1 and "kill" or "kills"}`
+        end
+    elseif e.kills then
         local n = math.floor(e.kills + 0.5)
         parts[#parts + 1] = `~{n} {n == 1 and "kill" or "kills"}`
     end
@@ -473,13 +482,7 @@ class StepCard extends Frame
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
             self.text:SetText(s.text)
             y += self.text:GetStringHeight()
-            local effort = effortText(s)
-            local n = (progress(g).kills ?? {})[ei] ?? 0
-            if n > 0 then
-                local xp = (progress(g).killXP ?? {})[ei] ?? 0
-                local so = xp > 0 and `killed {n} ({xp} XP)` or `killed {n}`
-                effort = effort and `{effort}  ·  |cffffffff{so}|r` or `|cffffffff{so}|r`
-            end
+            local effort = effortText(s, counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or nil)
             if effort then
                 self.effort:ClearAllPoints()
                 self.effort:SetPoint("TOPLEFT", 12, -(y + 4))
