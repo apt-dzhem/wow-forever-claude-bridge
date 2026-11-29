@@ -10,6 +10,7 @@ import target, effective from "/nav"
 import destination from "/route"
 import applies, holds from "/conditions"
 import wanted from "/autoquest"
+import remind, newVisit from "/reminders"
 import tick from "/tick"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
@@ -430,4 +431,45 @@ local function autoQuestSkips()
     as("PRIEST", 50)
     expect(wanted(402, true)).toBe(true)
     expect(wanted(401, true)).toBe(false)
+end
+
+-- ---------------------------------------------------------------------------
+-- checklist goals
+-- ---------------------------------------------------------------------------
+
+@test("checklist goals for another class are left out: counts, cards, arrow, reminders, auto-quest")
+local function goals()
+    local shouted: string[] = {}
+    mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
+    local g = open({ id = "cond-list", title = "Checklist test", mode = "checklist", goals = {
+        { quest = 501, title = "Druid quest", classes = { "DRUID" }, map = 2652, x = 40, y = 40 },
+        { quest = 502, title = "Priest quest", classes = { "PRIEST" }, map = 2652, x = 60, y = 60,
+          spots = { { x = 51, y = 51, text = "Priest spot" } },
+          reminders = { { on = "unit", name = "Test Priest Mob", text = "Priest thing" } } },
+        { quest = 503, title = "Later quest", onlyIf = { done = { 501 } }, map = 2652, x = 70, y = 70 },
+    } })
+    expect(total(g)).toBe(1)
+    local cards = 0
+    for _, c in ipairs(frame().cards) do
+        if c:IsShown() then cards += 1 end
+    end
+    expect(cards).toBe(1)
+    w.onQuest[502] = true                     -- even in the log, it's not this character's
+    expect((target(g) :: any).text).toBe("Pick up Druid quest")
+    newVisit()
+    remind("unit", "Test Priest Mob")
+    expect(#shouted).toBe(0)
+    expect(wanted(502, false)).toBe(false)
+
+    as("PRIEST", 50)
+    expect(total(g)).toBe(1)
+    expect((target(g) :: any).text).toBe("Priest spot")
+    remind("unit", "Test Priest Mob")
+    expect(#shouted).toBe(1)
+    expect(wanted(502, false)).toBe(true)
+
+    as("DRUID", 50)
+    w.done[501] = true                        -- the later goal opens up
+    expect(total(g)).toBe(2)
+    expect((target(g) :: any).text).toBe("Pick up Later quest")
 end

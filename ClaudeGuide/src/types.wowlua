@@ -12,9 +12,9 @@ export interface Via
     radius?: number     -- yards, default 15
 end
 
--- When a step applies (Step.onlyIf). Every field given must hold, and a list holds when it holds
--- for each quest in it. A quest counts as turned in the way the rest of the engine counts it:
--- flagged completed and no longer in the log.
+-- When a step or goal applies (Step.onlyIf, Goal.onlyIf). Every field given must hold, and a
+-- list holds when it holds for each quest in it. A quest counts as turned in the way the rest of
+-- the engine counts it: flagged completed and no longer in the log.
 export interface Cond
     onQuest?: number[]  -- every listed quest is in the log
     done?: number[]     -- every listed quest is turned in
@@ -123,6 +123,8 @@ export interface Goal
     useItem?: number    -- an item button while the quest is in progress
     turninInside?: boolean -- handed in inside the dungeon (also: a turnin text saying "inside")
     rooms?: string[]    -- dungeon rooms (subzone names) where it happens: sorted first while you're there
+    classes?: string[]  -- as on a Step: a goal that doesn't apply is left out of the checklist,
+    onlyIf?: Cond       -- its counts, the arrow's spots, reminders and auto accept/turn-in
 end
 
 export interface Guide

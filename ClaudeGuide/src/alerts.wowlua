@@ -5,6 +5,7 @@ import type Goal, Guide from "/types"
 import guides from "/guides/index"
 import goalState, isChecklist from "/progress"
 import questTitle from "/quest"
+import applies from "/conditions"
 
 export interface Alert
     title: string
@@ -67,7 +68,7 @@ export function insideHandins(): string[]
     local out: string[] = {}
     for _, g in ipairs(activeChecklists()) do
         for _, goal in ipairs(g.goals ?? {}) do
-            if turnsInInside(goal) and goalState(goal) == "ready" then
+            if turnsInInside(goal) and applies(goal) and goalState(goal) == "ready" then
                 out[#out + 1] = `{questTitle(goal.quest, goal.title)} to {goal.turnin ?? "the quest giver"}`
             end
         end
