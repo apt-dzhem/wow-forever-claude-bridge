@@ -328,3 +328,66 @@ local function routeSkips()
     as("PRIEST", 50)
     expect((destination(g, 4) :: any).text).toBe("Priest stop")
 end
+
+-- ---------------------------------------------------------------------------
+-- re-evaluation
+-- ---------------------------------------------------------------------------
+
+@test("re-checked when the quest log changes")
+local function questLogChange()
+    local g = open({ id = "cond-log", title = "Log test", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "do", text = "Only on the quest", onlyIf = { onQuest = { 301 } } },
+        { kind = "do", text = "End" },
+    } })
+    expect(total(g)).toBe(2)
+    expect(rowsShown()).toBe(2)
+    w.onQuest[301] = true
+    mock.fireEvent("QUEST_ACCEPTED", 301)
+    mock.advanceTime(1)
+    expect(total(g)).toBe(3)
+    expect(rowsShown()).toBe(3)               -- the window was redrawn with it
+    app.step(1)
+    expect(progress(g).cur).toBe(2)
+    w.onQuest[301] = nil                      -- abandoned: the current step stops applying
+    mock.fireEvent("QUEST_REMOVED", 301, false)
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(3)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("re-checked when a quest is turned in")
+local function turnedIn()
+    local g = open({ id = "cond-turnin", title = "Turn-in test", steps = {
+        { kind = "do", text = "Until it's handed in", onlyIf = { notDone = { 302 } } },
+        { kind = "do", text = "After", onlyIf = { done = { 302 } } },
+    } })
+    expect(shown(g)).toBe("Until it's handed in")
+    expect(total(g)).toBe(1)
+    w.done[302] = true
+    mock.fireEvent("QUEST_TURNED_IN", 302, 0, 0)
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(2)
+    expect(shown(g)).toBe("After")
+    expect(total(g)).toBe(1)
+end
+
+@test("re-checked when the character levels up")
+local function levelUp()
+    as("DRUID", 49)
+    local g = open({ id = "cond-level", title = "Level test", steps = {
+        { kind = "do", text = "Below 50", onlyIf = { maxLevel = 49 } },
+        { kind = "do", text = "From 50", onlyIf = { minLevel = 50 } },
+        { kind = "do", text = "End" },
+    } })
+    expect(progress(g).cur).toBe(1)
+    expect(rowsShown()).toBe(2)
+    -- PLAYER_LEVEL_UP comes before UnitLevel tells the new level: the guide waits for it
+    mock.fireEvent("PLAYER_LEVEL_UP", 50, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    as("DRUID", 50)
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(2)
+    expect(shown(g)).toBe("From 50")
+    expect(rowsShown()).toBe(2)
+    expect(mock.errors()).toEqual({})
+end
