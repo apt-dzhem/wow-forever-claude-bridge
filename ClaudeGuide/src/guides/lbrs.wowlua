@@ -72,7 +72,7 @@ export const guide: Guide = {
               { on = "unit", name = "Mother Smolderweb", obj = 1, text = "Stay in melee until you get Mother's Milk. Nobody cleanse it, don't cleanse yourself! Then run out to Ragged John at Flame Crest while poisoned." },
               { on = "kill", name = "Mother Smolderweb", obj = 1, text = "Got the Mother's Milk debuff? Leave NOW to Ragged John (Flame Crest). Don't die, don't let anyone cleanse you." },
           } },
-        { quest = 4867, title = "Urok Doomhowl", startsInside = true,
+        { quest = 4867, title = "Urok Doomhowl", startsInside = true, sync = true,
           tip = "Take it from Warosh. Bring Omokk's Head and a Roughshod Pike (the weapon rack, or ogres) to Urok's Tribute Pile beyond the spiders: waves of ogres, then Urok. Loot Warosh's Mojo, back to Warosh.",
           pickup = "Warosh, inside", turnin = "Warosh, inside",
           items = { { id = 12534, name = "Omokk's Head", count = 1 }, { id = 12533, name = "Roughshod Pike", count = 1 } },

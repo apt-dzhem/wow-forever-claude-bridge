@@ -123,6 +123,28 @@ local function partyAutoAccept()
     expect(wanted(802, false)).toBe(false)
 end
 
+@test("the dungeon checklists mark their escorts and events sync")
+local function checklistSync()
+    local want: { [string]: number[] } = { brd = { 3982, 4001 }, lbrs = { 4867 }, maraudon = { 7046 } }
+    for _, g in ipairs(guides) do
+        local quests = want[g.id]
+        if quests then
+            for _, q in ipairs(quests) do
+                local found = false
+                for _, goal in ipairs(g.goals ?? {}) do
+                    if goal.quest == q then
+                        found = true
+                        expect(goal.sync).toBe(true)
+                    end
+                end
+                expect(found).toBe(true)
+            end
+            want[g.id] = nil
+        end
+    end
+    expect(next(want)).toBe(nil)
+end
+
 @test("escorts the client recognises are sync too: an escort tag, or an event objective")
 local function syncDetected()
     db.autoQuest = "all"
