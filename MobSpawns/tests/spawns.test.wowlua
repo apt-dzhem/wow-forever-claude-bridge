@@ -94,3 +94,17 @@ local function itemDrops()
     expect(hbd.world).toBe(3)
     expect(mock.errors()).toEqual({})
 end
+
+@test("MobSpawnsAPI counts a mob's spawns, marks them with the farm arrow on, and clears")
+local function api()
+    local hbd = fakeAddons()
+    clear()
+    local G: any = _G
+    expect(G.MobSpawnsAPI.count("Black Slayer")).toBe(3)
+    expect(G.MobSpawnsAPI.count("Nobody")).toBe(0)
+    expect(hbd.world).toBe(0)                -- counting draws nothing
+    expect(G.MobSpawnsAPI.mark("Black Slayer", true)).toBe(true)
+    expect(hbd.world).toBe(3)
+    G.MobSpawnsAPI.clear()
+    expect(hbd.world).toBe(0)
+end

@@ -3,7 +3,7 @@ import slash from "wowlua:slash"
 import print from "wowlua:log"
 import onLogin from "wowlua:lifecycle"
 import event from "wowlua:events"
-import mark, markItem, clear, marked from "/spawns"
+import mark, markItem, clear, marked, collect, idsFor from "/spawns"
 
 import db from "/db"
 import * as route from "/route"
@@ -154,6 +154,26 @@ export function run(msg: string)
         end
     end
 end
+
+-- For other addons (ClaudeGuide's Spawn button), by mob name:
+--   MobSpawnsAPI.count(name)        how many spawn points the database has for it (0: none known)
+--   MobSpawnsAPI.mark(name, farm)   marks them on the map and minimap; farm: the arrow leads through them
+--   MobSpawnsAPI.clear()            removes every mark
+export const api = {
+    count = function(name: string): number
+        if not NpcDB then return 0 end
+        return #collect(name, idsFor(name, nil)).spawns
+    end,
+    mark = function(name: string, farm: boolean?): boolean
+        local ok = mark(name, nil)
+        if ok and farm and not db.farm then route.toggle() end
+        return ok
+    end,
+    clear = function()
+        clear()
+    end,
+}
+rawset(_G, "MobSpawnsAPI", api)
 
 @slash("/spawns", "/mobspawns")
 local function command(msg: string)
