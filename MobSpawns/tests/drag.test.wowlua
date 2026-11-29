@@ -1,0 +1,38 @@
+-- The farm arrow and the Spawns button can be moved, and keep their place.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import db from "/db"
+import * as arrow from "/arrow"
+
+local G: any = _G
+
+@test("the farm arrow can be dragged and keeps its place")
+local function arrowDrag()
+    arrow.rest("Test")                       -- made and shown on first use
+    local a = G.MobSpawnsArrow
+    local k = a:GetEffectiveScale()
+    local x0 = a:GetLeft()
+    mock.drag(a, 50 * k, -20 * k)
+    expect(math.floor(a:GetLeft() - x0 + 0.5)).toBe(50)
+    local point, _, rel, x, y = a:GetPoint()
+    expect(db.arrowPos).toEqual({ point = point, rel = rel, x = x, y = y })
+    arrow.hide()
+end
+
+@test("the Spawns button moves with Shift held only, and keeps its place")
+local function buttonDrag()
+    local b = G.MobSpawnsButton
+    b:Show()
+    local k = b:GetEffectiveScale()
+    local x0 = b:GetLeft()
+    local shift = false
+    mock.fake("IsShiftKeyDown", function() return shift end)
+    mock.drag(b, 30 * k, 0)
+    expect(b:GetLeft()).toBe(x0)             -- a plain drag is a click, not a move
+    shift = true
+    mock.drag(b, 30 * k, 0)
+    expect(math.floor(b:GetLeft() - x0 + 0.5)).toBe(30)
+    local point, _, rel, x, y = b:GetPoint()
+    expect(db.pos).toEqual({ point = point, rel = rel, x = x, y = y })
+    b:Hide()
+end

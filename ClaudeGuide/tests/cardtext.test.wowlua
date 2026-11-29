@@ -1,0 +1,96 @@
+-- Pure parts of the window: the card's lines, the location line, and the checklist's order.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import db from "/db"
+import cardLines from "/ui/cardtext"
+import targetLabel, mapName from "/nav"
+import checklistOrder from "/ui/checklistview"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+import type Guide, Target from "/types"
+
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+end
+
+local together: Guide = { id = "test-cardlines", title = "Card lines", steps = {
+    { kind = "complete", quest = 9201, obj = 1, kills = 10, text = "Justice: Bandit", targets = { "Bandit" }, group = "g" },
+    { kind = "complete", quest = 9201, obj = 2, kills = 10, text = "Justice: Thief", targets = { "Thief" }, group = "g" },
+    { kind = "do", item = 9202, count = 5, text = "Collect 5 Water Pouches", group = "g" },
+    { kind = "complete", quest = 9203, obj = 1, kills = 8, text = "Ogres", targets = { "Ogre" } },
+} }
+
+@test("cardLines: objectives, then the group's other steps; two mobs with counts link in their lines")
+local function groupLines()
+    w.onQuest[9201] = true
+    w.objectives[9201] = {
+        { text = "3/10 Bandit slain", finished = false, numFulfilled = 3, numRequired = 10 },
+        { text = "5/10 Thief slain", finished = false, numFulfilled = 5, numRequired = 10 },
+    }
+    w.bags[9202] = 5
+    local lines = cardLines(together, 1)
+    expect(lines.mobs).toEqual({ "Bandit", "Thief" })
+    expect(lines.firstTogether).toBe(3)
+    expect(#lines.specs).toBe(5)
+    expect(lines.specs[3].text).toBe("|cffb0b8c8At the same time:|r")
+    expect(lines.specs[4].text).toContain("Justice: Thief  ·  |cffffffff5/10|r")
+    expect(lines.specs[5].text).toContain("|cff8890a0Collect 5 Water Pouches|r")   -- done: ticked
+    expect(lines.specs[1].link).toBe("Bandit")
+    expect(lines.specs[2].link).toBe("Thief")
+    expect(lines.linked).toEqual({ Bandit = true, Thief = true })
+end
+
+@test("cardLines: one mob with a count is no line link (the text or one shared link has it)")
+local function oneMob()
+    w.onQuest[9203] = true
+    w.objectives[9203] = { { text = "2/8 Ogre slain", finished = false, numFulfilled = 2, numRequired = 8 } }
+    local lines = cardLines(together, 4)
+    expect(lines.mobs).toEqual({ "Ogre" })
+    expect(lines.specs[1].link).toBeNil()
+    expect(lines.linked).toEqual({})
+    expect(lines.firstTogether).toBe(2)
+end
+
+@test("targetLabel: what the arrow is after, or the step's own place")
+local function labels()
+    local s = { kind = "go", map = 2652, x = 50, y = 40, text = "Go" } :: any
+    expect(targetLabel(nil, s)).toBe(string.format("%s  50.0, 40.0", mapName(2652)))
+    local via: Target = { map = 2652, x = 10, y = 20, text = "", kind = "via", radius = 15, isVia = true, n = 2, total = 3 }
+    expect(targetLabel(via, s)).toBe("|cffffd100Checkpoint 2/3|r  10.0, 20.0")
+    via.label = "the bridge"
+    expect(targetLabel(via, s)).toBe("|cffffd100Checkpoint 2/3|r  the bridge")
+    local cave: Target = { map = 2652, x = 1, y = 2, text = "", kind = "via", radius = 15, isCave = true, label = "Cave entrance" }
+    expect(targetLabel(cave, s)).toBe("|cffffd100Cave entrance|r  1.0, 2.0")
+    local spot: Target = { map = 2652, x = 3, y = 4, text = "", kind = "go", radius = 20, isSpot = true, n = 1, total = 4 }
+    expect(targetLabel(spot, s)).toBe("|cffffd100Spot 1/4|r  3.0, 4.0")
+    local mob: Target = { map = 2652, x = 5, y = 6, text = "", kind = "mob", radius = 35, isMob = true, label = "Ogre",
+                          checked = 2, total = 9 }
+    expect(targetLabel(mob, s)).toBe("|cffffd100Searching Ogre|r  5.0, 6.0  |cff8890a02/9|r")
+end
+
+@test("checklistOrder: the room you're in first, then the rest still open, then what's done")
+local function order()
+    mock.fake("IsInInstance", function() return true, "party" end)
+    mock.fake("GetInstanceInfo", function() return "Test Keep", "party", 1, "Normal", 5, 0, false, 1 end)
+    mock.fake("GetSubZoneText", function() return "The Hall" end)
+    mock.setPlayer({ class = "PRIEST" })
+    local g: Guide = { id = "test-order", title = "Order", mode = "checklist", goals = {
+        { quest = 9601, title = "Missing" },
+        { quest = 9602, title = "In the hall", rooms = { "The Hall" } },
+        { quest = 9603, title = "Done" },
+        { quest = 9604, title = "Elsewhere" },
+        { quest = 9605, title = "Druids only", classes = { "DRUID" } },
+    } }
+    w.onQuest[9602], w.onQuest[9604] = true, true
+    w.done[9603] = true
+    local goals, states, counts = checklistOrder(g)
+    local titles: string[] = {}
+    for i, goal in ipairs(goals) do titles[i] = goal.title end
+    expect(titles).toEqual({ "In the hall", "Missing", "Elsewhere", "Done" })
+    expect(states).toEqual({ "active", "missing", "active", "done" })
+    expect(counts).toEqual({ ready = 0, active = 2, missing = 1, done = 1 })
+end
