@@ -3,7 +3,8 @@
 -- It is parented to UIParent, not to the card: a secure child makes its parents protected, and
 -- the guide window would then be refused every Show/Hide/resize during combat (the game blocks
 -- the action and blames ClaudeGuide). Instead it sits over the card at screen coordinates,
--- placed out of combat; in combat it stays where it is until the fight ends.
+-- placed out of combat; in combat it stays where it is until the fight ends. It sits on the
+-- window's strata just above it, and follows the window while it's dragged.
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import itemCount, itemIcon from "/quest"
@@ -13,11 +14,13 @@ export class UseItemButton extends Button
     itemID: number? = nil
     icon: Texture
     count: FontString
+    anchor: Frame? = nil
+    inside: number? = nil
 
     constructor()
         super("ClaudeGuideUseItem", UIParent, "SecureActionButtonTemplate")
         self:SetSize(26, 26)
-        self:SetFrameStrata("HIGH")
+        self:SetFrameStrata("MEDIUM")   -- the window's; place() puts it just above the window
         local look = Flat.new(self)
         look:color(BTN_BG, { 1, 0.82, 0, 0.9 })
         self:RegisterForClicks("AnyUp", "AnyDown")
@@ -50,6 +53,7 @@ export class UseItemButton extends Button
     @outOfCombat
     function setItem(id: number?, anchor: Frame?, inside: number?)
         self.itemID = id
+        self.anchor, self.inside = anchor, inside
         if not (id and anchor and anchor:IsVisible()) then
             self:Hide()
             return
@@ -77,7 +81,20 @@ export class UseItemButton extends Button
         else
             self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (right + 8) * scale, (top + bottom) / 2 * scale)
         end
+        self:SetFrameStrata(anchor:GetFrameStrata())
+        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
+        self:SetAlpha(1)
         self:Show()
+    end
+
+    -- keeps up with the window while it's dragged; fades out in combat, where it can't move
+    function follow()
+        if not (self.itemID and self.anchor and self:IsShown()) then return end
+        if InCombatLockdown() then
+            self:SetAlpha(0)
+        else
+            self:place(self.anchor, self.inside)
+        end
     end
 end
 

@@ -34,3 +34,23 @@ local function npcButton()
     expect(_G.ClaudeGuideMark:GetAttribute("marker")).toBe(7)
     expect(string.find(_G.ClaudeGuideTarget:GetAttribute("macrotext"), "/run", 1, true)).toBe(nil)
 end
+
+@test("the button sits on the window's layer just above it and follows the window when it moves")
+local function followsWindow()
+    fakeWorld()
+    app.select("dme-prep", true)
+    app.jump(1)
+    mock.waitFrames(2)
+    local btn = _G.ClaudeGuideTarget
+    local win = _G.ClaudeGuideFrame
+    expect(btn:GetFrameStrata()).toBe(win:GetFrameStrata())
+    expect(btn:GetFrameLevel() > win:GetFrameLevel()).toBe(true)
+    local x0, y0 = btn:GetLeft(), btn:GetTop()
+    local wx, wy = win:GetLeft(), win:GetTop()
+    win:ClearAllPoints()
+    win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", wx + 120, wy - 80)
+    btn:follow()
+    mock.waitFrames(1)
+    expect(math.floor(btn:GetLeft() - x0 + 0.5)).toBe(120)
+    expect(math.floor(btn:GetTop() - y0 + 0.5)).toBe(-80)
+end

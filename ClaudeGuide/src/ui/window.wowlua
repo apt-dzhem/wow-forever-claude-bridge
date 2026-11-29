@@ -12,6 +12,7 @@ import available as routeAvailable, destination as routeDest from "/route"
 import onQuest, itemCount, itemName, questTitle from "/quest"
 import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
+
 import useButton from "./useitem"
 import targetButton from "./targetbtn"
 import isHere from "/rooms"
@@ -20,6 +21,9 @@ import stepSync, SYNC_TEXT from "/sync"
 import canPush, pushQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
+
+-- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
+local follower = CreateFrame("Frame")
 
 const W = 340
 const PAD = 10
@@ -696,6 +700,11 @@ class GuideWindow extends Frame
     @script("OnDragStart")
     function dragStart()
         self:StartMoving()
+        -- the secure buttons sit at screen coordinates: carry them along every frame of the drag
+        follower:SetScript("OnUpdate", function()
+            useButton():follow()
+            targetButton():follow()
+        end)
     end
 
     -- anchor by the top-left corner: the window grows and shrinks downward, so the banner (and
@@ -710,6 +719,7 @@ class GuideWindow extends Frame
 
     @script("OnDragStop")
     function dragStop()
+        follower:SetScript("OnUpdate", nil)
         self:StopMovingOrSizing()
         self:pinTop()
         self:render()  -- the use-item button sits at screen coordinates: move it along
