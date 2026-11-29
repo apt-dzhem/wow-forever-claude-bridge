@@ -314,6 +314,12 @@ local function quickest(g: Guide, first: number): number?
     return best
 end
 
+-- The group step each guide showed last: another one takes over only once it's SWITCH yards
+-- nearer, so standing halfway between two doesn't flip the card (and its secure buttons) at
+-- every tick.
+local shownInGroup: { [Guide]: number } = setmetatable({}, { __mode = "k" })
+const SWITCH = 10
+
 -- The step to show and point at: the current one, the nearest of its any-order group, never one
 -- that doesn't apply to this character (classes, onlyIf, lean mode), even before the guide has
 -- moved past it.
@@ -334,14 +340,19 @@ export function effective(g: Guide): number
     if quick then return quick end
     local best: number? = nil
     local bestD: number? = nil
+    local keep = shownInGroup[g]
+    local keepD: number? = nil
     local i = cur
     while steps[i] and steps[i].group == first.group do
         if not stepDone(g, i) then
             local d = heading(steps[i])
+            if i == keep then keepD = d end
             if not best or (d and (not bestD or d < bestD)) then best, bestD = i, d end
         end
         i = firstApplicable(g, i + 1)
     end
+    if keepD and bestD and bestD > keepD - SWITCH then best = keep end
+    shownInGroup[g] = best
     return best ?? cur
 end
 
