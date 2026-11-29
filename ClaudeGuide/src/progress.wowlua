@@ -242,7 +242,8 @@ export function goalState(goal: Goal): GoalState
     return "missing"
 end
 
--- done, total: for the progress bar, the guide menu and /cg list (steps that don't apply left out)
+-- done, total: for the progress bar, the guide menu and /cg list. Counted like the step list:
+-- steps that don't apply and travel Mapzeroth plans are left out.
 export function guideProgress(g: Guide): (number, number)
     local done, total = 0, 0
     if isChecklist(g) then
@@ -254,7 +255,7 @@ export function guideProgress(g: Guide): (number, number)
         end
     else
         for i, s in ipairs(g.steps ?? {}) do
-            if applies(s) then
+            if applies(s) and not handedOver(g, i) then
                 total += 1
                 if stepDone(g, i) then done += 1 end
             end

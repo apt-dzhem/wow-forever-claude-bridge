@@ -3,7 +3,7 @@ import guides from "/guides/index"
 import db from "/db"
 import * as app from "/app"
 import effective from "/nav"
-import stepDone, handedOver from "/progress"
+import stepDone, handedOver, guideProgress from "/progress"
 import fakeWorld from "./helpers"
 
 local routed: any[]
@@ -106,7 +106,7 @@ local function routeName()
     G.MapzerothAPI = nil
 end
 
-@test("with Mapzeroth, Back steps over the travel it plans, to the step before it")
+@test("with Mapzeroth, the travel it plans is left out of the counts, and Back steps over it")
 local function backOverTravel()
     table.insert(guides, { id = "test-mz-back", title = "Mapzeroth back", steps = {
         { kind = "do", map = 1446, x = 10, y = 10, text = "A" },
@@ -118,6 +118,11 @@ local function backOverTravel()
     local g = app.current() :: any
     app.step(1)                              -- A done; the trip is Mapzeroth's: on to B
     expect(db.progress["test-mz-back"].cur).toBe(4)
+    -- the counts leave the trip out, as the list does: "Step 2 of 2", 1 of 2 done
+    local done, total = guideProgress(g)
+    expect(done).toBe(1)
+    expect(total).toBe(2)
+    expect(G.ClaudeGuideFrame.sub:GetText()).toBe("Step 2 of 2")
     app.step(-1)
     expect(db.progress["test-mz-back"].cur).toBe(1)
     expect(effective(g)).toBe(1)
