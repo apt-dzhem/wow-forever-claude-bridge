@@ -1,0 +1,97 @@
+-- Kills on the current step, counted from the XP messages ("Sawtooth Crocolisk dies, you gain 230
+-- experience."). Forever's client keeps the combat log from addons, but every kill that gives you
+-- XP prints one of these, the party's kills too (as long as you're close enough to share the XP).
+-- A kill counts for the current step and the unfinished steps of its group: for the ones whose
+-- `targets` name the mob, or for one without targets that has a `kills` estimate. The count lives
+-- in the guide's progress (progress.kills, by step) and shows on the card next to the estimate.
+import event from "wowlua:events"
+import type Guide, Step from "/types"
+import progress, stepDone, skipped, isChecklist from "/progress"
+import * as app from "/app"
+
+local G: any = _G
+
+local function escape(s: string): string
+    return (string.gsub(s, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
+end
+
+-- "^(.+) dies, you gain (%d+)" from the client's own message format, so it works in any locale
+local cached: string? = nil
+export function killPattern(): string
+    if cached then return cached end
+    local fmt: string = G.COMBATLOG_XPGAIN_FIRSTPERSON ?? "%s dies, you gain %d experience."
+    local head = string.match(fmt, "^(.-)%%%d?%$?d") ?? fmt          -- up to the XP number
+    local before, after = string.match(head, "^(.-)%%%d?%$?s(.*)$")
+    if not before then
+        before, after = "", " dies, you gain "
+    end
+    cached = `^{escape(before)}(.+){escape(after ?? "")}(%d+)`
+    return cached
+end
+
+-- the mob and the XP of a kill message, or nil for other XP (quests, exploration)
+export function parse(msg: string): (string?, number?)
+    local name, xp = string.match(msg, killPattern())
+    if not name then return nil, nil end
+    return name, tonumber(xp)
+end
+
+local function counts(s: Step, mob: string): boolean
+    if s.targets then
+        local want = string.lower(mob)
+        for _, t in ipairs(s.targets) do
+            if string.lower(t) == want then return true end
+        end
+        return false
+    end
+    return s.kills ~= nil
+end
+
+-- the current step, and the unfinished steps of its group after it ("any order" steps)
+local function live(g: Guide): number[]
+    local steps = g.steps ?? {}
+    local p = progress(g)
+    local cur = steps[p.cur]
+    if not cur then return {} end
+    local res = { p.cur }
+    if cur.group then
+        local j = p.cur + 1
+        while steps[j] and steps[j].group == cur.group do
+            if not skipped(g, j) and not stepDone(g, j) then res[#res + 1] = j end
+            j += 1
+        end
+    end
+    return res
+end
+
+-- adds one kill of `mob` (worth `xp`) to the steps it counts for; true when one did
+export function count(mob: string, xp: number?): boolean
+    local g = app.current()
+    if not g or isChecklist(g) then return false end
+    local p = progress(g)
+    local any = false
+    for _, i in ipairs(live(g)) do
+        local s = (g.steps ?? {})[i]
+        if s and counts(s, mob) then
+            p.kills = p.kills ?? {}
+            p.killXP = p.killXP ?? {}
+            p.kills[i] = (p.kills[i] ?? 0) + 1
+            p.killXP[i] = (p.killXP[i] ?? 0) + (xp ?? 0)
+            any = true
+        end
+    end
+    return any
+end
+
+-- kills and their XP so far on step `i` of `g`
+export function killed(g: Guide, i: number): (number, number)
+    local p = progress(g)
+    return (p.kills ?? {})[i] ?? 0, (p.killXP ?? {})[i] ?? 0
+end
+
+@event("CHAT_MSG_COMBAT_XP_GAIN")
+local function xpGain(msg: string)
+    if type(msg) ~= "string" or issecretvalue(msg) then return end
+    local mob, xp = parse(msg)
+    if mob and count(mob, xp) then app.render() end
+end
