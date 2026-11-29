@@ -5,6 +5,7 @@
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import BTN_BG, Flat from "./style"
+import rectOf, fadeIfMoved from "./overlay"
 
 const ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- Marking goes through a hidden secure button: a /run line in the macro is tainted, and this
@@ -40,6 +41,7 @@ export class TargetButton extends Button
     anchor: Frame? = nil
     shift: number = 0
     inside: number? = nil
+    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed (fadeIfMoved)
 
     constructor()
         super("ClaudeGuideTarget", UIParent, "SecureActionButtonTemplate")
@@ -73,9 +75,23 @@ export class TargetButton extends Button
     end
 
     -- shows the button to the right of `anchor` (`shift` pixels further when the use-item
-    -- button is there too), or hides it without names
-    @outOfCombat
+    -- button is there too), or hides it without names. In combat it can't change: a button for
+    -- other mobs or another spot fades out until the fight is over.
     function setTargets(names: string[]?, anchor: Frame?, shift: number, inside: number?)
+        if InCombatLockdown() and self:IsShown() then
+            local was = self.names and targetMacro(self.names) or nil
+            local now = names and #names > 0 and targetMacro(names) or nil
+            if now ~= was or anchor ~= self.anchor or shift ~= self.shift or inside ~= self.inside then
+                self:SetAlpha(0)
+            else
+                fadeIfMoved(self, self.anchor, self.placedAt)
+            end
+        end
+        self:applyTargets(names, anchor, shift, inside)
+    end
+
+    @outOfCombat
+    function applyTargets(names: string[]?, anchor: Frame?, shift: number, inside: number?)
         self.names = names
         self.anchor, self.shift, self.inside = anchor, shift, inside
         if not (names and #names > 0 and anchor and anchor:IsVisible()) then
@@ -106,17 +122,15 @@ export class TargetButton extends Button
         self:SetFrameLevel(anchor:GetFrameLevel() + 10)
         self:SetAlpha(1)
         self:Show()
+        self.placedAt = rectOf(anchor)
     end
 
     -- keeps up with the window while it's dragged; in combat it can't move, so it fades out
-    -- until the window is placed again after the fight
+    -- and is placed again once the fight is over
     function follow()
         if not (self.names and self.anchor and self:IsShown()) then return end
-        if InCombatLockdown() then
-            self:SetAlpha(0)
-        else
-            self:place(self.anchor, self.shift, self.inside)
-        end
+        if InCombatLockdown() then self:SetAlpha(0) end
+        self:place(self.anchor :: Frame, self.shift, self.inside)
     end
 end
 
@@ -148,6 +162,7 @@ export class TargetChip extends Button
     anchor: Frame? = nil
     x: number = 0
     y: number = 0               -- pixels down from the anchor's top (a wrapped row of links)
+    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed (fadeIfMoved)
 
     constructor(i: number)
         super(`ClaudeGuideTargetChip{i}`, UIParent, "SecureActionButtonTemplate")
@@ -221,15 +236,21 @@ export class TargetChip extends Button
         self:SetFrameLevel(anchor:GetFrameLevel() + 10)
         self:SetAlpha(1)
         self:Show()
+        self.placedAt = rectOf(anchor)
     end
 
     function follow()
         if not (self.mob and self.anchor and self:IsShown()) then return end
-        if InCombatLockdown() then
-            self:SetAlpha(0)
-        else
-            self:place()
-        end
+        if InCombatLockdown() then self:SetAlpha(0) end
+        self:place()
+    end
+
+    -- it already shows `sp` where `sp` puts it (in combat a link that doesn't can't be changed)
+    function shows(sp: ChipSpot): boolean
+        return self.mob ~= nil and self.anchor == sp.anchor and self.x == sp.x and self.y == (sp.y ?? 0)
+            and self.label:GetText() == (sp.label ?? sp.name)
+            and self:GetAttribute("macrotext") == targetMacro(sp.names ?? { sp.name })
+            and (sp.width == nil or math.abs(self:GetWidth() - sp.width) < 0.5)
     end
 end
 
@@ -255,9 +276,8 @@ export function chipWidth(fs: FontString, name: string): number
     return 2 + 12 + 4 + math.ceil(fs:GetStringWidth()) + 4
 end
 
--- a clickable name at each spot; nil or {} hides them all
 @outOfCombat
-export function placeChips(spots: ChipSpot[]?)
+local function applyChips(spots: ChipSpot[]?)
     local n = spots and #spots or 0
     for i = 1, n do
         local sp = (spots :: ChipSpot[])[i]
@@ -278,6 +298,24 @@ export function placeChips(spots: ChipSpot[]?)
         chips[i].mob = nil
         chips[i]:Hide()
     end
+end
+
+-- a clickable name at each spot; nil or {} hides them all. In combat the links can't change:
+-- the ones that no longer fit the card fade out until the fight is over.
+export function placeChips(spots: ChipSpot[]?)
+    if InCombatLockdown() then
+        for i, chip in ipairs(chips) do
+            local sp = spots and spots[i]
+            if chip:IsShown() then
+                if sp and chip:shows(sp) then
+                    fadeIfMoved(chip, chip.anchor, chip.placedAt)
+                else
+                    chip:SetAlpha(0)
+                end
+            end
+        end
+    end
+    applyChips(spots)
 end
 
 -- a clickable name per mob in `names`, left to right across `anchor` from `startX` on; names share

@@ -1,0 +1,25 @@
+-- Secure buttons laid over the window (the use-item button, the target button, the name links).
+-- They sit on UIParent at screen coordinates and can only move out of combat.
+import after from "wowlua:timer"
+
+-- the screen rectangle of `f` (left, top, right, bottom), or nil before it's laid out
+export function rectOf(f: Frame): number[]?
+    local l, t, r, b = f:GetLeft(), f:GetTop(), f:GetRight(), f:GetBottom()
+    if not (l and t and r and b) then return nil end
+    return { l, t, r, b }
+end
+
+-- In combat an overlay can't follow the frame it sits on (`anchor`, which was at `placedAt` when
+-- it was placed): once the layout has settled, a frame later, it fades out if that frame moved.
+export function fadeIfMoved(b: Frame, anchor: Frame?, placedAt: number[]?)
+    after(0, function()
+        local now = anchor and rectOf(anchor)
+        if not (now and placedAt) then return end
+        for k = 1, 4 do
+            if math.abs(now[k] - placedAt[k]) > 0.5 then
+                b:SetAlpha(0)
+                return
+            end
+        end
+    end)
+end

@@ -1,0 +1,124 @@
+-- The secure buttons over the window can't change in combat: the window doesn't move then, links
+-- that no longer fit the card fade out, and everything is placed again once the fight is over.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import db from "/db"
+import guides from "/guides/index"
+import targetMacro from "/ui/targetbtn"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    db.compact = false
+end
+
+local function open()
+    table.insert(guides, { id = "test-combat", title = "Test combat", steps = {
+        { kind = "complete", quest = 9901, obj = 1, kills = 10, text = "Kill Bandit", targets = { "Bandit" } },
+        { kind = "complete", quest = 9902, obj = 1, kills = 10, text = "Kill Thief", targets = { "Thief" } },
+    } })
+    w.onQuest[9901], w.onQuest[9902] = true, true
+    app.select("test-combat", true)
+    mock.waitFrames(2)
+end
+
+local function chip(): any
+    return G.ClaudeGuideTargetChip1
+end
+
+@test("in combat the window can't be dragged, so its name links stay over it")
+local function noDrag()
+    open()
+    local win = G.ClaudeGuideFrame
+    local x0, y0, cx, cy = win:GetLeft(), win:GetTop(), chip():GetLeft(), chip():GetTop()
+    local k = win:GetEffectiveScale()       -- mock.drag moves by screen units
+    mock.player:enterCombat()
+    mock.drag(win, 120 * k, -80 * k, 3)
+    mock.waitFrames(2)
+    expect(win:GetLeft()).toBe(x0)
+    expect(win:GetTop()).toBe(y0)
+    expect(chip():GetLeft()).toBe(cx)
+    expect(chip():GetAlpha()).toBe(1)
+    mock.player:leaveCombat()
+    mock.drag(win, 120 * k, -80 * k, 3)      -- out of combat it moves, the link with it
+    mock.waitFrames(2)
+    expect(math.floor(win:GetLeft() - x0 + 0.5)).toBe(120)
+    expect(math.floor(chip():GetLeft() - cx + 0.5)).toBe(120)
+    expect(math.floor(chip():GetTop() - cy + 0.5)).toBe(-80)
+    expect(#mock.refusals()).toBe(0)
+    table.remove(guides)
+end
+
+@test("a combat re-render keeps links that still fit and fades the others until the fight is over")
+local function staleLinks()
+    open()
+    mock.player:enterCombat()
+    app.render()                             -- the same card (a kill count): the link stays
+    mock.waitFrames(2)
+    expect(chip():GetAlpha()).toBe(1)
+    app.jump(2)                              -- another mob: the old link can't change in combat
+    mock.waitFrames(2)
+    expect(chip():GetAttribute("macrotext")).toBe(targetMacro({ "Bandit" }))
+    expect(chip():GetAlpha()).toBe(0)
+    mock.player:leaveCombat()
+    mock.waitFrames(3)
+    expect(chip():GetAttribute("macrotext")).toBe(targetMacro({ "Thief" }))
+    expect(chip():GetAlpha()).toBe(1)
+    expect(chip()).toBeVisible()
+    expect(#mock.refusals()).toBe(0)
+    table.remove(guides)
+end
+
+@test("a link left behind by a move in combat is placed again after the fight")
+local function placedAfter()
+    open()
+    local win = G.ClaudeGuideFrame
+    local cx, cy = chip():GetLeft(), chip():GetTop()
+    mock.player:enterCombat()
+    local wx, wy = win:GetLeft(), win:GetTop()
+    win:ClearAllPoints()
+    win:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", wx + 50, wy - 30)
+    chip():follow()                          -- as a drag that ran into the fight
+    expect(chip():GetAlpha()).toBe(0)
+    mock.player:leaveCombat()
+    mock.waitFrames(2)
+    expect(chip():GetAlpha()).toBe(1)
+    expect(math.floor(chip():GetLeft() - cx + 0.5)).toBe(50)
+    expect(math.floor(chip():GetTop() - cy + 0.5)).toBe(-30)
+    table.remove(guides)
+end
+
+@test("a combat re-render for another quest item fades the use-item button until the fight is over")
+local function staleItem()
+    table.insert(guides, { id = "test-combat-item", title = "Test combat item", steps = {
+        { kind = "complete", quest = 9903, obj = 1, useItem = 9911, text = "Use the horn" },
+        { kind = "complete", quest = 9904, obj = 1, useItem = 9912, text = "Use the totem" },
+    } })
+    w.onQuest[9903], w.onQuest[9904] = true, true
+    w.bags[9911], w.bags[9912] = 1, 1
+    app.select("test-combat-item", true)
+    mock.waitFrames(2)
+    local use = G.ClaudeGuideUseItem
+    expect(use:GetAttribute("item")).toBe("item:9911")
+    mock.player:enterCombat()
+    app.render()
+    mock.waitFrames(2)
+    expect(use:GetAlpha()).toBe(1)
+    app.jump(2)
+    mock.waitFrames(2)
+    expect(use:GetAttribute("item")).toBe("item:9911")
+    expect(use:GetAlpha()).toBe(0)
+    mock.player:leaveCombat()
+    mock.waitFrames(3)
+    expect(use:GetAttribute("item")).toBe("item:9912")
+    expect(use:GetAlpha()).toBe(1)
+    expect(#mock.refusals()).toBe(0)
+    table.remove(guides)
+end
