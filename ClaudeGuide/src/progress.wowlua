@@ -10,14 +10,51 @@ export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
 
 export type GoalState = "ready" | "active" | "missing" | "done"
 
+-- what a step is, to find it again after a guide edit moved it
+export function stepKey(s: Step): string
+    return `{s.kind}|{s.quest ?? ""}|{s.obj ?? ""}|{s.text}`
+end
+
+local repaired: { [string]: boolean } = {}
+
+-- A guide edit that adds or removes steps before the current one leaves the saved index on another
+-- step. Find the step it was (by its key) nearby and carry on from there: everything before it is
+-- behind you, and what was saved for the steps from there on is dropped (quest state re-derives it).
+local function repair(g: Guide, p: Progress)
+    local steps = g.steps ?? {}
+    local key = p.key
+    if not key or (steps[p.cur] and stepKey(steps[p.cur]) == key) then return end
+    for d = 1, 60 do
+        for _, j in ipairs({ p.cur - d, p.cur + d }) do
+            if j >= 1 and steps[j] and stepKey(steps[j]) == key then
+                for k = 1, j - 1 do p.done[k] = true end
+                for k = j, #steps + 60 do
+                    p.done[k] = nil
+                    p.via[k] = nil
+                    if p.checked then p.checked[k] = nil end
+                end
+                p.cur = j
+                return
+            end
+        end
+    end
+end
+
 export function progress(g: Guide): Progress
     local p = db.progress[g.id]
     if not p then
         p = { cur = 1, done = {}, via = {} }
         db.progress[g.id] = p
     end
-    local n = #(g.steps ?? {})
+    local steps = g.steps ?? {}
+    if not repaired[g.id] then
+        repaired[g.id] = true
+        repair(g, p)
+    end
+    local n = #steps
     if p.cur > n + 1 then p.cur = n + 1 end
+    local s = steps[p.cur]
+    p.key = s and stepKey(s) or nil
     return p
 end
 
@@ -43,6 +80,7 @@ export function unfinish(g: Guide, i: number)
     local p = progress(g)
     p.done[i] = nil
     if p.log then p.log[i] = nil end
+    if p.checked then p.checked[i] = nil end
 end
 
 export function isChecklist(g: Guide?): boolean

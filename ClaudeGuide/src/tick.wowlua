@@ -4,7 +4,7 @@
 import isLoaded from "/db"
 import * as app from "/app"
 import progress, isChecklist, finish from "/progress"
-import target, heading, effective, viaTarget, caveKey from "/nav"
+import target, heading, effective, viaTarget, caveKey, checkedSpots from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
 import navigating from "/route"
@@ -92,6 +92,19 @@ export function tick()
             p.via[ei] = reached
             PlaySound(SOUNDKIT.MAP_PING)
             app.render()
+        end
+    elseif close and s and s.isSpot and step then
+        -- at one of the step's possible spots: checked; a go step without an objective is done there
+        local seen = checkedSpots(g, ei)
+        if not seen[s.n] then
+            seen[s.n] = true
+            PlaySound(SOUNDKIT.MAP_PING)
+            if step.kind == "go" and not step.obj then
+                finish(g, ei, "done")
+                app.advance()
+            else
+                app.render()
+            end
         end
     elseif close and s and s.kind == "go" then
         finish(g, ei, "done")

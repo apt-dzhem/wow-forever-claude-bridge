@@ -122,3 +122,22 @@ local function skipGroup()
     expect(progress(g).cur).toBe(4)
     table.remove(guides)
 end
+
+@test("after a guide edit moves the current step, progress finds it again by what it is")
+local function repairsIndex()
+    db.progress["test-edit"] = { cur = 2, done = { [1] = true }, via = {},
+        key = "accept|9502||Accept B" }      -- saved on the old guide, where B was step 2
+    table.insert(guides, { id = "test-edit", title = "Test edit", steps = {
+        { kind = "accept", quest = 9501, text = "Accept A" },
+        { kind = "do", text = "New step 1" },
+        { kind = "do", text = "New step 2" },
+        { kind = "accept", quest = 9502, text = "Accept B" },
+        { kind = "do", text = "end" },
+    } })
+    local g = guides[#guides]
+    local p = progress(g)
+    expect(p.cur).toBe(4)
+    expect(p.done[3]).toBe(true)
+    expect(p.done[4]).toBe(nil)
+    table.remove(guides)
+end

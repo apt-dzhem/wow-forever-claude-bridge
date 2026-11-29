@@ -1,5 +1,5 @@
 -- Where the arrow points: positions, distances, checkpoints, any-order groups and checklist spots.
-import type Guide, Goal, Step, Spot, Target, Via, Cave from "/types"
+import type Guide, Goal, Step, Spot, Target, Via, Cave, StepSpot from "/types"
 import progress, stepDone, goalState, isChecklist, firstApplicable from "/progress"
 import questTitle, objDone, itemCount from "/quest"
 import timesTo from "/route"
@@ -133,6 +133,57 @@ local function cavePoint(g: Guide, idx: number): Target?
 end
 
 -- ---------------------------------------------------------------------------
+-- Possible spots (Step.spots): the nearest one not checked yet
+-- ---------------------------------------------------------------------------
+
+local spotTargets: { [StepSpot]: Target } = setmetatable({}, { __mode = "k" })
+
+export function stepSpotTarget(s: Step, k: number): Target?
+    local sp = s.spots and s.spots[k]
+    if not sp then return nil end
+    local t = spotTargets[sp]
+    if not t then
+        t = {
+            map = sp.map ?? s.map ?? 0, x = sp.x, y = sp.y, radius = sp.radius ?? 20,
+            kind = s.kind, isSpot = true, n = k, total = #(s.spots ?? {}), label = sp.text,
+            text = s.text,
+        }
+        spotTargets[sp] = t
+    end
+    return t
+end
+
+-- the spots of step `i` you've been to
+export function checkedSpots(g: Guide, i: number): { [number]: boolean }
+    local p = progress(g)
+    p.checked = p.checked ?? {}
+    p.checked[i] = p.checked[i] ?? {}
+    return p.checked[i]
+end
+
+-- the nearest spot of step `idx` not checked yet (the nearest of all once every one is)
+local function spotPoint(g: Guide, idx: number): Target?
+    local s = (g.steps ?? {})[idx]
+    if not (s and s.spots and #s.spots > 0) then return nil end
+    local seen = checkedSpots(g, idx)
+    local n = 0
+    for k = 1, #s.spots do
+        if seen[k] then n += 1 end
+    end
+    local best: Target? = nil
+    local bestD: number? = nil
+    for k = 1, #s.spots do
+        if n >= #s.spots or not seen[k] then
+            local t = stepSpotTarget(s, k)
+            local d = heading(t)
+            if t and (not best or (d and (not bestD or d < bestD))) then best, bestD = t, d end
+        end
+    end
+    if best then best.checked = n end
+    return best
+end
+
+-- ---------------------------------------------------------------------------
 -- Any-order groups (Step.group): the step to show is the nearest unfinished one
 -- ---------------------------------------------------------------------------
 
@@ -263,13 +314,14 @@ local function goalTarget(goal: Goal, turnin: boolean): Target?
 end
 
 -- A steps guide points at the current step: its cave's entrance first (Step.cave), then its next
--- checkpoint (Step.via; in a cave, the way on inside), then its spot. A checklist points at the
+-- checkpoint (Step.via; in a cave, the way on inside), then its spot (the nearest of its possible
+-- spots not checked yet, Step.spots). A checklist points at the
 -- nearest spot of a quest in progress, then a turn-in, then a pickup.
 export function target(g: Guide?): (Step | Target)?
     if not g then return nil end
     if not isChecklist(g) then
         local ei = effective(g)
-        return cavePoint(g, ei) ?? viaPoint(g, ei) ?? (g.steps ?? {})[ei]
+        return cavePoint(g, ei) ?? viaPoint(g, ei) ?? spotPoint(g, ei) ?? (g.steps ?? {})[ei]
     end
     local spot = nearestSpot(g)
     if spot then return spot end
