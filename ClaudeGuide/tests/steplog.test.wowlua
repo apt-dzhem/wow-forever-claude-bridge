@@ -141,3 +141,38 @@ local function repairsIndex()
     expect(p.done[4]).toBe(nil)
     table.remove(guides)
 end
+
+@test("a loading screen doesn't pass a hand-in, and a ready-gated hand-in that's done logs done")
+local function loadingScreen()
+    table.insert(guides, { id = "test-loading", title = "Test loading", steps = {
+        { kind = "do", text = "In the dungeon" },
+        { kind = "turnin", quest = 9601, text = "Turn in the Tiara", onlyIf = { ready = { 9601 } } },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9601] = true
+    w.complete[9601] = true
+    app.select("test-loading", true)
+    local g = app.current() :: any
+    app.step(1)
+    expect(progress(g).cur).toBe(2)
+    -- zoning: the client reports an empty quest log for a moment
+    mock.fireEvent("PLAYER_LEAVING_WORLD")
+    w.onQuest[9601] = nil
+    w.complete[9601] = nil
+    app.advance()
+    expect(progress(g).cur).toBe(2)          -- not passed
+    expect(progress(g).done[2]).toBe(nil)
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    w.onQuest[9601] = true                   -- the log is back
+    w.complete[9601] = true
+    mock.waitSeconds(2.5)
+    expect(progress(g).cur).toBe(2)          -- still the hand-in
+    -- handed in: done, even though "ready" no longer holds
+    w.onQuest[9601] = nil
+    w.complete[9601] = nil
+    w.done[9601] = true
+    app.advance()
+    expect(progress(g).cur).toBe(3)
+    expect(progress(g).log[2].how).toBe("done")
+    table.remove(guides)
+end
