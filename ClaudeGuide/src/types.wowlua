@@ -56,7 +56,8 @@ end
 -- `sync = true` marks a quest the whole party has to accept or start at the same moment (escorts,
 -- timed events): auto accept/turn-in never touches it, in any mode, and the card says to wait for
 -- everyone. Quests in the log the client tags as escorts, or whose objectives escort or protect
--- someone, count as sync too.
+-- someone, count as sync too. Everything else is auto accepted and handed in while grouped in the
+-- open world too (never inside a party or raid instance), so mark every escort and event.
 export interface Step
     kind: StepKind
     text: string
