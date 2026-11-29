@@ -69,14 +69,26 @@ local function together()
     }
     w.bags[9202] = 2
     app.select("test-together", true)
-    mock.waitFrames(1)
+    mock.waitFrames(2)
     local card = _G.ClaudeGuideFrame.card
-    expect(card.together).toBeShown()
-    local text = card.together:GetText()
-    expect(text).toContain("At the same time:")
-    expect(text).toContain("Collect 5 Water Pouches  ·  |cffffffff2/5|r")
-    expect(text).toContain("|cff8890a0Justice: Thief|r")        -- done: ticked and greyed
+    local texts: string[] = {}
+    for _, r in ipairs(card.lineRows) do
+        if r.frame:IsShown() then
+            texts[#texts + 1] = r.a:GetText() .. (r.b:IsShown() and ("[link]" .. r.b:GetText()) or "")
+        end
+    end
+    local all = table.concat(texts, "\n")
+    expect(all).toContain("At the same time:")
+    expect(all).toContain("Collect 5 Water Pouches  ·  |cffffffff2/5|r")
+    expect(all).toContain("|cff8890a0Justice: Thief|r")          -- done: ticked and greyed
     expect(card.kind:GetText()).toContain("2 at once, any order")
+    -- the mob in an objective line is the link: "3/10 [Bandit] slain", no separate Target: row
+    expect(all).toContain("|cffffffff3/10 [link]|cffffffff slain|r")
+    expect(card.chipRow).never.toBeShown()
+    expect(#card.spots).toBe(1)
+    expect(card.spots[1].name).toBe("Bandit")
+    expect(_G.ClaudeGuideTargetChip1).toBeShown()
+    expect(_G.ClaudeGuideTarget).never.toBeShown()              -- nor the big button
     mock.screenshot("together", _G.ClaudeGuideFrame)
     table.remove(guides)
 end

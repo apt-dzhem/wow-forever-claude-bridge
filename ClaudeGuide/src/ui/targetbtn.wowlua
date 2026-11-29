@@ -229,32 +229,36 @@ end
 
 const chips: TargetChip[] = {}
 
--- a clickable name per mob in `names`, left to right across `anchor` (a row on the card, CHIP_H
--- high) from `startX` on; names share the row when they don't all fit; nil hides them all
+-- Where one clickable name goes: `x` pixels across `anchor` (a row on the card, CHIP_H high),
+-- `width` wide (its natural width by default).
+export interface ChipSpot
+    name: string
+    anchor: Frame
+    x: number
+    width?: number
+end
+
+-- the width a name's link takes, measured with `fs` (a FontString in GameFontHighlightSmall)
+export function chipWidth(fs: FontString, name: string): number
+    fs:SetText(name)
+    return 2 + 12 + 4 + math.ceil(fs:GetStringWidth()) + 4
+end
+
+-- a clickable name at each spot; nil or {} hides them all
 @outOfCombat
-export function setChips(names: string[]?, anchor: Frame?, startX: number?)
-    local n = names and #names or 0
-    if n > 0 and anchor then
-        local widths: number[] = {}
-        local total = 0
-        for i = 1, n do
-            chips[i] = chips[i] ?? TargetChip.new(i)
-            widths[i] = chips[i]:fit((names :: string[])[i])
-            total += widths[i]
-        end
-        local x = startX ?? 0
-        local room = (anchor:GetWidth() ?? 0) - x - CHIP_GAP * (n - 1)
-        local share = room / n
-        for i = 1, n do
-            local chip = chips[i]
-            local w = total > room and math.min(widths[i], share) or widths[i]
-            chip.mob = (names :: string[])[i]
-            chip.label:SetText(chip.mob)
-            chip.anchor, chip.x = anchor, x
-            chip:SetWidth(w)
-            chip:SetAttribute("macrotext", targetMacro({ chip.mob }))
-            x += w + CHIP_GAP
-        end
+export function placeChips(spots: ChipSpot[]?)
+    local n = spots and #spots or 0
+    for i = 1, n do
+        local sp = (spots :: ChipSpot[])[i]
+        chips[i] = chips[i] ?? TargetChip.new(i)
+        local chip = chips[i]
+        local natural = chip:fit(sp.name)
+        chip.mob = sp.name
+        chip.anchor, chip.x = sp.anchor, sp.x
+        chip:SetWidth(sp.width ?? natural)
+        chip:SetAttribute("macrotext", targetMacro({ sp.name }))
+    end
+    if n > 0 then
         after(0, function()
             for i = 1, n do chips[i]:place() end
         end)
@@ -263,6 +267,46 @@ export function setChips(names: string[]?, anchor: Frame?, startX: number?)
         chips[i].mob = nil
         chips[i]:Hide()
     end
+end
+
+-- a clickable name per mob in `names`, left to right across `anchor` from `startX` on; names share
+-- the row when they don't all fit; nil hides them all
+export function setChips(names: string[]?, anchor: Frame?, startX: number?)
+    placeChips(rowSpots(names, anchor, startX))
+end
+
+-- the spots of `names` laid out left to right across `anchor` from `startX`
+export function rowSpots(names: string[]?, anchor: Frame?, startX: number?): ChipSpot[]
+    local out: ChipSpot[] = {}
+    local n = names and #names or 0
+    if n == 0 or not anchor then return out end
+    local measure = measurer()
+    local widths: number[] = {}
+    local total = 0
+    for i = 1, n do
+        widths[i] = chipWidth(measure, (names :: string[])[i])
+        total += widths[i]
+    end
+    local x = startX ?? 0
+    local room = (anchor:GetWidth() ?? 0) - x - CHIP_GAP * (n - 1)
+    local share = room / n
+    for i = 1, n do
+        local w = total > room and math.min(widths[i], share) or widths[i]
+        out[#out + 1] = { name = (names :: string[])[i], anchor = anchor :: Frame, x = x, width = w }
+        x += w + CHIP_GAP
+    end
+    return out
+end
+
+local measureFs: FontString? = nil
+-- a hidden FontString in the links' font, to measure names with
+export function measurer(): FontString
+    if not measureFs then
+        local f = CreateFrame("Frame", nil, UIParent)
+        f:Hide()
+        measureFs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    end
+    return measureFs :: FontString
 end
 
 export function followChips()
