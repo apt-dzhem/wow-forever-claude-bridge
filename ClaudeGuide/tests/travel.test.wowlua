@@ -136,3 +136,38 @@ local function caveSubzone()
     subzone = "Stagalbog Cave"               -- walked in another way
     expect((target(g) :: any).text).toBe("Swamp Talker")
 end
+
+@test("a step with several possible spots: one card, nearest unchecked spot first, each one ticked")
+local function possibleSpots()
+    w.x, w.y = 0.45, 0.45
+    local g = open({
+        { kind = "accept", quest = 9401, map = 2652, x = 10, y = 10, text = "Accept Tooga's Quest from Tooga",
+          spots = { { x = 10, y = 10 }, { x = 50, y = 50 }, { x = 90, y = 90 } } },
+        { kind = "go", quest = 9402, obj = 1, map = 2652, x = 20, y = 80, text = "Find the tools",
+          spots = { { x = 20, y = 80 }, { x = 30, y = 80 } } },
+        { kind = "do", text = "end" },
+    })
+    local t = target(g) :: any
+    expect(t.isSpot).toBe(true)
+    expect(t.n).toBe(2)                      -- the nearest
+    mock.waitFrames(1)
+    local card = _G.ClaudeGuideFrame.card
+    expect(card.kind:GetText()).toContain("one of 3 spots")
+    expect(card.loc:GetText()).toContain("Spot 2 of 3")
+    w.x, w.y = 0.5, 0.5                      -- there, nobody: ticked, on to the nearest left
+    tick()
+    t = target(g) :: any
+    expect(t.n ~= 2).toBe(true)
+    expect(t.checked).toBe(1)
+    expect(progress(g).cur).toBe(1)          -- an accept step: only the quest finishes it
+    w.onQuest[9401] = true
+    app.advance()
+    expect(progress(g).cur).toBe(2)
+    -- a go step for an objective: checking a spot doesn't finish it, the objective does
+    w.onQuest[9402] = true
+    w.objectives[9402] = { { text = "Slagtree's Lost Tools: 0/1", finished = false } }
+    w.x, w.y = 0.2, 0.8
+    tick()
+    expect(progress(g).cur).toBe(2)
+    expect((target(g) :: any).n).toBe(2)
+end

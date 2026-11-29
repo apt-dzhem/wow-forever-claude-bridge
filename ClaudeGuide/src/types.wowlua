@@ -26,6 +26,15 @@ export interface Cave
     radius?: number     -- yards, default 15
 end
 
+-- One of the places a step can happen at (Step.spots): a spawn spot, a patrol point, a camp.
+export interface StepSpot
+    x: number
+    y: number
+    map?: number        -- defaults to the step's
+    text?: string
+    radius?: number     -- yards that count as having checked it, default 20
+end
+
 -- When a step or goal applies (Step.onlyIf, Goal.onlyIf). Every field given must hold, and a
 -- list holds when it holds for each quest in it. A quest counts as turned in the way the rest of
 -- the engine counts it: flagged completed and no longer in the log.
@@ -98,6 +107,9 @@ export interface Step
     radius?: number
     via?: Via[]
     cave?: Cave         -- the spot is inside this cave: the arrow leads to its entrance first
+    spots?: StepSpot[]  -- several possible places (an NPC with spawn spots, a patrol, camps): one step;
+                        -- the arrow goes to the nearest one you haven't checked, reaching one checks it,
+                        -- and a go step without a quest objective is done at any of them. map/x/y = the first
     classes?: string[]  -- classFile tokens ("DRUID", "PRIEST", ...): step only for these classes
     onlyIf?: Cond       -- step only applies while this holds
     xp?: number         -- the quest's XP, shown on the card
@@ -199,6 +211,8 @@ export interface Target
     radius: number
     isVia?: boolean
     isCave?: boolean    -- a cave's entrance (Step.cave)
+    isSpot?: boolean    -- one of a step's possible spots (Step.spots)
+    checked?: number    -- how many of them you've checked
     n?: number
     total?: number
     label?: string

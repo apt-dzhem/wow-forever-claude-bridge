@@ -705,6 +705,7 @@ class StepCard extends Frame
             setTex(self.icon, k.icon)
             local left = groupLeft(g, ei)
             local any = left > 1 and `  ·  |cffb0b8c8{left} at once, any order|r` or ""
+            if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8one of {#s.spots} spots|r` end
             if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
             local num = 0
             for i = 1, ei do
@@ -785,7 +786,12 @@ class StepCard extends Frame
                 self.loc:ClearAllPoints()
                 self.loc:SetPoint("LEFT", self, "TOPLEFT", 12, -(y + 6 + 18))
                 local t = target(g)
-                if t and (t :: any).isCave then
+                if t and (t :: any).isSpot then
+                    local sp = t :: any
+                    local tail = sp.checked >= sp.total and `all {sp.total} checked` or `{sp.checked} of {sp.total} checked`
+                    self.loc:SetText(string.format("|cffffd100Spot %d of %d|r  %s  |cff8890a0(%s)|r", sp.n, sp.total,
+                        sp.label ?? string.format("%.1f, %.1f", sp.x, sp.y), tail))
+                elseif t and (t :: any).isCave then
                     local cave = t :: any
                     self.loc:SetText(string.format("|cffffd100%s|r  %.1f, %.1f", cave.label, cave.x, cave.y))
                 elseif t and (t :: any).isVia then
