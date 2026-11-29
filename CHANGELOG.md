@@ -1,10 +1,10 @@
 # Changelog
 
-One release ships ClaudeGuide and MobSpawns together in one zip. The release is tagged with ClaudeGuide's version, and each section says which MobSpawns version is in it.
+One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
 ## 0.3.0
 
-The first release for players: ClaudeGuide 0.3.0 and MobSpawns 0.2.0.
+The first release for players: ClaudeGuide 0.3.0 and MobSpawns 0.3.0.
 
 ### ClaudeGuide 0.3.0
 
@@ -44,7 +44,7 @@ Quests and parties:
 - Share the step to party chat (`/cg share` or the Chat icon), and share the step's quest with the Share icon.
 - Party progress on the card: who has the step's quest, and for members who run ClaudeGuide, how far they are.
 
-### MobSpawns 0.2.0
+### MobSpawns 0.3.0
 
 - An API for other addons (`MobSpawnsAPI`): count a mob's spawn points, mark them with the farm arrow on, clear the marks, and get its spawn and patrol path points. ClaudeGuide's Spawn button uses it.
 
