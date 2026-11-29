@@ -7,6 +7,7 @@
 import event from "wowlua:events"
 import type Guide, Step from "/types"
 import progress, stepDone, skipped, isChecklist from "/progress"
+import effective, activeSteps from "/nav"
 import * as app from "/app"
 
 local G: any = _G
@@ -66,6 +67,17 @@ local function live(g: Guide): number[]
         while steps[j] and steps[j].group == cur.group do
             if not skipped(g, j) and not stepDone(g, j) then res[#res + 1] = j end
             j += 1
+        end
+    end
+    -- the main step (an active one clicked) and the other active steps count kills too
+    local seen: { [number]: boolean } = {}
+    for _, i in ipairs(res) do seen[i] = true end
+    local more = activeSteps(g)
+    table.insert(more, 1, effective(g))
+    for _, i in ipairs(more) do
+        if not seen[i] then
+            seen[i] = true
+            res[#res + 1] = i
         end
     end
     return res

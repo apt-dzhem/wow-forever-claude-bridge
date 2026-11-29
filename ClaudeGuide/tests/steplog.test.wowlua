@@ -6,6 +6,7 @@ import guides from "/guides/index"
 import db from "/db"
 import * as app from "/app"
 import progress from "/progress"
+import effective from "/nav"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
@@ -191,5 +192,42 @@ local function repairsIntoParts()
     } })
     local p = progress(guides[#guides])
     expect(p.cur).toBe(2)
+    table.remove(guides)
+end
+
+@test("the other quests you can do here show as active rows; a click makes one the main step")
+local function activeRows()
+    table.insert(guides, { id = "test-active", title = "Test active", steps = {
+        { kind = "complete", quest = 9411, obj = 1, map = 2652, x = 50, y = 50, kills = 10, text = "Kill bandits", targets = { "Bandit" } },
+        { kind = "complete", quest = 9412, obj = 1, map = 2652, x = 55, y = 50, text = "Collect pouches" },
+        { kind = "complete", quest = 9413, obj = 1, map = 2652, x = 60, y = 50, text = "Not in the log yet" },
+        { kind = "do", item = 9414, count = 5, map = 2652, x = 40, y = 40, text = "Loot 5 glands" },
+        { kind = "fly", map = 2652, x = 10, y = 10, text = "Fly away" },
+        { kind = "complete", quest = 9415, obj = 1, map = 2652, x = 70, y = 70, text = "After the flight" },
+    } })
+    w.onQuest[9411], w.onQuest[9412], w.onQuest[9415] = true, true, true
+    w.objectives[9412] = { { text = "2/6 Pouch", finished = false, numFulfilled = 2, numRequired = 6 } }
+    w.bags[9414] = 1
+    app.select("test-active", true)
+    mock.waitFrames(1)
+    local G: any = _G
+    local win = G.ClaudeGuideFrame
+    expect(win.activePanel).toBeShown()
+    local rows: string[] = {}
+    for _, r in ipairs(win.activeRows) do
+        if r:IsShown() then rows[#rows + 1] = `{r.index} {r.text:GetText()} {r.info:GetText()}` end
+    end
+    -- not the quest that isn't in the log, nothing after the flight
+    expect(#rows).toBe(2)
+    expect(rows[1]).toContain("Collect pouches")
+    expect(rows[1]).toContain("2/6")
+    expect(rows[2]).toContain("Loot 5 glands")
+    expect(rows[2]).toContain("1/5")
+    mock.click(win.activeRows[2])            -- the glands become the main step
+    local g = app.current() :: any
+    expect(effective(g)).toBe(4)
+    expect(progress(g).cur).toBe(1)          -- the guide keeps its place
+    w.bags[9414] = 5                         -- done: back to the current step
+    expect(effective(g)).toBe(1)
     table.remove(guides)
 end

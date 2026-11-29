@@ -31,6 +31,7 @@ export interface Progress
     log?: { [number]: StepLog }   -- step index -> how and when it ended
     checked?: { [number]: { [number]: boolean } }  -- step index -> its spots you've been to (Step.spots)
     key?: string                  -- what the current step is (progress.stepKey), to find it after an edit
+    focus?: number                -- an active step clicked to be the main one (nav.effective) until done
 end
 
 export type AutoQuestMode = "guide" | "all" | "off"

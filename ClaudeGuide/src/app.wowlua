@@ -127,6 +127,14 @@ export function advance()
     end
 end
 
+-- Makes active step `i` the main one (card, arrow) until it's done; the guide's place stays.
+export function focus(i: number)
+    local g = current()
+    if not g or isChecklist(g) then return end
+    progress(g).focus = i
+    enterStep(g)
+end
+
 -- The guide after the open one in its folder (Next), if there is one.
 export function nextGuide(): Guide?
     local g = current()
@@ -197,6 +205,7 @@ export function jump(i: number)
     local g = current()
     if not g or isChecklist(g) or not (g.steps ?? {})[i] then return end
     local p = progress(g)
+    p.focus = nil
     -- back to an earlier step: the skipped steps in between are looked at again on the way
     for j = i + 1, p.cur - 1 do
         if skipped(g, j) then unfinish(g, j) end
