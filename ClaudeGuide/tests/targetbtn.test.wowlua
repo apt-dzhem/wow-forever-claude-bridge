@@ -1,4 +1,4 @@
-import MARK from "/ui/targetbtn"
+import targetMacro from "/ui/targetbtn"
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
@@ -12,7 +12,7 @@ local function pupButton()
     app.select("lbrs", true)
     mock.waitFrames(2)
     expect(_G.ClaudeGuideTarget).toBeVisible()
-    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Bloodaxe Worg Pup\n" .. MARK)
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Bloodaxe Worg Pup" }))
     w.complete[4729] = true                 -- caged: ready to hand in, the button goes
     app.select("lbrs", true)
     mock.waitFrames(2)
@@ -26,7 +26,7 @@ local function npcButton()
     app.jump(1)
     mock.waitFrames(2)
     expect(_G.ClaudeGuideTarget).toBeVisible()
-    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Warcaller Gorlach\n" .. MARK)
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Warcaller Gorlach" }))
     mock.click(_G.ClaudeGuideTarget)
     expect(mock.errors()).toEqual({})
     -- the cross comes from Blizzard's secure raidtarget action, not a tainted /run line
@@ -72,15 +72,15 @@ local function chipsPerMob()
     expect(_G.ClaudeGuideTarget).never.toBeVisible()
     expect(_G.ClaudeGuideTargetChip1).toBeVisible()
     expect(_G.ClaudeGuideTargetChip2).toBeVisible()
-    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe("/targetexact Marsh Inkspewer\n" .. MARK)
-    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe("/targetexact Marsh Flesheater\n" .. MARK)
+    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe(targetMacro({ "Marsh Inkspewer" }))
+    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe(targetMacro({ "Marsh Flesheater" }))
     expect(_G.ClaudeGuideTargetChip1.label:GetText()).toBe("Marsh Inkspewer")
     expect(_G.ClaudeGuideTargetChip2:GetLeft() > _G.ClaudeGuideTargetChip1:GetRight()).toBe(true)
     -- one step naming two mobs
     app.jump(3)
     mock.waitFrames(2)
-    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe("/targetexact Sawtooth Crocolisk\n" .. MARK)
-    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe("/targetexact Sawtooth Snapper\n" .. MARK)
+    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe(targetMacro({ "Sawtooth Crocolisk" }))
+    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe(targetMacro({ "Sawtooth Snapper" }))
     -- one mob: the big button again, no small ones
     app.jump(4)
     mock.waitFrames(2)
@@ -88,4 +88,33 @@ local function chipsPerMob()
     expect(_G.ClaudeGuideTargetChip1).never.toBeVisible()
     expect(_G.ClaudeGuideTargetChip2).never.toBeVisible()
     table.remove(guides)
+end
+
+@test("a click with the mob out of range marks nothing and keeps your target")
+local function onlyTheMob()
+    fakeWorld()
+    app.select("dme-prep", true)
+    app.jump(1)                              -- Warcaller Gorlach, who isn't around
+    mock.waitFrames(2)
+    local other = mock.spawnUnit({ name = "Gordunni Ogre", reaction = "hostile", distance = 10 })
+    mock.player:target(other)
+    mock.waitFrames(1)
+    mock.click(_G.ClaudeGuideTarget)
+    mock.waitFrames(1)
+    expect(UnitName("target")).toBe("Gordunni Ogre")
+    expect(GetRaidTargetIndex("target")).toBe(nil)
+    other:despawn()
+end
+
+@test("the macro marks only what it found: the old target is dropped first and comes back when nothing was")
+local function macroShape()
+    -- (the emulator has no raid marks and its /targetexact finds no one, so this checks the lines)
+    local lines = { strsplit("\n", targetMacro({ "Sawtooth Crocolisk", "Sawtooth Snapper" })) }
+    expect(lines).toEqual({
+        "/cleartarget",
+        "/targetexact Sawtooth Crocolisk",
+        "/targetexact Sawtooth Snapper",
+        "/click [exists,nodead] ClaudeGuideMark",
+        "/targetlasttarget [noexists]",
+    })
 end
