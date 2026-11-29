@@ -23,6 +23,7 @@ import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 import after from "wowlua:timer"
+import linkQuests, questLink, stepQuest, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
@@ -99,18 +100,22 @@ class ActiveRow extends Button
         local hl = self:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.08)
+        enableLinks(self)
     end
 
     function show(s: Step, i: number, info: string)
         self.index = i
         setTex(self.icon, KINDS[s.kind].icon)
-        self.text:SetText(s.text)
+        self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
         self.info:SetText(info)
         self:Show()
     end
 
+    -- on a quest's name: open the quest; elsewhere: make the step the main one
     @script("OnClick")
     function clicked()
+        local q = hoveredQuest(self)
+        if q then return openLinked(q) end
         app.focus(self.index)
     end
 
@@ -187,10 +192,14 @@ class StepRow extends Button
         local hl = self:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.06)
+        enableLinks(self)
     end
 
+    -- on a quest's name: open the quest; elsewhere: go to the step
     @script("OnClick")
     function clicked()
+        local q = hoveredQuest(self)
+        if q then return openLinked(q) end
         app.jump(self.index)
     end
 
@@ -221,7 +230,7 @@ class StepRow extends Button
         self:SetPoint("RIGHT", self:GetParent() :: any, "RIGHT")
         self.num:SetText(tostring(slot))
         setTex(self.icon, done and DONE_ICON or KINDS[s.kind].icon)
-        self.text:SetText(s.text)
+        self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
         self.bar:SetShown(isCur)
         self.bg:SetColorTexture(1, 1, 1, isCur and 0.07 or 0)
         self.text:SetAlpha((done and not isCur) and 0.45 or 1)
@@ -269,13 +278,16 @@ class GoalCard extends Button
         local hl = self:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.03)
+        enableLinks(self)
     end
 
-    -- clicking a card pins where to go for it
+    -- clicking the quest's name opens it; the rest of the card pins where to go for it
     @script("OnClick")
     function clicked()
         local goal = self.goal
         if not goal then return end
+        local q = hoveredQuest(self)
+        if q then return openLinked(q) end
         local title = questTitle(goal.quest, goal.title)
         if goalState(goal) == "ready" and goal.tmap then
             pin({ map = goal.tmap, x = goal.tx, y = goal.ty }, `Turn in {title}`)
@@ -292,7 +304,7 @@ class GoalCard extends Button
         setTex(self.icon, look.icon)
         self.state:SetText(look.label)
         self.state:SetTextColor(look.color[1], look.color[2], look.color[3])
-        self.title:SetText(questTitle(goal.quest, goal.title))
+        self.title:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title)))
         if st == "done" then self.title:SetTextColor(0.55, 0.57, 0.6) else self.title:SetTextColor(1, 1, 1) end
 
         local lines: string[] = {}
@@ -464,10 +476,10 @@ end
 
 -- The other steps of step `ei`'s any-order group (they're done at the same time), each as a line
 -- with its live count and its kills: a tick once it's finished. Empty without a group.
-local function togetherLines(g: Guide, ei: number): string[]
+local function togetherLines(g: Guide, ei: number): LineSpec[]
     local steps = g.steps ?? {}
     local s = steps[ei]
-    local out: string[] = {}
+    local out: LineSpec[] = {}
     if not (s and s.group) then return out end
     local a, b = ei, ei
     while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
@@ -477,7 +489,7 @@ local function togetherLines(g: Guide, ei: number): string[]
         local o = steps[j]
         if j ~= ei and not skipped(g, j) then
             if stepDone(g, j) then
-                out[#out + 1] = `{CHECK}|cff8890a0{o.text}|r`
+                out[#out + 1] = { text = `{CHECK}|cff8890a0{o.text}|r`, quest = o.quest, ref = stepQuest(o) }
             else
                 local parts = { o.text }
                 local q = o.quest
@@ -492,7 +504,7 @@ local function togetherLines(g: Guide, ei: number): string[]
                     local n = kills[j] ?? 0
                     parts[#parts + 1] = o.kills and `|cffb0b8c8{n}/{o.kills} kills|r` or `|cffb0b8c8{n} kills|r`
                 end
-                out[#out + 1] = WAIT .. table.concat(parts, "  ·  ")
+                out[#out + 1] = { text = WAIT .. table.concat(parts, "  ·  "), quest = o.quest, ref = stepQuest(o) }
             end
         end
     end
@@ -505,6 +517,7 @@ interface LineSpec
     text: string
     link?: string
     quest?: number      -- a click opens it in the quest log
+    ref?: number        -- the quest a lone gold name in it is (questlinks)
 end
 
 interface LineRow
@@ -571,7 +584,7 @@ local function objectiveSpecs(s: Step): LineSpec[]
     local out: LineSpec[] = {}
     for _, part in ipairs(s.parts ?? {}) do
         if partShown(s, part) then
-            out[#out + 1] = { text = partLine(s, part), quest = part.quest }
+            out[#out + 1] = { text = partLine(s, part), quest = part.quest, ref = part.quest }
         end
     end
     if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
@@ -713,6 +726,7 @@ class StepCard extends Frame
         self.icon:SetPoint("TOPLEFT", 12, -10)
         self.kind = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         self.kind:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        enableLinks(self)                -- quest names in the step's text and note open the quest
         self.text = self:wrapped("GameFontHighlight")
         self.text:SetPoint("TOPLEFT", 12, -32)
         self.effort = self:wrapped("GameFontNormalSmall")
@@ -905,8 +919,10 @@ class StepCard extends Frame
                 hl:Hide()
                 local made: LineRow = { frame = f, a = a, b = b, hl = hl }
                 -- a line of a quest in the log opens it in the quest log
+                enableLinks(f)
                 f:SetScript("OnMouseUp", function(_, button: string)
-                    if button == "LeftButton" and made.quest then openQuest(made.quest) end
+                    local q = hoveredQuest(f) ?? made.quest
+                    if button == "LeftButton" and q then openLinked(q) end
                 end)
                 f:SetScript("OnEnter", function()
                     if not made.quest then return end
@@ -941,7 +957,7 @@ class StepCard extends Frame
                 local pre = string.sub(spec.text, 1, i - 1)
                 local post = openColor(pre) .. string.sub(spec.text, j + 1)
                 row.a:SetWordWrap(false)
-                row.a:SetText(pre)
+                row.a:SetText(linkQuests(pre, app.current()))
                 local pw = math.ceil(row.a:GetStringWidth())
                 row.a:SetWidth(math.max(pw, 1))
                 row.a:SetPoint("LEFT", row.frame, "LEFT", 0, 0)
@@ -950,7 +966,7 @@ class StepCard extends Frame
                 row.b:SetPoint("LEFT", row.frame, "LEFT", pw + cw, 0)
                 row.b:SetWidth(math.max(10, TEXT_W - pw - cw))
                 row.b:SetWordWrap(false)
-                row.b:SetText(post)
+                row.b:SetText(linkQuests(post, app.current()))
                 row.b:Show()
                 h = CHIP_HEIGHT
                 self.spots[#self.spots + 1] = { name = name, anchor = row.frame, x = pw, width = cw }
@@ -958,7 +974,7 @@ class StepCard extends Frame
                 row.a:SetWordWrap(true)
                 row.a:SetWidth(TEXT_W)
                 row.a:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
-                row.a:SetText(spec.text)
+                row.a:SetText(linkQuests(spec.text, app.current(), spec.ref))
                 row.b:Hide()
                 h = row.a:GetStringHeight() + 3
             end
@@ -988,7 +1004,7 @@ class StepCard extends Frame
             end
             self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
-            self.text:SetText(s.text)
+            self.text:SetText(linkQuests(s.text, g, stepQuest(s)))
             y += self.text:GetStringHeight()
             local effort = effortText(s, counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or nil)
             if effort then
@@ -1011,7 +1027,7 @@ class StepCard extends Frame
             if s.note then
                 self.note:ClearAllPoints()
                 self.note:SetPoint("TOPLEFT", 12, -(y + 4))
-                self.note:SetText(s.note)
+                self.note:SetText(linkQuests(s.note, g))
                 self.note:Show()
                 y += 4 + self.note:GetStringHeight()
             else
@@ -1024,7 +1040,7 @@ class StepCard extends Frame
             local firstTogether = #specs + 1
             if #together > 0 then
                 specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
-                for _, line in ipairs(together) do specs[#specs + 1] = { text = line } end
+                for _, line in ipairs(together) do specs[#specs + 1] = line end
             end
             -- Mobs: when two or more different ones each have their own kill count, each name in
             -- its objective line is a link that targets that one. Otherwise (one mob, or mobs that
@@ -1088,7 +1104,7 @@ class StepCard extends Frame
             self.kind:SetText("FINISHED")
             self.kind:SetTextColor(0.4, 1, 0.45)
             local nxt = app.nextGuide()
-            self.text:SetText(nxt and `Guide complete. Next in line: |cffffd100{nxt.title}|r (Next > at the top).`
+            self.text:SetText(nxt and `Guide complete. Next in line: |cffffd100{nxt.title}|r (Next guide > under Guides).`
                 or "Guide complete. Pick another one under Guides.")
             y += self.text:GetStringHeight()
             self.effort:Hide()
@@ -1267,6 +1283,7 @@ class GuideWindow extends Frame
 
         -- what to do right now (the last reminder) and what to hand in before you leave
         self.banner = CreateFrame("Frame", nil, self)
+        enableLinks(self.banner)
         self.banner:SetPoint("TOPLEFT", PAD, -50)
         self.banner:SetPoint("RIGHT", self, "RIGHT", -PAD, 0)
         local blook = Flat.new(self.banner)
@@ -1378,7 +1395,7 @@ class GuideWindow extends Frame
         if #lines > 0 then
             local btnRoom = (titem and 36 or 0) + (tnames and 36 or 0)
             self.bannerText:SetWidth(W - 2 * PAD - 16 - btnRoom)
-            self.bannerText:SetText(table.concat(lines, "\n"))
+            self.bannerText:SetText(linkQuests(table.concat(lines, "\n"), g))
             self.banner:Show()
             local bh = math.ceil(self.bannerText:GetStringHeight()) + 14
             if btnRoom > 0 then bh = math.max(bh, 38) end

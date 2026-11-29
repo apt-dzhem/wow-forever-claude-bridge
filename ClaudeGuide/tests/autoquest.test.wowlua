@@ -328,3 +328,48 @@ local function npcPartsListed()
     table.remove(guides)
     table.remove(guides)
 end
+
+@test("quest names anywhere in the window are links that open the quest; a row's click on one doesn't jump")
+local function questNameLinks()
+    local w = fakeWorld()
+    table.insert(guides, { id = "qlinks", title = "Quest links", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "do", text = "Abandon |cffffd100Kidnapped Elder Torntusk!|r", onlyIf = { onQuest = { 9921 } } },
+        { kind = "complete", quest = 9922, text = "|cffffd100Dark Vessels|r: loot the vessels",
+          note = "Hand |cffffd100Kidnapped Elder Torntusk!|r in first." },
+    } })
+    w.onQuest[9921] = true
+    w.onQuest[9922] = true
+    app.select("qlinks", true)
+    app.jump(2)
+    mock.waitFrames(1)
+    local f = (_G :: any).ClaudeGuideFrame
+    local card = f.card
+    -- a do step without a quest: its onlyIf's one quest
+    expect(card.text:GetText()).toContain("|Haddon:ClaudeGuide:quest:9921|hKidnapped Elder Torntusk!|h")
+    -- a note naming a quest: by the quest log's titles
+    local opened: number[] = {}
+    mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
+    mock.fake("C_QuestLog.GetNumQuestLogEntries", function() return 2 end)
+    mock.fake("C_QuestLog.GetInfo", function(i: number)
+        if i == 1 then return { title = "Kidnapped Elder Torntusk!", questID = 9921, isHeader = false } end
+        return { title = "Dark Vessels", questID = 9922, isHeader = false }
+    end)
+    app.jump(3)
+    mock.waitFrames(1)
+    expect(card.note:GetText()).toContain("|Haddon:ClaudeGuide:quest:9921|hKidnapped Elder Torntusk!|h")
+    card:GetScript("OnHyperlinkClick")(card, "addon:ClaudeGuide:quest:9921", "Kidnapped Elder Torntusk!", "LeftButton")
+    expect(opened[1]).toBe(9921)
+    -- the list: a click on a quest's name opens it instead of jumping to the step
+    local row = f.rows[3]
+    expect(row.text:GetText()).toContain("|Haddon:ClaudeGuide:quest:9922|hDark Vessels|h")
+    row:GetScript("OnHyperlinkEnter")(row, "addon:ClaudeGuide:quest:9922", "Dark Vessels")
+    mock.waitSeconds(0.5)
+    row:Click()
+    expect(opened[2]).toBe(9922)
+    expect(progress(app.current() :: any).cur).toBe(3)       -- didn't jump
+    row = f.rows[2]
+    row:Click()
+    expect(progress(app.current() :: any).cur).toBe(2)       -- off a name: jumps
+    table.remove(guides)
+end
