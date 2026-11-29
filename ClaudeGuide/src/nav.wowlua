@@ -1,7 +1,7 @@
 -- Where the arrow points: positions, distances, checkpoints, any-order groups and checklist spots.
 import type Guide, Goal, Step, Spot, Target, Via, Cave, StepSpot from "/types"
-import progress, stepDone, goalState, isChecklist, firstApplicable from "/progress"
-import questTitle, objDone, itemCount from "/quest"
+import progress, stepDone, goalState, isChecklist, firstApplicable, isTravel from "/progress"
+import questTitle, objDone, itemCount, onQuest from "/quest"
 import timesTo from "/route"
 import applies from "/conditions"
 import print from "wowlua:log"
@@ -224,7 +224,15 @@ end
 -- moved past it.
 export function effective(g: Guide): number
     local steps = g.steps ?? {}
-    local cur = firstApplicable(g, progress(g).cur)
+    local p = progress(g)
+    local cur = firstApplicable(g, p.cur)
+    -- an active step you clicked is the main one until it's done (or the guide is past it)
+    local f = p.focus
+    if f then
+        local fs = steps[f]
+        if fs and f >= cur and applies(fs) and not stepDone(g, f) then return f end
+        p.focus = nil
+    end
     local first = steps[cur]
     if not (first and first.group) then return cur end
     local quick = quickest(g, cur)
@@ -252,6 +260,46 @@ export function groupLeft(g: Guide, idx: number): number
         i = firstApplicable(g, i + 1)
     end
     return n
+end
+
+-- ---------------------------------------------------------------------------
+-- Active steps: the other quests you can work on right here, besides the main step
+-- ---------------------------------------------------------------------------
+
+const MAX_ACTIVE = 4
+const SCAN = 30
+
+-- objective work for a quest you have, or a collect step
+local function workable(s: Step): boolean
+    if s.kind ~= "complete" and s.kind ~= "do" and s.kind ~= "go" then return false end
+    if s.quest then return onQuest(s.quest) end
+    return s.item ~= nil
+end
+
+-- Up to MAX_ACTIVE unfinished steps after the current one, until the next flight or travel step,
+-- that are objective work for a quest already in your log, in the main step's zone: the quests you
+-- do side by side. One per any-order group; the main step's own group shows on its card already.
+export function activeSteps(g: Guide): number[]
+    local steps = g.steps ?? {}
+    local out: number[] = {}
+    local ei = effective(g)
+    local main = steps[ei]
+    if not main then return out end
+    local cur = firstApplicable(g, progress(g).cur)
+    local groups: { [string]: boolean } = {}
+    if main.group then groups[main.group] = true end
+    for j = cur, math.min(#steps, cur + SCAN) do
+        local s = steps[j]
+        if j > cur and j ~= ei and (s.kind == "fly" or isTravel(s)) then break end
+        if j ~= ei and applies(s) and workable(s) and not stepDone(g, j)
+            and (not s.group or not groups[s.group])
+            and (s.map == nil or main.map == nil or s.map == main.map) then
+            out[#out + 1] = j
+            if s.group then groups[s.group] = true end
+            if #out >= MAX_ACTIVE then break end
+        end
+    end
+    return out
 end
 
 -- ---------------------------------------------------------------------------
