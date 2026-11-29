@@ -2,12 +2,19 @@
 -- and the card's Share button); Share quest pushes the step's quest to the party with the game's
 -- own quest sharing. Both only ever run on the player's own action, and sharing at most once
 -- every SHARE_GAP seconds.
+-- Party progress: for each party member, whether they have the current step's quest
+-- (C_QuestLog.IsUnitOnQuest), and for members who run ClaudeGuide too, how far they are: each
+-- copy sends its quest progress to the group in a small addon message when the quest log changes,
+-- at most every PROGRESS_GAP seconds.
+import db from "/db"
+import findGuide from "/guides/index"
 import type Guide, Step from "/types"
 import isChecklist from "/progress"
 import effective, target, pinLink from "/nav"
-import onQuest, objectives, itemCount, itemName from "/quest"
+import onQuest, objectives, itemCount, itemName, questDone, questComplete from "/quest"
 import render from "/ui/window"
 import event from "wowlua:events"
+import after from "wowlua:timer"
 import print from "wowlua:log"
 
 export const SHARE_GAP = 10
@@ -98,8 +105,195 @@ export function pushQuest(q: number)
     push(index)
 end
 
--- joining or leaving a group shows or hides the party row on the card
+-- ---------------------------------------------------------------------------
+-- Party progress
+-- ---------------------------------------------------------------------------
+
+export const PREFIX = "ClaudeGuide"
+export const PROGRESS_GAP = 3   -- seconds between two progress messages
+const SETTLE = 1                -- quest log changes come in bursts: wait for the last one
+const MAX_MESSAGE = 250
+
+C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+
+-- what a member's copy of ClaudeGuide said about one quest: "a"ctive (with its objectives'
+-- counts), "r"eady to hand in, "d"one, or "m"issing
+interface PeerQuest
+    state: string
+    counts: string[]   -- "3/8" per objective
+end
+
+local peers: { [string]: { [number]: PeerQuest } } = {}
+
+local function shortName(name: string): string
+    return string.match(name, "^[^-]+") ?? name
+end
+
+local function entry(q: number): string
+    local state = "m"
+    if questDone(q) then
+        state = "d"
+    elseif onQuest(q) then
+        state = questComplete(q) and "r" or "a"
+    end
+    local counts: string[] = {}
+    if state == "a" then
+        for _, o in ipairs(objectives(q)) do
+            counts[#counts + 1] = `{o.numFulfilled}/{o.numRequired}`
+        end
+    end
+    return `{q}:{state}:{table.concat(counts, ",")}`
+end
+
+-- "P1;811:a:3/8,0/1;812:r:": the current step's quest first, then the guide's other quests in the log
+export function progressMessage(): string?
+    local g = findGuide(db.current)
+    if not g then return nil end
+    local order: number[] = {}
+    local seen: { [number]: boolean } = {}
+    local function add(q: number?)
+        if q and not seen[q] then
+            seen[q] = true
+            order[#order + 1] = q
+        end
+    end
+    if not isChecklist(g) then
+        local s = (g.steps ?? {})[effective(g)]
+        add(s and s.quest)
+    end
+    for _, s in ipairs(g.steps ?? {}) do
+        if s.quest and onQuest(s.quest) then add(s.quest) end
+    end
+    for _, goal in ipairs(g.goals ?? {}) do
+        if onQuest(goal.quest) then add(goal.quest) end
+    end
+    if #order == 0 then return nil end
+    local msg = "P1"
+    for _, q in ipairs(order) do
+        local e = entry(q)
+        if #msg + 1 + #e > MAX_MESSAGE then break end
+        msg = `{msg};{e}`
+    end
+    return msg
+end
+
+local function parse(text: string): { [number]: PeerQuest }?
+    local body = string.match(text, "^P1;(.*)$")
+    if not body then return nil end
+    local quests: { [number]: PeerQuest } = {}
+    for e in string.gmatch(body, "[^;]+") do
+        local id, state, rest = string.match(e, "^(%d+):(%a):(.*)$")
+        local q = tonumber(id)
+        if q and state and rest then
+            local counts: string[] = {}
+            for c in string.gmatch(rest, "%d+/%d+") do counts[#counts + 1] = c end
+            quests[q] = { state = state, counts = counts }
+        end
+    end
+    return quests
+end
+
+local lastSent = ""
+local lastAt: number? = nil
+local queued = false
+local force = false
+
+local function flush()
+    queued = false
+    if not IsInGroup() then return end
+    local msg = progressMessage()
+    if not msg or (msg == lastSent and not force) then return end
+    if C_ChatInfo.InChatMessagingLockdown() then return end   -- the next change sends it
+    force = false
+    lastSent, lastAt = msg, GetTime()
+    C_ChatInfo.SendAddonMessage(PREFIX, msg, IsInRaid() and "RAID" or "PARTY")
+end
+
+-- sends this character's progress soon: once the burst of changes settles, at most every
+-- PROGRESS_GAP seconds, and only when it changed (`again`: even if not, for a new member)
+export function sendProgress(again: boolean?)
+    if again then force = true end
+    if queued or not IsInGroup() then return end
+    queued = true
+    local wait = SETTLE
+    if lastAt then wait = math.max(wait, lastAt + PROGRESS_GAP - GetTime()) end
+    after(wait, flush)
+end
+
+@event("QUEST_LOG_UPDATE", "QUEST_TURNED_IN")
+local function questLog(_e: "QUEST_LOG_UPDATE" | "QUEST_TURNED_IN", ...: any)
+    sendProgress()
+end
+
+@event("CHAT_MSG_ADDON")
+local function heard(prefix: string, text: string, _channel: string, sender: string)
+    if issecretvalue(prefix) or issecretvalue(text) or issecretvalue(sender) then return end
+    if prefix ~= PREFIX then return end
+    local name = shortName(sender)
+    local me = UnitName("player")
+    if issecretvalue(me) or name == me then return end    -- our own message, echoed back
+    local quests = parse(text)
+    if not quests then return end
+    peers[name] = quests
+    render()
+end
+
+export interface MemberStatus
+    name: string
+    text: string        -- "3/8", "ready", "turned in", "has quest", "missing quest"
+    missing: boolean
+end
+
+local function peerText(p: PeerQuest, obj: number?): (string?, boolean)
+    if p.state == "d" then return "turned in", false end
+    if p.state == "r" then return "ready", false end
+    if p.state == "m" then return "missing quest", true end
+    if obj and p.counts[obj] then return p.counts[obj], false end
+    if #p.counts > 0 then return table.concat(p.counts, ", "), false end
+    return "has quest", false
+end
+
+-- each party member and where they are with the step's quest
+export function partyStatus(s: Step): MemberStatus[]
+    local out: MemberStatus[] = {}
+    local q = s.quest
+    if not q then return out end
+    for i = 1, GetNumSubgroupMembers() do
+        local unit: UnitToken = `party{i}` :: UnitToken
+        local name = UnitName(unit)
+        if type(name) == "string" and not issecretvalue(name) then
+            local p = peers[name] and peers[name][q]
+            local text: string? = nil
+            local missing = false
+            if p then text, missing = peerText(p, s.obj) end
+            if not text then
+                missing = not C_QuestLog.IsUnitOnQuest(unit, q)
+                text = missing and "missing quest" or "has quest"
+            end
+            out[#out + 1] = { name = name, text = text, missing = missing }
+        end
+    end
+    return out
+end
+
+-- joining or leaving a group shows or hides the party row; a new member gets our progress, and
+-- what members who left said is forgotten
 @event("GROUP_ROSTER_UPDATE")
 local function roster()
+    local here: { [string]: boolean } = {}
+    for i = 1, GetNumSubgroupMembers() do
+        local name = UnitName(`party{i}` :: UnitToken)
+        if type(name) == "string" and not issecretvalue(name) then here[name] = true end
+    end
+    for name in pairs(peers) do
+        if not here[name] then peers[name] = nil end
+    end
     render()
+    sendProgress(true)
+end
+
+-- a member's quest log changed: has/missing on the card
+@event("UNIT_QUEST_LOG_CHANGED")
+local function memberQuests(unit: UnitToken)
+    if string.find(unit, "^party") then render() end
 end

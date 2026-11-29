@@ -16,7 +16,7 @@ import targetButton from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
-import canPush, pushQuest from "/party"
+import canPush, pushQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 
@@ -354,6 +354,7 @@ class StepCard extends Frame
     routeButton: FlatButton
     ahButton: FlatButton
     ahItem: number?
+    partyText: FontString
     shareButton: FlatButton
     pushButton: FlatButton
     pushQuest: number?
@@ -398,7 +399,12 @@ class StepCard extends Frame
         self.ahButton:SetScript("OnClick", function()
             if self.ahItem then ah.search(self.ahItem) end
         end)
-        -- the party row (only in a group): Share to chat, and Share quest while you can push it
+        -- the party row (only in a group): each member and the step's quest, Share to chat, and
+        -- Share quest while someone lacks it and you can push it
+        self.partyText = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.partyText:SetWidth(TEXT_W - 140)
+        self.partyText:SetJustifyH("LEFT")
+        self.partyText:SetWordWrap(true)
         self.shareButton = FlatButton.new(self, "Share", 52, 20)
         self.shareButton:SetScript("OnClick", function() app.shareCurrent() end)
         self.pushButton = FlatButton.new(self, "Share quest", 80, 20)
@@ -419,17 +425,33 @@ class StepCard extends Frame
         return fs
     end
 
-    -- in a group: Share, and Share quest while the step's quest can be pushed to the party
-    function partyRow(s: Step, y: number)
+    -- in a group: who has the step's quest (and how far, for members running ClaudeGuide), Share,
+    -- and Share quest while someone lacks it and it can be pushed. Returns the row's height.
+    function partyRow(s: Step, y: number): number
         local grouped = IsInGroup()
         self.shareButton:SetShown(grouped)
-        self.pushQuest = grouped and canPush(s.quest) and s.quest or nil
+        local parts: string[] = {}
+        local someoneMissing = false
+        if grouped then
+            for _, m in ipairs(partyStatus(s)) do
+                local color = m.missing and "ff6060" or "b0b8c8"
+                parts[#parts + 1] = `{m.name} |cff{color}{m.text}|r`
+                if m.missing then someoneMissing = true end
+            end
+        end
+        self.pushQuest = (someoneMissing and canPush(s.quest)) and s.quest or nil
         self.pushButton:SetShown(self.pushQuest ~= nil)
-        if not grouped then return end
+        self.partyText:SetShown(#parts > 0)
+        if not grouped then return 0 end
         self.shareButton:ClearAllPoints()
         self.shareButton:SetPoint("TOPRIGHT", -12, -(y + 8))
         self.pushButton:ClearAllPoints()
         self.pushButton:SetPoint("RIGHT", self.shareButton, "LEFT", -6, 0)
+        if #parts == 0 then return 8 + 20 end
+        self.partyText:ClearAllPoints()
+        self.partyText:SetPoint("TOPLEFT", 12, -(y + 12))
+        self.partyText:SetText(table.concat(parts, "  ·  "))
+        return 8 + math.max(20, self.partyText:GetStringHeight() + 4)
     end
 
     -- fills the card for step `ei` and returns its height
@@ -517,8 +539,7 @@ class StepCard extends Frame
                 end
                 y += 6 + 36
             end
-            self:partyRow(s, y)
-            if IsInGroup() then y += 8 + 20 end
+            y += self:partyRow(s, y)
         else
             self.accent:SetColorTexture(0.4, 1, 0.45, 1)
             setTex(self.icon, DONE_ICON)
@@ -536,6 +557,7 @@ class StepCard extends Frame
             self.pinButton:Hide()
             self.routeButton:Hide()
             self.ahItem = nil
+            self.partyText:Hide()
             self.shareButton:Hide()
             self.pushButton:Hide()
         end
