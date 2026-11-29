@@ -22,6 +22,16 @@ export const SHARE_GAP = 10
 const MAX_LINE = 255
 local lastShare: number? = nil
 
+-- `text` cut to at most `max` bytes with "...": chat counts bytes, and the cut must not split a
+-- character in two (an invalid line)
+local function clip(text: string, max: number): string
+    if #text <= max then return text end
+    local cut = max - 3
+    -- back over continuation bytes (10xxxxxx) to the start of the character the cut falls in
+    while cut > 0 and math.floor((string.byte(text, cut + 1) ?? 0) / 64) == 2 do cut -= 1 end
+    return string.sub(text, 1, cut) .. "..."
+end
+
 -- chat takes no colour codes or textures outside links
 local function plain(text: string): string
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1"))
@@ -75,7 +85,7 @@ export function stepMessage(s: Step, g: Guide?): string
         text = plain(s.text)
         if title and not string.find(text, title, 1, true) then text = `{title}: {text}` end
         if prog then text = `{text} ({plain(prog)})` end
-        if #text > 200 then text = text:sub(1, 197) .. "..." end
+        text = clip(text, 200)
     end
     return text
 end
@@ -103,8 +113,7 @@ export function share(g: Guide?)
     local s = target(g) :: any
     if not isChecklist(g) then s = (g.steps ?? {})[effective(g)] end
     if not s then return print("nothing to share: the guide is finished.") end
-    local text = isChecklist(g) and plain(s.text) or stepMessage(s :: Step, g)
-    if #text > 200 then text = text:sub(1, 197) .. "..." end
+    local text = clip(isChecklist(g) and plain(s.text) or stepMessage(s :: Step, g), 200)
     local lines = { text }
     -- a step in a cave: pin the entrance, that's where the party has to go first
     local link, where = pinLink(not isChecklist(g) and caveTarget(s :: Step) or s)

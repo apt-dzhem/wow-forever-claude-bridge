@@ -482,3 +482,11 @@ local function chatLinks()
     expect(msg).toContain("from Olana Brighthoof")
     expect(msg).never.toContain("ffd100")
 end
+
+@test("a step too long for one chat line is cut between characters, never inside one")
+local function clipUtf8()
+    local s = { kind = "do", text = string.rep("Ü", 150) } :: any   -- 300 bytes
+    local msg = stepMessage(s, nil)
+    expect(msg).toBe(string.rep("Ü", 98) .. "...")
+    expect(#msg <= 200).toBe(true)
+end
