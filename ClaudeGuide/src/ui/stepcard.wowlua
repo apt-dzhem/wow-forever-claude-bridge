@@ -1,0 +1,261 @@
+-- The main card of a steps guide: the step's kind and number, its text (the mobs and NPCs in it as
+-- target links), the effort and "start together" lines, its objectives and the rest of its group,
+-- where it is (Route and Pin), and the bottom row (./cardfooter). The finished card says what's next.
+import type Guide, Step from "/types"
+import * as app from "/app"
+import progress, tracked from "/progress"
+import groupLeft, target, mapName from "/nav"
+import available as routeAvailable, destination as routeDest from "/route"
+import counting from "/kills"
+import stepSync, SYNC_TEXT from "/sync"
+import stepQuest, isDungeon from "/questinfo"
+import KINDS, DONE_ICON, FlatButton, IconButton, setTex, setStepIcon, cardChrome, TEXT_W from "./style"
+import useButton from "./useitem"
+import targetButton, placeChips, chipWidth, measurer, commonPrefix, CHIP_HEIGHT from "./targetbtn"
+import type ChipSpot from "./targetbtn"
+import Flow from "./flow"
+import linkQuests, enable as enableLinks from "./questlinks"
+import effortText, cardLines, findName from "./cardtext"
+import type CardLines from "./cardtext"
+import LineList from "./linelist"
+import type LineRow from "./linelist"
+import CardFooter from "./cardfooter"
+
+export class StepCard extends Frame
+    accent: Texture
+    icon: Texture
+    kind: FontString
+    info: IconButton            -- the step's note, in its tooltip
+    noteText: string? = nil
+    text: FontString
+    flow: Flow                  -- the step's text when names in it are target links
+    effort: FontString
+    sync: FontString
+    lineList: LineList          -- objectives and the rest of an any-order group, names as links
+    lineRows: LineRow[]         -- its rows
+    spots: ChipSpot[] = {}      -- where this card's target links go
+    loc: FontString
+    routeIcon: IconButton       -- Mapzeroth plans the trip there
+    pinIcon: IconButton         -- a map pin to chat
+    footer: CardFooter          -- the bottom row: use-item spot, party, Share/Spawn/Chat/AH
+    useAnchor: Frame            -- (the footer's widgets, as the card's own fields)
+    memberFs: FontString[]
+    chatButton: IconButton
+    shareButton: IconButton
+    spawnButton: IconButton
+    ahButton: FlatButton
+    nextButton: FlatButton      -- Skip / Done, top right
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self.accent = cardChrome(self)
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetSize(16, 16)
+        self.icon:SetPoint("TOPLEFT", 12, -10)
+        self.kind = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.kind:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        self.info = IconButton.new(self, 14, nil, "Interface\\FriendsFrame\\InformationIcon")
+        self.info:SetPoint("LEFT", self.kind, "RIGHT", 5, 0)
+        self.info.tip = function() return self.noteText and { self.noteText :: string } or {} end
+        enableLinks(self)                -- quest names in the step's text open the quest
+        self.text = self:wrapped("GameFontHighlight")
+        self.text:SetPoint("TOPLEFT", 12, -32)
+        self.flow = Flow.new(self, "GameFontHighlight")
+        self.lineList = LineList.new(self)
+        self.lineRows = self.lineList.rows
+        self.effort = self:wrapped("GameFontNormalSmall")
+        self.effort:SetTextColor(0.69, 0.72, 0.78)
+        self.sync = self:wrapped("GameFontNormalSmall")
+        self.sync:SetTextColor(1, 0.6, 0.2)
+        self.loc = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.loc:SetJustifyH("LEFT")
+        self.loc:SetWordWrap(false)
+        self.loc:SetTextColor(0.75, 0.8, 0.88)
+        self.routeIcon = IconButton.new(self, 16, nil, "Interface\\Icons\\Ability_Rogue_Sprint")
+        self.routeIcon:SetScript("OnClick", function() app.routeCurrent() end)
+        self.routeIcon.tip = function() return { "Route there", "Mapzeroth plans the trip: flights, boats and your hearth." } end
+        self.pinIcon = IconButton.new(self, 16, "Waypoint-MapPin-ChatIcon", "Interface\\Icons\\INV_Misc_Map_01")
+        self.pinIcon:SetScript("OnClick", function() app.pinCurrent() end)
+        self.pinIcon.tip = function() return { "Map pin", "Posts a clickable map pin of this spot to chat." } end
+        local footer = CardFooter.new(self)
+        self.footer = footer
+        self.useAnchor, self.memberFs = footer.useAnchor, footer.memberFs
+        self.chatButton, self.shareButton, self.spawnButton, self.ahButton =
+            footer.chatButton, footer.shareButton, footer.spawnButton, footer.ahButton
+        self.nextButton = FlatButton.new(self, "Skip >", 58, 18)
+        self.nextButton:SetPoint("TOPRIGHT", -8, -7)
+        self.nextButton:SetScript("OnClick", function() app.step(1) end)
+    end
+
+    function wrapped(font: string): FontString
+        local fs = self:CreateFontString(nil, "OVERLAY", font)
+        fs:SetWidth(TEXT_W)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        return fs
+    end
+
+    -- fills the card for step `ei` (STEP `num` in the list) and returns its height
+    function show(g: Guide, ei: number, num: number): number
+        local s = (g.steps ?? {})[ei]
+        self.spots = {}
+        self.flow:hide()
+        local y: number
+        if s then
+            self:header(g, ei, s, num)
+            local lines = cardLines(g, ei)
+            local inText: { [string]: boolean }
+            y, inText = self:textBlock(g, s, lines)
+            local killed = counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or nil
+            y = self:placeLine(self.effort, effortText(s, killed), y)
+            y = self:placeLine(self.sync, stepSync(g, s) and SYNC_TEXT or nil, y)
+            y = self.lineList:draw(lines.specs, y, lines.firstTogether, self.spots)
+            y = self:restChip(lines, inText, y)
+            y = self:location(g, ei, s, y) + 6
+            y += self.footer:show(s, y)
+            -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
+            self.nextButton.label:SetText(tracked(s) and "Skip >" or "Done >")
+        else
+            y = self:finished()
+        end
+        self.nextButton:SetShown(s ~= nil)
+        useButton():setItem(s and s.useItem, self.useAnchor)
+        placeChips(#self.spots > 0 and self.spots or nil)
+        targetButton():setTargets(nil, nil, 0)     -- the card's targets are the names on it
+        local h = y + 8
+        self:SetHeight(h)
+        return h
+    end
+
+    -- the accent, the icon, "STEP 3  ·  COMPLETE  ·  2 at once" and the note's icon
+    function header(g: Guide, ei: number, s: Step, num: number)
+        local k = KINDS[s.kind]
+        self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
+        local dungeon = false
+        for _, part in ipairs(s.parts ?? {}) do
+            if isDungeon(part.quest) then dungeon = true end
+        end
+        setStepIcon(self.icon, s, dungeon)
+        local left = groupLeft(g, ei)
+        local any = left > 1 and `  ·  |cffb0b8c8{left} at once|r` or ""
+        if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8{#s.spots} spots|r` end
+        if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
+        self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
+        self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
+        self.noteText = s.note
+        self.info:SetShown(s.note ~= nil)
+    end
+
+    -- The step's text under the header. The mobs and NPCs it names that no line links are target
+    -- links in it (returned too). Returns the y under it.
+    function textBlock(g: Guide, s: Step, lines: CardLines): (number, { [string]: boolean })
+        local text = linkQuests(s.text, g, stepQuest(s))
+        local inText: { [string]: boolean } = {}
+        local named: string[] = {}
+        for _, n in ipairs(lines.mobs) do
+            if not lines.linked[n] and findName(s.text, n) then
+                inText[n] = true
+                named[#named + 1] = n
+            end
+        end
+        if #named == 0 then
+            self.text:SetText(text)
+            self.text:Show()
+            return 32 + self.text:GetStringHeight(), inText
+        end
+        self.text:Hide()
+        local h, spots = self.flow:layout(text, named, 12, 32, TEXT_W)
+        for _, sp in ipairs(spots) do self.spots[#self.spots + 1] = sp end
+        return 32 + h, inText
+    end
+
+    -- `fs` showing `text` 4 px under `y`, or hidden without one; returns the y under it
+    function placeLine(fs: FontString, text: string?, y: number): number
+        if not text then
+            fs:Hide()
+            return y
+        end
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", 12, -(y + 4))
+        fs:SetText(text)
+        fs:Show()
+        return y + 4 + fs:GetStringHeight()
+    end
+
+    -- Mobs no text names: one link that takes whichever of them is around (they all count the
+    -- same, like any Centipaar for insect parts). Returns the y under it.
+    function restChip(lines: CardLines, inText: { [string]: boolean }, y: number): number
+        local rest: string[] = {}
+        for _, n in ipairs(lines.mobs) do
+            if not lines.linked[n] and not inText[n] then rest[#rest + 1] = n end
+        end
+        if #rest == 0 then return y end
+        local prefix = commonPrefix(rest)
+        local label = #rest == 1 and rest[1]
+            or (prefix ~= "" and `{string.gsub(prefix, " $", "")} (any)` or `{rest[1]} +{#rest - 1}`)
+        local w = chipWidth(measurer(), label)
+        self.spots[#self.spots + 1] = { name = rest[1], names = #rest > 1 and rest or nil, label = label,
+                                        anchor = self, x = 10, y = y + 4, width = math.min(w, TEXT_W) }
+        return y + 4 + CHIP_HEIGHT
+    end
+
+    -- Where: the place (or what the arrow is after there), with the Route and Pin icons right
+    -- after it; hidden for a step without a place. Returns the y under it.
+    function location(g: Guide, ei: number, s: Step, y: number): number
+        local located = s.map ~= nil and s.x ~= nil and s.y ~= nil
+        self.loc:SetShown(located)
+        self.pinIcon:SetShown(located)
+        self.routeIcon:SetShown(located and routeAvailable() and routeDest(g, ei) ~= nil)
+        if not located then return y end
+        self.loc:ClearAllPoints()
+        self.loc:SetPoint("TOPLEFT", 12, -(y + 9))
+        local t = target(g)
+        if t and (t :: any).isMob then
+            local mp = t :: any
+            self.loc:SetText(string.format("|cffffd100Searching %s|r  %.1f, %.1f  |cff8890a0%d/%d|r",
+                mp.label, mp.x, mp.y, mp.checked, mp.total))
+        elseif t and (t :: any).isSpot then
+            local sp = t :: any
+            self.loc:SetText(string.format("|cffffd100Spot %d/%d|r  %s", sp.n, sp.total,
+                sp.label ?? string.format("%.1f, %.1f", sp.x, sp.y)))
+        elseif t and (t :: any).isCave then
+            local cave = t :: any
+            self.loc:SetText(string.format("|cffffd100%s|r  %.1f, %.1f", cave.label, cave.x, cave.y))
+        elseif t and (t :: any).isVia then
+            local via = t :: any
+            self.loc:SetText(`|cffffd100Checkpoint {via.n}/{via.total}|r  {via.label ?? string.format("%.1f, %.1f", via.x, via.y)}`)
+        else
+            self.loc:SetText(string.format("%s  %.1f, %.1f", mapName(s.map :: number), s.x :: number, s.y :: number))
+        end
+        self.loc:SetWidth(math.min(TEXT_W - 48, math.ceil(self.loc:GetStringWidth()) + 1))
+        self.routeIcon:ClearAllPoints()
+        self.routeIcon:SetPoint("LEFT", self.loc, "RIGHT", 6, 0)
+        self.pinIcon:ClearAllPoints()
+        self.pinIcon:SetPoint("LEFT", self.routeIcon:IsShown() and self.routeIcon or self.loc, "RIGHT", 6, 0)
+        return y + 9 + 16
+    end
+
+    -- The guide is done: the next guide in its folder, or where to find another. Returns the y
+    -- under it.
+    function finished(): number
+        self.accent:SetColorTexture(0.4, 1, 0.45, 1)
+        setTex(self.icon, DONE_ICON)
+        self.kind:SetText("FINISHED")
+        self.kind:SetTextColor(0.4, 1, 0.45)
+        self.info:Hide()
+        self.noteText = nil
+        local nxt = app.nextGuide()
+        self.text:SetText(nxt and `Guide complete. Next: |cffffd100{nxt.title}|r`
+            or "Guide complete. Pick another one under Guides.")
+        self.text:Show()
+        local y = 32 + self.text:GetStringHeight()
+        self.effort:Hide()
+        self.sync:Hide()
+        self.lineList:draw({}, y, 1, self.spots)
+        self.loc:Hide()
+        self.pinIcon:Hide()
+        self.routeIcon:Hide()
+        self.footer:clear()
+        return y + 6
+    end
+end
