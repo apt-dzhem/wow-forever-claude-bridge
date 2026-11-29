@@ -1,0 +1,201 @@
+# ClaudeGuide
+
+Step-by-step guides for **World of Warcraft: Forever**. A small window shows the step you're on, a floating arrow points to where it happens, and the guide moves on by itself as you accept quests, finish objectives, loot items and hand quests in. Dungeons get a checklist of every quest inside, with alerts at the right moment.
+
+- [Install](#install)
+- [The welcome screen](#the-welcome-screen)
+- [The window](#the-window)
+- [The arrow](#the-arrow)
+- [Guides and folders](#guides-and-folders)
+- [Dungeon checklists](#dungeon-checklists)
+- [Auto quest](#auto-quest)
+- [Lean mode and steps that don't apply](#lean-mode-and-steps-that-dont-apply)
+- [Playing in a party](#playing-in-a-party)
+- [Companion addons](#companion-addons)
+- [Slash commands](#slash-commands)
+- [Your progress and settings](#your-progress-and-settings)
+
+## Install
+
+1. Download `ClaudeGuide-<version>.zip` from the [latest release](https://github.com/apt-dzhem/wow-forever-claude-bridge/releases/latest).
+2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/`. You get two folders, `ClaudeGuide` and `MobSpawns`. Check that the file `AddOns/ClaudeGuide/ClaudeGuide.toc` exists (not `AddOns/ClaudeGuide-0.3.0/ClaudeGuide/...`).
+3. Fully restart the game. A `/reload` does not pick up new addon folders.
+
+To update, delete the two old folders and extract the new zip. Your progress and settings stay.
+
+## The welcome screen
+
+The welcome screen opens on your first login with ClaudeGuide. It lists the [companion addons](#companion-addons) and shows which ones you have installed. Open it again any time with `/cg welcome`.
+
+## The window
+
+`/cg` opens and closes the window. Drag it by its background to move it.
+
+### Header
+
+| Part | What it does |
+|------|--------------|
+| Title and "Step 12 of 80" | The open guide and where you are in it (a checklist counts its quests instead). The thin bar under it is your progress. |
+| **Guides** | The guide menu: every guide, in folders, with how far you are in each. The last line resets the open guide. |
+| **-** / **+** | Folds the window down to the step card, or opens it again. |
+| **x** | Closes the window. |
+| **Next guide >** | Shows when the guide is in a folder with a guide after it. Jumps to that guide. |
+
+### The step card
+
+The card shows the current step.
+
+| Part | What it means |
+|------|---------------|
+| Coloured bar and icon | The kind of step: go, fly, talk, accept, complete, turn in or do. A dungeon quest gets the dungeon icon. |
+| "STEP 12 · ACCEPT" | The step number and its kind. "3 at once" means a group of steps you can do in any order; Skip on one of them also skips its other spots. "5 spots" means the step can happen at several places. |
+| Info icon | Hover it for the step's note (a tip, or where exactly to look). |
+| **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. |
+| The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
+| "[49D]" before a quest | The quest's level, in its difficulty colour, and its type: `+` elite or group, `D` dungeon, `R` raid, `C` class quest. |
+| Names with a crosshair | NPC and mob names you can click: ClaudeGuide targets that NPC or mob when it's nearby and marks it with a cross. When it isn't nearby your target stays as it was. |
+| "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. While you kill, it counts: "5/12 kills". |
+| "Start together: wait for everyone" | An escort or event the whole party has to start at the same moment. See [Auto quest](#auto-quest). |
+| Objective lines | The quest's objectives with live counts, and items in your bags ("Tough Tusk: 3/8"). A tick means done. Click a line to open the quest. |
+| Place and coordinates | Where the step happens: the zone and x, y, or "Checkpoint 2/4", "Spot 1/3" or the cave entrance while the arrow leads you there. |
+| Route icon | Shows with [Mapzeroth](#companion-addons): plans the trip there by flights, boats and your hearth. |
+| Pin icon | Posts a map pin of the spot in your chat. Click the pin link to put it on your map. |
+
+A step at one NPC with several quests lists each hand-in and accept as its own line. A line that can't be done yet says why: "not in your quest log", "not finished: 3/8" or "after Quest Name".
+
+The bottom row of the card shows only what the step needs:
+
+| Part | What it does |
+|------|--------------|
+| Use-item button (left) | Uses the step's quest item. It also works in combat. |
+| Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
+| **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
+| Share icon | Shares the step's quest with your party when someone is missing it, else opens it in your quest log. |
+| Spawn icon | On a step to kill one unique enemy (a named or rare mob): marks its spawn points on the map and lets MobSpawns' arrow lead you through them. Right-click clears the marks. Needs [MobSpawns](../MobSpawns/README.md). |
+| Chat icon | Posts the step to party chat: the quest, what to do with its live count, and a map pin. |
+
+### Also active
+
+Under the card, "Also active" lists other steps you can work on right now: objectives of quests you already have, in the same area, before the next flight. Each row shows its count and distance. Click a row to make it the main step on the card. The guide keeps its place.
+
+### The step list
+
+Under that is every step of the guide. The current step has a blue bar, finished steps a tick.
+
+- Click a step to go to it.
+- Hover a step to see its text, note and coordinates.
+- Right-click a step for **Mark as skipped** or **Mark as to do**. Skipped steps are greyed out.
+- Click a gold quest name in a row to open the quest.
+
+The list scrolls to the current step, also after a reload.
+
+## The arrow
+
+The floating arrow points at the current step's spot.
+
+- It is blue when you face the spot and turns red as you turn away. It turns green and bounces when you're there.
+- Below it are the distance and what to do. Without a spot it rests grey and says "no waypoint" or "in a dungeon" (the game gives addons no position inside instances).
+- Steps can have checkpoints that lead around mountains, cliffs and water. The arrow walks you through them in order.
+- A step inside a cave points at the cave's entrance first, then at the spot inside.
+- A step with several possible spots points at the nearest one you haven't checked yet.
+- On a kill step it can search the spawn and patrol points of the step's mobs, with MobSpawns.
+- While Mapzeroth leads a route, ClaudeGuide's arrow steps aside.
+
+Drag the arrow to move it. Right-click it to open or close the window. `/cg arrow` hides or shows it, `/cg lock` locks it in place.
+
+## Guides and folders
+
+Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder in the menu to open it. Each guide shows how many of its steps are done.
+
+- `/cg <id>` or `/cg <number>` opens a guide by its id or its place in `/cg list`.
+- In a folder, a finished guide goes straight on to the next guide in that folder. The **Next guide >** button jumps there any time.
+- A finished guide in a folder stays in the list with a tick. A one-time guide outside a folder disappears once it's done.
+- A new guide opens by itself after an update when it fits your level. Others are announced in chat.
+
+Most of the guides that ship with ClaudeGuide follow Horde routes: dungeon quest runs (Blackrock Depths, Lower Blackrock Spire, Dire Maul East, Maraudon, Sunken Temple, Blackmaw Hold), a 1-35 Orc Hunter speed route, attunements and endgame errands. You can [write your own](docs/writing-guides.md).
+
+## Dungeon checklists
+
+A checklist shows every quest of a dungeon at once instead of one step at a time. It opens by itself when you enter the dungeon (or its zone), and the guide you had open comes back when you leave.
+
+- Each quest is a card: **PICK UP**, **IN PROGRESS**, **TURN IN** or **DONE**, with its live objectives, the items it needs from your bags, where to pick it up or hand it in, and a tip.
+- The quests of the room you're in come first, then the rest still open, then what's done.
+- Click a quest's name to open it. Click the rest of the card to post a map pin of where to pick it up or hand it in.
+- Alerts tell you what to do at the right moment: when you see or target a unit, pull or kill a boss, or enter a room ("loot the key", "talk to the spirit now"). They show as a raid warning with a sound and a chat line, and stay on top of the checklist for a few minutes.
+- Before you leave (after a boss kill, or when you cast your Hearthstone) it lists the quests you hand in inside.
+- A target button and a use-item button show at the top while a quest needs them.
+- The arrow points at the nearest unfinished spot of your quests in the open world around the dungeon.
+
+## Auto quest
+
+When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quests for you.
+
+- Hold **Shift** while you talk to the NPC to do it yourself.
+- When a quest offers a choice of rewards, ClaudeGuide leaves the choice to you.
+- Escorts and events the party has to start together are never accepted or handed in for you. The card says "Start together: wait for everyone".
+- Inside a dungeon or raid it does nothing, so the group can get ready for what a hand-in starts.
+- It leaves the quests of skipped steps alone.
+
+`/cg auto` switches between three modes:
+
+| Mode | What it does |
+|------|--------------|
+| On for this guide's quests | The default. Only the open guide's quests. |
+| On for every quest | Every quest, except grey ones, and every hand-in. |
+| Off | Nothing. |
+
+## Lean mode and steps that don't apply
+
+Some steps only apply to some characters: another class, a quest you don't have or already did, another level or zone, or an item you don't carry. ClaudeGuide skips those steps. They don't show in the list or the counts, and the arrow and auto quest leave them alone. The guide looks again when your quest log, bags, zone or level change.
+
+Guides also mark low-value steps as optional. **Lean mode** skips them. It is on by default. `/cg lean` turns it off, and optional steps show with an "optional" tag.
+
+## Playing in a party
+
+- **Chat icon** and `/cg share` post the current step to party chat, at most once every 10 seconds.
+- **Share icon** shares the step's quest with members who don't have it.
+- **Party ticks and crosses** on the card show who has the step's quest. Members who run ClaudeGuide too also show their progress.
+- Auto quest works in an open-world party like it does solo.
+
+## Companion addons
+
+ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after them when you have them.
+
+| Addon | Folder | What it adds | Get it |
+|-------|--------|--------------|--------|
+| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB. MobSpawns needs both. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
+| DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
+| ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
+| ForeverGuide | `ForeverClassGuide` | A class guide: talents, trainer abilities, buff food, professions. | [CurseForge](https://www.curseforge.com/wow/addons/foreverguide) |
+| Auctionator | `Auctionator` | **Find on AH** searches in Auctionator's shopping tab. | [CurseForge](https://www.curseforge.com/wow/addons/auctionator) |
+| Mapzeroth | `Mapzeroth` | The Route icon. A step in another zone starts a route there by itself, and travel steps are left to Mapzeroth. | [CurseForge](https://www.curseforge.com/wow/addons/mapzeroth) |
+| MobSpawns | `MobSpawns` | The Spawn icon, and kill steps that search their mobs' spawn points. | In the ClaudeGuide zip. See [MobSpawns](../MobSpawns/README.md). |
+
+## Slash commands
+
+`/claudeguide` works everywhere `/cg` does. With ClaudeBridge installed, `/cb guide` does too.
+
+| Command | What it does |
+|---------|--------------|
+| `/cg` | Opens or closes the window. |
+| `/cg welcome` | Opens the welcome screen. |
+| `/cg list` | Lists every guide, by folder, with your progress. |
+| `/cg <id>` or `/cg <number>` | Opens a guide. |
+| `/cg next` | Skips the current step (Skip / Done). |
+| `/cg back` | Goes back one step. |
+| `/cg pin` | Posts a map pin of the current spot in your chat. |
+| `/cg route` | Mapzeroth plans the trip to the current step. |
+| `/cg share` | Posts the current step to party chat. |
+| `/cg kills` | Shows the kills counted on this step. `/cg kills +5` adds 5, `/cg kills 20` sets the count. |
+| `/cg arrow` | Hides or shows the floating arrow. |
+| `/cg lock` | Locks or unlocks the arrow. |
+| `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
+| `/cg lean` | Turns lean mode on or off. |
+| `/cg reset` | Resets the open guide's progress. |
+| `/cg help` | Lists the commands in chat. |
+
+## Your progress and settings
+
+ClaudeGuide saves your progress in each guide, and its settings, in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, so your characters share it. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over.
+
+If the game ever blocks an action and names ClaudeGuide, ClaudeGuide says so in chat. Please [open an issue](https://github.com/apt-dzhem/wow-forever-claude-bridge/issues) with that message.
