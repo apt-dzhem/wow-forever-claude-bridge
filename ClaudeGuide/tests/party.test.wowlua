@@ -234,18 +234,31 @@ local function shareAlone()
     expect(lastPrinted()).toContain("not in a group")
 end
 
-@test("the card's Share button shows in a group and shares")
-local function shareButton()
+@test("the card's Chat button shows in a group and posts the step to party chat")
+local function chatButton()
     onTuskQuest()
     open(shareGuide())
-    expect(card().shareButton).never.toBeShown()
+    expect(card().chatButton).never.toBeShown()
     partner("Ally")                           -- GROUP_ROSTER_UPDATE redraws the card
-    expect(card().shareButton).toBeShown()
-    mock.click(card().shareButton)
+    expect(card().chatButton).toBeShown()
+    mock.click(card().chatButton)
     expect(#said).toBe(1)
 end
 
-@test("Share quest pushes the step's quest to the party while it can be shared")
+@test("alone, Share opens the step's quest in the quest log")
+local function shareOpensLog()
+    local opened: number[] = {}
+    mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
+    onTuskQuest()
+    open(shareGuide())
+    expect(card().chatButton).never.toBeShown()
+    expect(card().shareButton).toBeShown()
+    mock.click(card().shareButton)
+    expect(opened).toEqual({ 811 })
+    expect(#said).toBe(0)
+end
+
+@test("Share pushes the step's quest to the party while it can be shared, else opens it")
 local function pushQuest()
     local pushed: any[] = {}
     mock.fake("QuestLogPushQuest", function(...: any) pushed[#pushed + 1] = select(1, ...) end)
@@ -254,13 +267,17 @@ local function pushQuest()
     mock.fake("C_QuestLog.IsPushableQuest", function(_id: number) return pushable end)
     onTuskQuest()
     partner("Ally")
+    local opened: number[] = {}
+    mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
     open(shareGuide())
-    expect(card().pushButton).toBeShown()
-    mock.click(card().pushButton)
+    expect(card().shareButton).toBeShown()
+    mock.click(card().shareButton)
     expect(pushed).toEqual({ 3 })
     pushable = false
     app.render()
-    expect(card().pushButton).never.toBeShown()
+    mock.click(card().shareButton)
+    expect(pushed).toEqual({ 3 })
+    expect(opened).toEqual({ 811 })
     expect(mock.errors()).toEqual({})
 end
 
@@ -318,7 +335,7 @@ local function memberProgress()
     expect(mock.errors()).toEqual({})
 end
 
-@test("Share quest only shows while someone in the party lacks the quest")
+@test("Share only pushes while someone in the party lacks the quest")
 local function pushOnlyWhenMissing()
     mock.fake("C_QuestLog.IsPushableQuest", function(_id: number) return true end)
     local has = false
@@ -326,10 +343,10 @@ local function pushOnlyWhenMissing()
     tuskProgress(3)
     partner("Ally")
     open(shareGuide())
-    expect(card().pushButton).toBeShown()
+    expect(card().sharePush).toBe(true)
     has = true
     mock.fireUnitEvent("UNIT_QUEST_LOG_CHANGED", "party1")
-    expect(card().pushButton).never.toBeShown()
+    expect(card().sharePush).toBe(false)
 end
 
 @test("our progress goes to the party in an addon message when the quest log changes, throttled")
