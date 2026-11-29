@@ -10,7 +10,7 @@ import db from "/db"
 import findGuide from "/guides/index"
 import type Guide, Step from "/types"
 import isChecklist from "/progress"
-import effective, target, pinLink from "/nav"
+import effective, target, pinLink, caveTarget from "/nav"
 import onQuest, objectives, itemCount, itemName, questDone, questComplete from "/quest"
 import render from "/ui/window"
 import event from "wowlua:events"
@@ -80,7 +80,8 @@ export function share(g: Guide?)
     local text = isChecklist(g) and plain(s.text) or stepMessage(s :: Step)
     if #text > 200 then text = text:sub(1, 197) .. "..." end
     local lines = { text }
-    local link, where = pinLink(s)
+    -- a step in a cave: pin the entrance, that's where the party has to go first
+    local link, where = pinLink(not isChecklist(g) and caveTarget(s :: Step) or s)
     if link and where then
         local pinned = `{link} {where}`
         if #text + 1 + #pinned <= MAX_LINE then lines[1] = `{text} {pinned}` else lines[2] = pinned end

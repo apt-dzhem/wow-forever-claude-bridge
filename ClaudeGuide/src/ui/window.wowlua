@@ -594,7 +594,10 @@ class StepCard extends Frame
                 self.loc:ClearAllPoints()
                 self.loc:SetPoint("LEFT", self, "TOPLEFT", 12, -(y + 6 + 18))
                 local t = target(g)
-                if t and (t :: any).isVia then
+                if t and (t :: any).isCave then
+                    local cave = t :: any
+                    self.loc:SetText(string.format("|cffffd100%s|r  %.1f, %.1f", cave.label, cave.x, cave.y))
+                elseif t and (t :: any).isVia then
                     local via = t :: any
                     self.loc:SetText(`|cffffd100Checkpoint {via.n}/{via.total}|r  {via.label ?? string.format("%.1f, %.1f", via.x, via.y)}`)
                 else

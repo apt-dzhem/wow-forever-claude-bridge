@@ -1,5 +1,5 @@
 -- Where the arrow points: positions, distances, checkpoints, any-order groups and checklist spots.
-import type Guide, Goal, Step, Spot, Target, Via from "/types"
+import type Guide, Goal, Step, Spot, Target, Via, Cave from "/types"
 import progress, stepDone, goalState, isChecklist, firstApplicable from "/progress"
 import questTitle, objDone, itemCount from "/quest"
 import timesTo from "/route"
@@ -77,6 +77,59 @@ local function viaPoint(g: Guide, idx: number): Target?
     local s = (g.steps ?? {})[idx]
     if not (s and s.via) then return nil end
     return viaTarget(s, (progress(g).via[idx] ?? 0) + 1)
+end
+
+-- ---------------------------------------------------------------------------
+-- Caves (Step.cave): the entrance first, then the spot inside
+-- ---------------------------------------------------------------------------
+
+-- which cave a step is in: its subzone name, or its entrance when it has none
+export function caveKey(s: Step): string?
+    local c = s.cave
+    if not c then return nil end
+    return c.name ?? string.format("%d:%.1f:%.1f", c.map ?? s.map ?? 0, c.x, c.y)
+end
+
+local caveCache: { [Cave]: Target } = setmetatable({}, { __mode = "k" })
+
+export function caveTarget(s: Step): Target?
+    local c = s.cave
+    if not c then return nil end
+    local t = caveCache[c]
+    if not t then
+        t = {
+            map = c.map ?? s.map ?? 0, x = c.x, y = c.y, radius = c.radius ?? 15,
+            kind = "via", isCave = true, label = c.name and `{c.name} entrance` or "Cave entrance",
+            text = c.name and `Enter {c.name}` or "Cave entrance",
+        }
+        caveCache[c] = t
+    end
+    return t
+end
+
+-- in the subzone named after the cave
+local function inSubzone(c: Cave): boolean
+    if not c.name then return false end
+    return GetSubZoneText() == c.name or GetMinimapZoneText() == c.name
+end
+
+-- you're inside step `s`'s cave (true for a step without one)
+export function inCave(g: Guide, s: Step): boolean
+    local key = caveKey(s)
+    if not key then return true end
+    local p = progress(g)
+    if p.caveIn == key then return true end
+    if inSubzone(s.cave :: Cave) then
+        p.caveIn = key
+        return true
+    end
+    return false
+end
+
+local function cavePoint(g: Guide, idx: number): Target?
+    local s = (g.steps ?? {})[idx]
+    if not (s and s.cave) or inCave(g, s) then return nil end
+    return caveTarget(s)
 end
 
 -- ---------------------------------------------------------------------------
@@ -209,13 +262,13 @@ local function goalTarget(goal: Goal, turnin: boolean): Target?
     return t
 end
 
--- A steps guide points at the current step (or its next checkpoint). A checklist points at
--- the nearest spot of a quest in progress, then a turn-in, then a pickup.
+-- A steps guide points at the current step (or its next checkpoint, then its cave's entrance).
+-- A checklist points at the nearest spot of a quest in progress, then a turn-in, then a pickup.
 export function target(g: Guide?): (Step | Target)?
     if not g then return nil end
     if not isChecklist(g) then
         local ei = effective(g)
-        return viaPoint(g, ei) ?? (g.steps ?? {})[ei]
+        return viaPoint(g, ei) ?? cavePoint(g, ei) ?? (g.steps ?? {})[ei]
     end
     local spot = nearestSpot(g)
     if spot then return spot end

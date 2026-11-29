@@ -15,6 +15,7 @@ export interface Progress
     via: { [number]: number }   -- step index -> last checkpoint reached
     kills?: { [number]: number }  -- step index -> kills counted on it (kills.wowlua)
     killXP?: { [number]: number } -- step index -> the XP of those kills
+    caveIn?: string               -- the cave you've gone into (nav.caveKey), until a step outside
 end
 
 export type AutoQuestMode = "guide" | "all" | "off"
