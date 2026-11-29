@@ -1,4 +1,4 @@
--- The party layer: sync quests (Step.sync).
+-- The party layer: sync quests (Step.sync), sharing to party chat and pushing quests.
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
@@ -13,6 +13,8 @@ import type FakeWorld from "./helpers"
 local G: any = _G
 local w: FakeWorld
 local questID = 0
+local said: { text: string, kind: string }[] = {}
+local inGroup = false
 
 -- adds a test guide (ids start with "party-") and opens it
 local function open(g: Guide): Guide
@@ -23,6 +25,17 @@ end
 
 local function card(): any
     return G.ClaudeGuideFrame.card
+end
+
+local function lastPrinted(): string
+    local p = mock.printed()
+    return p[#p] ?? ""
+end
+
+-- a party member: another player in the player's group
+local function partner(name: string)
+    mock.group:add(mock.spawnUnit({ name = name, player = true, class = "PRIEST", level = 50, reaction = "friendly" }))
+    inGroup = true
 end
 
 @beforeEach
@@ -36,12 +49,21 @@ local function setup()
     mock.fake("IsShiftKeyDown", function() return false end)
     mock.fake("IsInInstance", function() return false, "none" end)
     mock.fake("GetQuestID", function() return questID end)
+    said = {}
+    mock.fake("C_ChatInfo.SendChatMessage", function(text: string, kind: any)
+        said[#said + 1] = { text = text, kind = tostring(kind) }
+    end)
+    mock.advanceTime(11)                      -- past the last test's share
 end
 
 @afterEach
 local function cleanup()
     for i = #guides, 1, -1 do
         if string.sub(guides[i].id, 1, 6) == "party-" then table.remove(guides, i) end
+    end
+    if inGroup then
+        mock.group:leave()
+        inGroup = false
     end
 end
 
@@ -108,4 +130,85 @@ local function syncGoal()
     } })
     expect(G.ClaudeGuideFrame.cards[1].body:GetText()).toContain("Party sync")
     expect(wanted(806, true)).toBe(false)
+end
+
+-- ---------------------------------------------------------------------------
+-- sharing
+-- ---------------------------------------------------------------------------
+
+local function shareGuide(): Guide
+    return { id = "party-share", title = "Share test", steps = {
+        { kind = "complete", quest = 811, obj = 1, map = 2652, x = 40, y = 50,
+          text = "Collect |cffffd100tusks|r from the boars" },
+        { kind = "do", text = "Train", note = "no place" },
+    } }
+end
+
+local function onTuskQuest()
+    w.onQuest[811] = true
+    w.objectives[811] = { { text = "Tough Tusk: 3/8", finished = false, type = "item" } }
+    mock.fake("C_QuestLog.GetTitleForQuestID", function(id: number)
+        if id == 811 then return "Tusk Hunt" end
+        return nil
+    end)
+end
+
+@test("/cg share posts the step, its progress and a map pin to party chat, at most every 10 s")
+local function shareStep()
+    onTuskQuest()
+    partner("Ally")
+    open(shareGuide())
+    mock.slash("/cg share")
+    expect(#said).toBe(1)
+    expect(said[1].kind).toBe("PARTY")
+    expect(said[1].text).toContain("Tusk Hunt: Collect tusks from the boars (Tough Tusk: 3/8)")
+    expect(said[1].text).toContain("|Hworldmap:2652:4000:5000|h")
+    expect(said[1].text).never.toContain("ffd100")    -- colour codes stripped, the link kept
+    mock.slash("/cg share")
+    expect(#said).toBe(1)                     -- rate-limited
+    expect(lastPrinted()).toContain("wait")
+    mock.advanceTime(11)
+    app.step(1)
+    mock.slash("/cg share")
+    expect(#said).toBe(2)
+    expect(said[2].text).toBe("Train")        -- no place: no pin
+    expect(mock.errors()).toEqual({})
+end
+
+@test("sharing outside a group says so and sends nothing")
+local function shareAlone()
+    open(shareGuide())
+    mock.slash("/cg share")
+    expect(#said).toBe(0)
+    expect(lastPrinted()).toContain("not in a group")
+end
+
+@test("the card's Share button shows in a group and shares")
+local function shareButton()
+    onTuskQuest()
+    open(shareGuide())
+    expect(card().shareButton).never.toBeShown()
+    partner("Ally")                           -- GROUP_ROSTER_UPDATE redraws the card
+    expect(card().shareButton).toBeShown()
+    mock.click(card().shareButton)
+    expect(#said).toBe(1)
+end
+
+@test("Share quest pushes the step's quest to the party while it can be shared")
+local function pushQuest()
+    local pushed: any[] = {}
+    mock.fake("QuestLogPushQuest", function(...: any) pushed[#pushed + 1] = select(1, ...) end)
+    mock.fake("C_QuestLog.GetLogIndexForQuestID", function(_id: number) return 3 end)
+    local pushable = true
+    mock.fake("C_QuestLog.IsPushableQuest", function(_id: number) return pushable end)
+    onTuskQuest()
+    partner("Ally")
+    open(shareGuide())
+    expect(card().pushButton).toBeShown()
+    mock.click(card().pushButton)
+    expect(pushed).toEqual({ 3 })
+    pushable = false
+    app.render()
+    expect(card().pushButton).never.toBeShown()
+    expect(mock.errors()).toEqual({})
 end

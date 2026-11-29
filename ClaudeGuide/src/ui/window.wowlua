@@ -16,6 +16,7 @@ import targetButton from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
+import canPush, pushQuest from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 
@@ -353,6 +354,9 @@ class StepCard extends Frame
     routeButton: FlatButton
     ahButton: FlatButton
     ahItem: number?
+    shareButton: FlatButton
+    pushButton: FlatButton
+    pushQuest: number?
     nextButton: FlatButton
 
     constructor(parent: Frame)
@@ -394,6 +398,13 @@ class StepCard extends Frame
         self.ahButton:SetScript("OnClick", function()
             if self.ahItem then ah.search(self.ahItem) end
         end)
+        -- the party row (only in a group): Share to chat, and Share quest while you can push it
+        self.shareButton = FlatButton.new(self, "Share", 52, 20)
+        self.shareButton:SetScript("OnClick", function() app.shareCurrent() end)
+        self.pushButton = FlatButton.new(self, "Share quest", 80, 20)
+        self.pushButton:SetScript("OnClick", function()
+            if self.pushQuest then pushQuest(self.pushQuest) end
+        end)
         self.nextButton = FlatButton.new(self, "Done >", 72)
         self.back:SetScript("OnClick", function() app.step(-1) end)
         self.pinButton:SetScript("OnClick", function() app.pinCurrent() end)
@@ -406,6 +417,19 @@ class StepCard extends Frame
         fs:SetJustifyH("LEFT")
         fs:SetWordWrap(true)
         return fs
+    end
+
+    -- in a group: Share, and Share quest while the step's quest can be pushed to the party
+    function partyRow(s: Step, y: number)
+        local grouped = IsInGroup()
+        self.shareButton:SetShown(grouped)
+        self.pushQuest = grouped and canPush(s.quest) and s.quest or nil
+        self.pushButton:SetShown(self.pushQuest ~= nil)
+        if not grouped then return end
+        self.shareButton:ClearAllPoints()
+        self.shareButton:SetPoint("TOPRIGHT", -12, -(y + 8))
+        self.pushButton:ClearAllPoints()
+        self.pushButton:SetPoint("RIGHT", self.shareButton, "LEFT", -6, 0)
     end
 
     -- fills the card for step `ei` and returns its height
@@ -493,6 +517,8 @@ class StepCard extends Frame
                 end
                 y += 6 + 36
             end
+            self:partyRow(s, y)
+            if IsInGroup() then y += 8 + 20 end
         else
             self.accent:SetColorTexture(0.4, 1, 0.45, 1)
             setTex(self.icon, DONE_ICON)
@@ -510,6 +536,8 @@ class StepCard extends Frame
             self.pinButton:Hide()
             self.routeButton:Hide()
             self.ahItem = nil
+            self.shareButton:Hide()
+            self.pushButton:Hide()
         end
         y += 10
         self.back:ClearAllPoints()

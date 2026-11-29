@@ -1,0 +1,105 @@
+-- Playing in a party. Share posts the current step to party chat with a map-pin link (/cg share
+-- and the card's Share button); Share quest pushes the step's quest to the party with the game's
+-- own quest sharing. Both only ever run on the player's own action, and sharing at most once
+-- every SHARE_GAP seconds.
+import type Guide, Step from "/types"
+import isChecklist from "/progress"
+import effective, target, pinLink from "/nav"
+import onQuest, objectives, itemCount, itemName from "/quest"
+import render from "/ui/window"
+import event from "wowlua:events"
+import print from "wowlua:log"
+
+export const SHARE_GAP = 10
+const MAX_LINE = 255
+local lastShare: number? = nil
+
+-- chat takes no colour codes or textures outside links
+local function plain(text: string): string
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1"))
+end
+
+-- what's left to do with its live count: the step's objective ("Tough Tusk: 3/8"), the open
+-- objectives of its quest, or the bags
+local function progressOf(s: Step): string?
+    if s.item then return `{itemName(s.item, s.itemName)} {itemCount(s.item)}/{s.count ?? 1}` end
+    local q = s.quest
+    if not q or s.kind == "accept" or not onQuest(q) then return nil end
+    local objs = objectives(q)
+    if s.obj then
+        local o = objs[s.obj]
+        return o and o.text
+    end
+    local open: string[] = {}
+    for _, o in ipairs(objs) do
+        if not o.finished and o.text ~= "" then open[#open + 1] = o.text end
+    end
+    return #open > 0 and table.concat(open, ", ") or nil
+end
+
+-- "Quest: what to do (objective 3/8)"
+export function stepMessage(s: Step): string
+    local text = plain(s.text)
+    local title = s.quest and C_QuestLog.GetTitleForQuestID(s.quest)
+    if title and not string.find(text, title, 1, true) then text = `{title}: {text}` end
+    local prog = progressOf(s)
+    if prog then text = `{text} ({plain(prog)})` end
+    return text
+end
+
+local function canTalk(): boolean
+    if not IsInGroup() then
+        print("you're not in a group.")
+        return false
+    end
+    if C_ChatInfo.InChatMessagingLockdown() then
+        print("party chat is locked right now.")
+        return false
+    end
+    return true
+end
+
+-- posts one step (or a checklist's target) to the group's chat, with its map-pin link
+export function share(g: Guide?)
+    if not g then return print("no guide open.") end
+    if not canTalk() then return end
+    local now = GetTime()
+    if lastShare and now - lastShare < SHARE_GAP then
+        return print(`shared a moment ago: wait {math.ceil(SHARE_GAP - (now - lastShare))}s.`)
+    end
+    local s = target(g) :: any
+    if not isChecklist(g) then s = (g.steps ?? {})[effective(g)] end
+    if not s then return print("nothing to share: the guide is finished.") end
+    local text = isChecklist(g) and plain(s.text) or stepMessage(s :: Step)
+    if #text > 200 then text = text:sub(1, 197) .. "..." end
+    local lines = { text }
+    local link, where = pinLink(s)
+    if link and where then
+        local pinned = `{link} {where}`
+        if #text + 1 + #pinned <= MAX_LINE then lines[1] = `{text} {pinned}` else lines[2] = pinned end
+    end
+    lastShare = now
+    local kind: "RAID" | "PARTY" = IsInRaid() and "RAID" or "PARTY"
+    for _, line in ipairs(lines) do C_ChatInfo.SendChatMessage(line, kind) end
+end
+
+-- the game can push this quest to the party now
+export function canPush(q: number?): boolean
+    return q ~= nil and IsInGroup() and onQuest(q) and C_QuestLog.IsPushableQuest(q)
+end
+
+export function pushQuest(q: number)
+    if not canPush(q) then return print("can't share that quest right now.") end
+    local index = C_QuestLog.GetLogIndexForQuestID(q)
+    if not index then return end
+    -- as Forever's own UI shares a quest (QuestUtil.ShareQuest): by its log index, which the
+    -- checker's signature for QuestLogPushQuest leaves out
+    local push: any = QuestLogPushQuest
+    push(index)
+end
+
+-- joining or leaving a group shows or hides the party row on the card
+@event("GROUP_ROSTER_UPDATE")
+local function roster()
+    render()
+end
