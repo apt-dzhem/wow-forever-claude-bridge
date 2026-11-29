@@ -1335,7 +1335,9 @@ class GuideWindow extends Frame
 
     function renderChecklist(g: Guide)
         self.card:Hide()
+        self.activePanel:Hide()
         self.scroll:Hide()
+        placeChips(nil)     -- the card's name links are secure buttons on UIParent: hiding the card leaves them
         local order: { Goal } = {}
         local states: { GoalState } = {}
         local counts = { ready = 0, active = 0, missing = 0, done = 0 }
@@ -1563,6 +1565,7 @@ class GuideWindow extends Frame
             self.title:SetText("ClaudeGuide")
             self.sub:SetText("No guide selected. Click Guides.")
             self.card:Hide()
+            self.activePanel:Hide()
             self.scroll:Hide()
             self.gscroll:Hide()
             self.banner:Hide()
