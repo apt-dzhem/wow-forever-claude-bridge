@@ -10,6 +10,8 @@ import routeCurrent as routeCurrentStep, autoRoute from "/route"
 import share from "/party"
 import * as window from "/ui/window"
 import print from "wowlua:log"
+import event from "wowlua:events"
+import after from "wowlua:timer"
 
 export function current(): Guide?
     local g = findGuide(db.current)
@@ -36,15 +38,21 @@ end
 local function passSkipped(g: Guide, p: Progress)
     local n = #(g.steps ?? {})
     while p.cur <= n and skipped(g, p.cur) do
-        finish(g, p.cur, "passed")
+        finish(g, p.cur, stepDone(g, p.cur) and "done" or "passed")
         p.cur += 1
     end
 end
+
+-- During a loading screen (into or out of an instance, a portal, a long flight's end) the client
+-- briefly reports an empty quest log and odd unit data, so "ready" or "on the quest" read false and
+-- steps would be passed for good. Nothing moves from then until the world is back and settled.
+local loading = false
 
 -- Moves past every finished step (and every step that doesn't apply) from the current one.
 export function advance()
     local g = current()
     if not g then return end
+    if loading then return render() end   -- quest state can't be trusted yet (see below)
     if isChecklist(g) then return render() end
     local p = progress(g)
     local steps = g.steps ?? {}
@@ -77,7 +85,7 @@ export function advance()
                 end
             end
             for j = p.cur, stop - 1 do
-                finish(g, j, skipped(g, j) and "passed" or (stepDone(g, j) and "done" or "jumped"))
+                finish(g, j, stepDone(g, j) and "done" or (skipped(g, j) and "passed" or "jumped"))
             end
             p.cur = stop
             break
@@ -85,7 +93,8 @@ export function advance()
     end
     -- remember passed steps, so spending an item later doesn't un-tick them
     while p.cur <= #steps and (skipped(g, p.cur) or stepDone(g, p.cur)) do
-        finish(g, p.cur, skipped(g, p.cur) and "passed" or "done")
+        -- (a hand-in gated on "ready" no longer applies once it's done: it's still "done")
+        finish(g, p.cur, stepDone(g, p.cur) and "done" or "passed")
         p.cur += 1
     end
     if p.cur ~= start then
@@ -140,10 +149,10 @@ export function step(delta: number)
         while p.cur <= #steps do
             if p.done[p.cur] then
                 -- finished above
-            elseif skipped(g, p.cur) then
-                finish(g, p.cur, "passed")
             elseif stepDone(g, p.cur) then
                 finish(g, p.cur, "done")
+            elseif skipped(g, p.cur) then
+                finish(g, p.cur, "passed")
             else
                 break
             end
@@ -213,4 +222,18 @@ end
 export function pinCurrent()
     local t = target(current()) :: any
     pin(t, t and t.text)
+end
+
+@event("PLAYER_LEAVING_WORLD")
+local function leavingWorld()
+    loading = true
+end
+
+@event("PLAYER_ENTERING_WORLD")
+local function enteringWorld()
+    loading = true
+    after(2, function()
+        loading = false
+        advance()
+    end)
 end
