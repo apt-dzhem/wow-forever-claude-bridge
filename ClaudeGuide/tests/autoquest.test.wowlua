@@ -4,7 +4,8 @@ import db from "/db"
 import * as app from "/app"
 import guides from "/guides/index"
 import fakeWorld from "./helpers"
-import stepDone from "/progress"
+import stepDone, progress from "/progress"
+import wanted from "/autoquest"
 import findGuide from "/guides/index"
 
 const GUIDE_QUEST = 92914   -- Strange Pylons, in the Rot and Regret guide
@@ -227,5 +228,48 @@ local function oneTime()
         app.step(1)
     end
     expect(app.current()).toBe(nil)
+    table.remove(guides)
+end
+
+@test("one step per NPC: its parts show as lines, it's done when every part that applies is")
+local function npcParts()
+    local w = fakeWorld()
+    db.autoQuest = "guide"
+    table.insert(guides, { id = "npc-parts", title = "NPC parts", steps = {
+        { kind = "talk", text = "Fel'zerul", targets = { "Fel'zerul" }, parts = {
+            { kind = "turnin", quest = 9901, text = "Turn in Pool of Tears", onlyIf = { onQuest = { 9901 } } },
+            { kind = "accept", quest = 9902, text = "Accept The Atal'ai Exile", onlyIf = { done = { 9901 } } },
+            { kind = "accept", quest = 9903, text = "Accept Druid quest", classes = { "DRUID" } },
+            { kind = "accept", quest = 9904, text = "Accept Another" },
+        } },
+        { kind = "do", text = "end" },
+    } })
+    mock.setPlayer({ class = "PRIEST" })
+    w.onQuest[9901] = true
+    app.select("npc-parts", true)
+    mock.waitFrames(1)
+    local g = app.current() :: any
+    local card = (_G :: any).ClaudeGuideFrame.card
+    local texts: string[] = {}
+    for _, r in ipairs(card.lineRows) do
+        if r.frame:IsShown() then texts[#texts + 1] = r.a:GetText() end
+    end
+    local all = table.concat(texts, "\n")
+    expect(all).toContain("Turn in Pool of Tears")
+    expect(all).toContain("Accept Another")
+    expect(string.find(all, "Druid quest", 1, true)).toBe(nil)      -- not for a priest
+    expect(string.find(all, "Atal'ai Exile", 1, true)).toBe(nil)    -- not until Pool of Tears is in
+    -- the hand-in: the completed flag lags, QUEST_TURNED_IN already counts, and the follow-up the
+    -- NPC offers right away is wanted
+    w.onQuest[9901] = nil
+    mock.fireEvent("QUEST_TURNED_IN", 9901, 0, 0)
+    expect(wanted(9902, true)).toBe(true)
+    expect(wanted(9903, true)).toBe(false)   -- the druid part doesn't apply
+    w.onQuest[9902] = true
+    app.advance()
+    expect(progress(g).cur).toBe(1)          -- Another is still to accept
+    w.onQuest[9904] = true
+    app.advance()
+    expect(progress(g).cur).toBe(2)
     table.remove(guides)
 end

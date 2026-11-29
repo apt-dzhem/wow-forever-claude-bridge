@@ -41,6 +41,9 @@ export function guideSync(g: Guide?, questID: number): boolean
         set = {}
         for _, s in ipairs(g.steps ?? {}) do
             if s.sync and s.quest then set[s.quest] = true end
+            for _, p in ipairs(s.parts ?? {}) do
+                if p.sync or s.sync then set[p.quest] = true end
+            end
         end
         for _, goal in ipairs(g.goals ?? {}) do
             if goal.sync then set[goal.quest] = true end

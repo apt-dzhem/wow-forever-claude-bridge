@@ -1,9 +1,26 @@
 -- Quest and bag state, read from the game.
+import event from "wowlua:events"
+
+-- Hand-ins this session, as QUEST_TURNED_IN tells them: the completed flag and the quest log lag
+-- a moment behind, and a follow-up the NPC offers right away (gated on "done" with the quest just
+-- handed in) must already count as wanted for auto accept.
+local turnedIn: { [number]: boolean } = {}
+
+@event("QUEST_TURNED_IN")
+local function handedIn(questID: number)
+    turnedIn[questID] = true
+end
+
+@event("QUEST_ACCEPTED")
+local function accepted(questID: number)
+    turnedIn[questID] = nil            -- a repeatable one taken again
+end
 
 -- Handed in. A quest still in the log is never done: Forever flags some chain steps completed
 -- while they sit in the log (The Princess Saved? after The Royal Rescue), which skipped guides
 -- straight to the end.
 export function questDone(id: number): boolean
+    if turnedIn[id] then return true end
     if C_QuestLog.IsOnQuest(id) == true then return false end
     return C_QuestLog.IsQuestFlaggedCompleted(id) == true
 end
