@@ -1,0 +1,59 @@
+-- Steps and checklist goals that only apply to some characters or at some moments:
+-- `classes` and `onlyIf` (types.wowlua). Read live from the game on every call, so a change in
+-- the quest log or the character's level shows the next time the guide looks.
+import type Cond from "/types"
+import questDone, onQuest, questComplete from "/quest"
+
+-- Anything that can be limited this way: a Step or a Goal.
+export interface Gated
+    classes?: string[]
+    onlyIf?: Cond
+end
+
+local function each(ids: number[]?, fits: (id: number) -> boolean): boolean
+    if not ids then return true end
+    for _, id in ipairs(ids) do
+        if not fits(id) then return false end
+    end
+    return true
+end
+
+local function notDone(id: number): boolean
+    return not questDone(id)
+end
+
+local function ready(id: number): boolean
+    return onQuest(id) and questComplete(id)
+end
+
+export function holds(c: Cond): boolean
+    if c.minLevel or c.maxLevel then
+        local lvl = UnitLevel("player")
+        if c.minLevel and lvl < c.minLevel then return false end
+        if c.maxLevel and lvl > c.maxLevel then return false end
+    end
+    return each(c.onQuest, onQuest) and each(c.done, questDone) and each(c.notDone, notDone)
+        and each(c.ready, ready)
+end
+
+-- the character's class token ("DRUID", "PRIEST", ...)
+export function playerClass(): string
+    local _, token = UnitClass("player")
+    if type(token) ~= "string" or issecretvalue(token) then return "" end
+    return token
+end
+
+export function classFits(classes: string[]): boolean
+    local mine = playerClass()
+    for _, c in ipairs(classes) do
+        if string.upper(c) == mine then return true end
+    end
+    return false
+end
+
+-- True for a step or goal without `classes` and `onlyIf`.
+export function applies(x: Gated): boolean
+    if x.classes and not classFits(x.classes) then return false end
+    if x.onlyIf and not holds(x.onlyIf) then return false end
+    return true
+end
