@@ -5,7 +5,7 @@ import type Guide from "/types"
 -- (Timbermaw givers), Thunder Bluff and Mulgore. Spots: Forever Dungeon Journal.
 export const guide: Guide = {
     id = "blackmaw-handin",
-    title = "Blackmaw Hold: hand in",
+    title = "Blackmaw Hold: hand in", folder = "Dungeons/Blackmaw Hold",
     subtitle = "Tirisfal, Azshara, Thunder Bluff",
     minLevel = 52,
     steps = {

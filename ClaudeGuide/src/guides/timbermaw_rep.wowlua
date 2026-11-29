@@ -8,7 +8,7 @@ import type Guide from "/types"
 -- Deadwood kill also gives reputation.
 export const guide: Guide = {
     id = "timbermaw-rep",
-    title = "Timbermaw Hold to Neutral",
+    title = "Timbermaw Hold to Neutral", folder = "Reputation",
     subtitle = "Felpaw Village, then Ursolan",
     minLevel = 50,
     steps = {

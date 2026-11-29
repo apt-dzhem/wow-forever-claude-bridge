@@ -11,7 +11,7 @@ import type Guide from "/types"
 -- Spots: ForeverQuest data; Bloodpetal spots are their densest spawn clusters.
 export const guide: Guide = {
     id = "st-prep",
-    title = "Sunken Temple: get every quest",
+    title = "Sunken Temple: get every quest", folder = "Dungeons/Sunken Temple",
     subtitle = "Stonard, Hinterlands, Tanaris, Un'Goro, Ratchet",
     minLevel = 45,
     steps = {

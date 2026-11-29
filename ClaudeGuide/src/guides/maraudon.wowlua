@@ -4,7 +4,7 @@ import type Guide from "/types"
 -- Every Horde Maraudon quest at once. Opens by itself in Maraudon (outer caves included).
 export const guide: Guide = {
     id = "maraudon",
-    title = "Maraudon quests",
+    title = "Maraudon quests", folder = "Dungeons/Maraudon",
     mode = "checklist",
     autoZone = "Maraudon",
     instanceID = 349,

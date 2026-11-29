@@ -6,7 +6,7 @@ import type Guide from "/types"
 -- Data: Forever Dungeon Journal (quests, notes), ForeverQuest (items, NPCs).
 export const guide: Guide = {
     id = "lbrs",
-    title = "Lower Blackrock Spire quests",
+    title = "Lower Blackrock Spire quests", folder = "Dungeons/Lower Blackrock Spire",
     mode = "checklist",
     autoZone = "Blackrock Spire",
     instanceID = 229,

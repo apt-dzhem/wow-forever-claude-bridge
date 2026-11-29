@@ -6,7 +6,7 @@ import type Guide from "/types"
 -- Dungeon Journal (Wowhead Forever IDs and spots). Ursolan's quests need Timbermaw Hold Neutral.
 export const guide: Guide = {
     id = "blackmaw-prep",
-    title = "Blackmaw Hold: get every quest",
+    title = "Blackmaw Hold: get every quest", folder = "Dungeons/Blackmaw Hold",
     subtitle = "Tirisfal, Azshara, Thunder Bluff, Ursolan",
     minLevel = 52,
     steps = {

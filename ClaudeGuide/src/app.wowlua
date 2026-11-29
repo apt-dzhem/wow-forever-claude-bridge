@@ -1,6 +1,7 @@
 -- The guide being followed and moving through it.
 import db from "/db"
-import findGuide from "/guides/index"
+import findGuide, guides from "/guides/index"
+import nextInFolder from "/folders"
 import type Guide from "/types"
 import type Progress from "/db"
 import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked from "/progress"
@@ -100,6 +101,13 @@ export function advance()
     if p.cur ~= start then
         if p.cur > #steps then
             print(`finished |cffffd100{g.title}|r.`)
+            -- in a folder: straight on to the next guide in line
+            local nxt = nextInFolder(guides, g)
+            if nxt then
+                print(`next in {g.folder}: |cffffd100{nxt.title}|r.`)
+                select(nxt.id, true)
+                return
+            end
             if g.oneTime then
                 -- a one-time guide is done for good: close it (and drop it from the lists, unless
                 -- it lives in a folder, where it stays with a tick)
@@ -114,6 +122,17 @@ export function advance()
     else
         render()
     end
+end
+
+-- The guide after the open one in its folder (Next), if there is one.
+export function nextGuide(): Guide?
+    local g = current()
+    return g and nextInFolder(guides, g)
+end
+
+export function goNext()
+    local nxt = nextGuide()
+    if nxt then select(nxt.id) end
 end
 
 -- Skip/Done (+1) or Back (-1). The button skips a step that can finish by itself and is Done on

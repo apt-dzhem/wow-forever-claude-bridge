@@ -3,6 +3,9 @@ import tree, counts from "/folders"
 import retired, finished from "/progress"
 import type Guide from "/types"
 import fakeWorld from "./helpers"
+import guides from "/guides/index"
+import db from "/db"
+import * as app from "/app"
 
 local function guide(id: string, quest: number, folder: string?, oneTime: boolean?): Guide
     return { id = id, title = id, folder = folder, oneTime = oneTime,
@@ -59,4 +62,36 @@ local function keepsFinished()
     local root = tree({ inFolder, loose })
     expect(#root.guides).toBe(0)
     expect(#root.folders[1].folders[1].guides).toBe(1)
+end
+
+@test("a finished guide in a folder goes on to the next one in line; Next goes there any time")
+local function nextGuideInFolder()
+    local w = fakeWorld()
+    db.progress = {}
+    local n = #guides
+    table.insert(guides, { id = "nf-1", title = "Route part 1", folder = "Test route", steps = {
+        { kind = "accept", quest = 9701, text = "Accept A" },
+    } })
+    table.insert(guides, { id = "nf-chk", title = "Route dungeon", folder = "Test route", mode = "checklist",
+        goals = { { quest = 9702, title = "Dungeon quest" } } })
+    table.insert(guides, { id = "nf-2", title = "Route part 2", folder = "Test route", steps = {
+        { kind = "accept", quest = 9703, text = "Accept B" },
+        { kind = "accept", quest = 9704, text = "Accept C" },
+    } })
+    table.insert(guides, { id = "nf-3", title = "Route part 3", folder = "Test route", steps = {
+        { kind = "accept", quest = 9705, text = "Accept D" },
+    } })
+    app.select("nf-1", true)
+    expect(app.nextGuide().id).toBe("nf-2")        -- the checklist is skipped
+    local G: any = _G
+    expect(G.ClaudeGuideFrame.nextGuideButton).toBeShown()
+    w.onQuest[9701] = true
+    app.advance()                                    -- part 1 finished: on to part 2
+    expect(app.current().id).toBe("nf-2")
+    expect(app.nextGuide().id).toBe("nf-3")
+    app.goNext()                                     -- Next with part 2 unfinished
+    expect(app.current().id).toBe("nf-3")
+    expect(app.nextGuide()).toBe(nil)                -- the folder's last
+    expect(G.ClaudeGuideFrame.nextGuideButton).never.toBeShown()
+    while #guides > n do table.remove(guides) end
 end

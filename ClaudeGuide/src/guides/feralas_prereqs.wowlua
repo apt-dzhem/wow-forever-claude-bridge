@@ -6,7 +6,7 @@ import type Guide from "/types"
 -- Talo Thornhoof in Camp Mojache, RXP's step 1.
 export const guide: Guide = {
     id = "feralas-prereqs",
-    title = "Feralas prerequisites",
+    title = "Feralas prerequisites", folder = "Quests",
     subtitle = "Undercity to RXP 50-50 Feralas/Un'goro",
     steps = {
         { kind = "go", map = TIRISFAL, x = 60.7, y = 58.9, radius = 20,

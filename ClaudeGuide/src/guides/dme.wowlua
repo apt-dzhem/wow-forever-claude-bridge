@@ -6,7 +6,7 @@ import type Guide from "/types"
 -- Data: Forever Dungeon Journal (notes, bosses), ForeverQuest (items).
 export const guide: Guide = {
     id = "dme",
-    title = "Dire Maul East quests",
+    title = "Dire Maul East quests", folder = "Dungeons/Dire Maul East",
     mode = "checklist",
     autoZone = "Dire Maul",
     instanceID = 429,

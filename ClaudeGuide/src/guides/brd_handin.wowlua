@@ -7,7 +7,7 @@ import type Guide from "/types"
 -- Iron Officials only goes in at 10/10 officers; otherwise it waits for the next run.
 export const guide: Guide = {
     id = "brd-handin",
-    title = "Blackrock Depths: hand everything in",
+    title = "Blackrock Depths: hand everything in", folder = "Dungeons/Blackrock Depths",
     subtitle = "Orgrimmar, Kargath, Lotwil, Flame Crest, Cyrus",
     minLevel = 52,
     steps = {

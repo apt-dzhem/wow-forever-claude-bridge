@@ -7,7 +7,7 @@ import type Guide from "/types"
 -- first, so it can only be done on a later run.
 export const guide: Guide = {
     id = "brd-prep",
-    title = "Blackrock Depths: get every quest",
+    title = "Blackrock Depths: get every quest", folder = "Dungeons/Blackrock Depths",
     subtitle = "Turn-ins, prerequisites, then one full run",
     minLevel = 52,
     steps = {
