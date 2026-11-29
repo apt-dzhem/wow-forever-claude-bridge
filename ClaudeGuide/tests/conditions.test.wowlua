@@ -9,6 +9,7 @@ import progress, guideProgress from "/progress"
 import target, effective from "/nav"
 import destination from "/route"
 import applies, holds from "/conditions"
+import wanted from "/autoquest"
 import tick from "/tick"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
@@ -390,4 +391,43 @@ local function levelUp()
     expect(shown(g)).toBe("From 50")
     expect(rowsShown()).toBe(2)
     expect(mock.errors()).toEqual({})
+end
+
+-- ---------------------------------------------------------------------------
+-- auto accept / turn-in
+-- ---------------------------------------------------------------------------
+
+@test("auto accept/turn-in leaves the quests of skipped steps alone")
+local function autoQuestSkips()
+    db.autoQuest = "guide"
+    mock.fake("IsShiftKeyDown", function() return false end)
+    mock.fake("IsInGroup", function() return false end)
+    mock.fake("IsInInstance", function() return false, "none" end)
+    local accept = mock.fake("AcceptQuest", function() end)
+    local questID = 0
+    mock.fake("GetQuestID", function() return questID end)
+    open({ id = "cond-auto", title = "Auto test", steps = {
+        { kind = "accept", quest = 401, text = "Druid quest", classes = { "DRUID" } },
+        { kind = "accept", quest = 402, text = "Priest quest", classes = { "PRIEST" } },
+        { kind = "accept", quest = 403, text = "Accept for priests", classes = { "PRIEST" } },
+        { kind = "turnin", quest = 403, text = "Everyone hands it in" },
+        { kind = "turnin", quest = 404, text = "Hand in if done", onlyIf = { ready = { 404 } } },
+    } })
+    expect(wanted(401, true)).toBe(true)
+    expect(wanted(402, true)).toBe(false)
+    expect(wanted(403, false)).toBe(true)     -- another step that applies names it
+    expect(wanted(404, false)).toBe(false)
+    w.onQuest[404], w.complete[404] = true, true
+    expect(wanted(404, false)).toBe(true)
+
+    questID = 402
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).never.toHaveBeenCalled()
+    questID = 401
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).toHaveBeenCalled()
+
+    as("PRIEST", 50)
+    expect(wanted(402, true)).toBe(true)
+    expect(wanted(401, true)).toBe(false)
 end

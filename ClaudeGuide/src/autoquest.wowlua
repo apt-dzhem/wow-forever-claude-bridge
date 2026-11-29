@@ -1,28 +1,46 @@
 -- Accept and hand in quests when you talk to NPCs, like RXP.
 -- db.autoQuest: "guide" (only the current guide's quests), "all", or "off".
 -- Hold Shift while talking to skip it. Reward choices are always left to you.
+-- In "guide" mode a quest only counts while a step (or goal) naming it applies to the character
+-- (Step.classes, Step.onlyIf): the quest of a skipped step is left alone.
 -- In a dungeon or raid it does nothing: turning in starts follow-ups (like Celebras's ritual)
 -- the whole group has to be ready for. In a group outside, it hands in but never accepts, so a
 -- follow-up never starts before the party has caught up.
 import db from "/db"
 import type Guide from "/types"
 import * as app from "/app"
+import applies from "/conditions"
+import type Gated from "/conditions"
 import event from "wowlua:events"
 import print from "wowlua:log"
 
-local questSets: { [Guide]: { [number]: boolean } } = setmetatable({}, { __mode = "k" })
+-- quest -> the steps and goals of the guide that name it
+local questRefs: { [Guide]: { [number]: Gated[] } } = setmetatable({}, { __mode = "k" })
 
-local function guideQuests(g: Guide): { [number]: boolean }
-    local set = questSets[g]
-    if not set then
-        set = {}
-        for _, s in ipairs(g.steps ?? {}) do
-            if s.quest then set[s.quest] = true end
+local function guideQuests(g: Guide): { [number]: Gated[] }
+    local refs = questRefs[g]
+    if not refs then
+        refs = {}
+        local function add(q: number, by: Gated)
+            local list = refs[q] ?? {}
+            list[#list + 1] = by
+            refs[q] = list
         end
-        for _, goal in ipairs(g.goals ?? {}) do set[goal.quest] = true end
-        questSets[g] = set
+        for _, s in ipairs(g.steps ?? {}) do
+            if s.quest then add(s.quest, s) end
+        end
+        for _, goal in ipairs(g.goals ?? {}) do add(goal.quest, goal) end
+        questRefs[g] = refs
     end
-    return set
+    return refs
+end
+
+-- named by a step or goal of the guide that applies to this character now
+local function inGuide(g: Guide, questID: number): boolean
+    for _, by in ipairs(guideQuests(g)[questID] ?? {}) do
+        if applies(by) then return true end
+    end
+    return false
 end
 
 local function groupSafe(accepting: boolean): boolean
@@ -37,7 +55,7 @@ export function wanted(questID: number?, accepting: boolean): boolean
     if not groupSafe(accepting) then return false end
     if db.autoQuest == "all" then return true end
     local g = app.current()
-    return g ~= nil and guideQuests(g)[questID] == true
+    return g ~= nil and inGuide(g, questID)
 end
 
 @event("GOSSIP_SHOW")
