@@ -1,32 +1,21 @@
 -- The clickable quest item on a step card or a checklist's banner. It's a secure button, so it can
--- use items.
---
--- It is parented to UIParent, not to the card: a secure child makes its parents protected, and
--- the guide window would then be refused every Show/Hide/resize during combat (the game blocks
--- the action and blames ClaudeGuide). Instead it sits over the card at screen coordinates,
--- placed out of combat; in combat it stays where it is until the fight ends. It sits on the
--- window's strata just above it, and follows the window while it's dragged.
+-- use items; ./overlay says how it sits over the window.
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import itemCount, itemIcon from "/quest"
 import BTN_BG, Flat from "./style"
-import rectOf, fadeIfMoved from "./overlay"
+import SecureOverlay from "./overlay"
 
-class UseItemButton extends Button
+class UseItemButton extends SecureOverlay
     itemID: number? = nil
     icon: Texture
     count: FontString
-    anchor: Frame? = nil
-    inside: number? = nil
-    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed (fadeIfMoved)
 
     constructor()
-        super("ClaudeGuideUseItem", UIParent, "SecureActionButtonTemplate")
+        super("ClaudeGuideUseItem")
         self:SetSize(26, 26)
-        self:SetFrameStrata("MEDIUM")   -- the window's; place() puts it just above the window
         local look = Flat.new(self)
         look:color(BTN_BG, { 1, 0.82, 0, 0.9 })
-        self:RegisterForClicks("AnyUp", "AnyDown")
         self:SetAttribute("type", "item")
         self.icon = self:CreateTexture(nil, "ARTWORK")
         self.icon:SetPoint("TOPLEFT", 2, -2)
@@ -51,17 +40,15 @@ class UseItemButton extends Button
         GameTooltip:Hide()
     end
 
+    override function active(): boolean
+        return self.itemID ~= nil
+    end
+
     -- shows the item to the right of `anchor` (or, with `inside`, in its top-right corner that
     -- many pixels in from the right edge), or hides the button without one. In combat it can't
     -- change: a button for another item or spot fades out until the fight is over.
     function setItem(id: number?, anchor: Frame?, inside: number?)
-        if InCombatLockdown() then
-            if id ~= self.itemID or anchor ~= self.anchor or inside ~= self.inside then
-                self:SetAlpha(0)
-            else
-                fadeIfMoved(self, self.anchor, self.placedAt)
-            end
-        end
+        self:fadeIfStale(id ~= self.itemID or anchor ~= self.anchor or inside ~= self.inside)
         self:applyItem(id, anchor, inside)
     end
 
@@ -79,36 +66,7 @@ class UseItemButton extends Button
         self.count:SetText(n > 1 and tostring(n) or "")
         self.icon:SetDesaturated(n == 0)
         -- the card's layout settles a frame later: place the button then, at screen coordinates
-        after(0, function() self:place(anchor, inside) end)
-    end
-
-    @outOfCombat
-    function place(anchor: Frame, inside: number?)
-        local right, top, bottom = anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
-        if not (self.itemID and right and top and bottom and anchor:IsVisible()) then
-            self:Hide()
-            return
-        end
-        local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        self:ClearAllPoints()
-        if inside then
-            self:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", (right - inside) * scale, (top - 6) * scale)
-        else
-            self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (right + 8) * scale, (top + bottom) / 2 * scale)
-        end
-        self:SetFrameStrata(anchor:GetFrameStrata())
-        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
-        self:SetAlpha(1)
-        self:Show()
-        self.placedAt = rectOf(anchor)
-    end
-
-    -- keeps up with the window while it's dragged; in combat, where it can't move, it fades out
-    -- and is placed again once the fight is over
-    function follow()
-        if not (self.itemID and self.anchor and self:IsShown()) then return end
-        if InCombatLockdown() then self:SetAlpha(0) end
-        self:place(self.anchor, self.inside)
+        after(0, function() self:place() end)
     end
 end
 

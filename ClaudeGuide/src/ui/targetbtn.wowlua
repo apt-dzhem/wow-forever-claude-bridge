@@ -1,12 +1,10 @@
 -- Secure buttons that target a mob by name when it is in range: the "target" button in a
--- checklist's banner, and the name links on a step card. Like the use-item button they are
--- parented to UIParent and placed over the window at screen coordinates, out of combat only (see
--- ./useitem for why), on the window's strata just above it, and they follow the window while it's
--- dragged.
+-- checklist's banner, and the name links on a step card. ./overlay says how they sit over the
+-- window.
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import BTN_BG, Flat from "./style"
-import rectOf, fadeIfMoved from "./overlay"
+import SecureOverlay from "./overlay"
 
 const ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
 -- Marking goes through a hidden secure button: a /run line in the macro is tainted, and this
@@ -36,21 +34,15 @@ export function targetMacro(names: string[]): string
     return table.concat(lines, "\n")
 end
 
-class TargetButton extends Button
+class TargetButton extends SecureOverlay
     names: string[]? = nil
     icon: Texture
-    anchor: Frame? = nil
-    shift: number = 0
-    inside: number? = nil
-    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed (fadeIfMoved)
 
     constructor()
-        super("ClaudeGuideTarget", UIParent, "SecureActionButtonTemplate")
+        super("ClaudeGuideTarget")
         self:SetSize(26, 26)
-        self:SetFrameStrata("MEDIUM")   -- the window's; place() puts it just above the window
         local look = Flat.new(self)
         look:color(BTN_BG, { 1, 0.35, 0.3, 0.9 })
-        self:RegisterForClicks("AnyUp", "AnyDown")
         self:SetAttribute("type", "macro")
         self.icon = self:CreateTexture(nil, "ARTWORK")
         self.icon:SetPoint("TOPLEFT", 2, -2)
@@ -79,15 +71,9 @@ class TargetButton extends Button
     -- button is there too), or hides it without names. In combat it can't change: a button for
     -- other mobs or another spot fades out until the fight is over.
     function setTargets(names: string[]?, anchor: Frame?, shift: number, inside: number?)
-        if InCombatLockdown() and self:IsShown() then
-            local was = self.names and targetMacro(self.names) or nil
-            local now = names and #names > 0 and targetMacro(names) or nil
-            if now ~= was or anchor ~= self.anchor or shift ~= self.shift or inside ~= self.inside then
-                self:SetAlpha(0)
-            else
-                fadeIfMoved(self, self.anchor, self.placedAt)
-            end
-        end
+        local was = self:active() and targetMacro(self.names :: string[]) or nil
+        local now = (names and #names > 0) and targetMacro(names) or nil
+        self:fadeIfStale(now ~= was or anchor ~= self.anchor or shift ~= self.shift or inside ~= self.inside)
         self:applyTargets(names, anchor, shift, inside)
     end
 
@@ -100,38 +86,11 @@ class TargetButton extends Button
             return
         end
         self:SetAttribute("macrotext", targetMacro(names))
-        after(0, function() self:place(anchor, shift, inside) end)
+        after(0, function() self:place() end)
     end
 
-    -- beside `anchor` (`shift` further right), or with `inside` in its top-right corner
-    @outOfCombat
-    function place(anchor: Frame, shift: number, inside: number?)
-        local right, top, bottom = anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
-        if not (self.names and right and top and bottom and anchor:IsVisible()) then
-            self:Hide()
-            return
-        end
-        local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        self:ClearAllPoints()
-        if inside then
-            self:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", (right - inside) * scale, (top - 6) * scale)
-        else
-            self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (right + 8 + shift) * scale, (top + bottom) / 2 * scale)
-        end
-        -- the window's layer, just above it: whatever covers the window (the world map) covers it too
-        self:SetFrameStrata(anchor:GetFrameStrata())
-        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
-        self:SetAlpha(1)
-        self:Show()
-        self.placedAt = rectOf(anchor)
-    end
-
-    -- keeps up with the window while it's dragged; in combat it can't move, so it fades out
-    -- and is placed again once the fight is over
-    function follow()
-        if not (self.names and self.anchor and self:IsShown()) then return end
-        if InCombatLockdown() then self:SetAlpha(0) end
-        self:place(self.anchor :: Frame, self.shift, self.inside)
+    override function active(): boolean
+        return self.names ~= nil and #(self.names :: string[]) > 0
     end
 end
 
@@ -160,24 +119,20 @@ end
 const LINK = { 1, 0.55, 0.45 }
 const LINK_HOVER = { 1, 1, 1 }
 
-class TargetChip extends Button
+class TargetChip extends SecureOverlay
     mob: string? = nil
     icon: Texture
     label: FontString
     line: Texture
     look: Flat
-    anchor: Frame? = nil
     x: number = 0
     y: number = 0               -- pixels down from the anchor's top (a wrapped row of links)
-    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed (fadeIfMoved)
 
     constructor(i: number)
-        super(`ClaudeGuideTargetChip{i}`, UIParent, "SecureActionButtonTemplate")
+        super(`ClaudeGuideTargetChip{i}`)
         self:SetHeight(CHIP_H)
-        self:SetFrameStrata("MEDIUM")
         self.look = Flat.new(self)
         self.look:color({ 0, 0, 0, 0 })
-        self:RegisterForClicks("AnyUp", "AnyDown")
         self:SetAttribute("type", "macro")
         self.icon = self:CreateTexture(nil, "ARTWORK")
         self.icon:SetSize(12, 12)
@@ -227,28 +182,13 @@ class TargetChip extends Button
         return chipWidth(self.label, mob)
     end
 
-    @outOfCombat
-    function place()
-        local anchor = self.anchor
-        local left, top = anchor and anchor:GetLeft(), anchor and anchor:GetTop()
-        if not (self.mob and anchor and left and top and anchor:IsVisible()) then
-            self:Hide()
-            return
-        end
-        local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
-        self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (left + self.x) * scale, (top - self.y) * scale)
-        self:SetFrameStrata(anchor:GetFrameStrata())
-        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
-        self:SetAlpha(1)
-        self:Show()
-        self.placedAt = rectOf(anchor)
+    override function active(): boolean
+        return self.mob ~= nil
     end
 
-    function follow()
-        if not (self.mob and self.anchor and self:IsShown()) then return end
-        if InCombatLockdown() then self:SetAlpha(0) end
-        self:place()
+    -- `x` across and `y` down from the anchor's top-left
+    override function spot(r: number[], scale: number): (FramePoint, number, number)
+        return "TOPLEFT", (r[1] + self.x) * scale, (r[2] - self.y) * scale
     end
 
     -- it already shows `sp` where `sp` puts it (in combat a link that doesn't can't be changed)
@@ -306,13 +246,7 @@ export function placeChips(spots: ChipSpot[]?)
     if InCombatLockdown() then
         for i, chip in ipairs(chips) do
             local sp = spots and spots[i]
-            if chip:IsShown() then
-                if sp and chip:shows(sp) then
-                    fadeIfMoved(chip, chip.anchor, chip.placedAt)
-                else
-                    chip:SetAlpha(0)
-                end
-            end
+            chip:fadeIfStale(not (sp and chip:shows(sp)))
         end
     end
     applyChips(spots)

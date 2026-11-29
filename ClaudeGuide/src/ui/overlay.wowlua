@@ -1,25 +1,92 @@
--- Secure buttons laid over the window (the use-item button, the target button, the name links).
--- They sit on UIParent at screen coordinates and can only move out of combat.
+-- Secure buttons laid over the window: the use-item button, the target button and the name links.
+--
+-- They're parented to UIParent, not to the window: a secure child makes its parents protected, and
+-- the window would then be refused every Show/Hide/resize during combat (the game blocks the
+-- action and blames ClaudeGuide). Instead each sits over a frame of the window (its anchor) at
+-- screen coordinates, on the window's strata just above it, and follows the window while it's
+-- dragged. They only move or change out of combat; in combat one that no longer fits the window
+-- fades out until the fight is over.
+import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 
 -- the screen rectangle of `f` (left, top, right, bottom), or nil before it's laid out
-export function rectOf(f: Frame): number[]?
+local function rectOf(f: Frame): number[]?
     local l, t, r, b = f:GetLeft(), f:GetTop(), f:GetRight(), f:GetBottom()
     if not (l and t and r and b) then return nil end
     return { l, t, r, b }
 end
 
--- In combat an overlay can't follow the frame it sits on (`anchor`, which was at `placedAt` when
--- it was placed): once the layout has settled, a frame later, it fades out if that frame moved.
-export function fadeIfMoved(b: Frame, anchor: Frame?, placedAt: number[]?)
-    after(0, function()
-        local now = anchor and rectOf(anchor)
-        if not (now and placedAt) then return end
-        for k = 1, 4 do
-            if math.abs(now[k] - placedAt[k]) > 0.5 then
-                b:SetAlpha(0)
-                return
-            end
+export class SecureOverlay extends Button
+    anchor: Frame? = nil
+    shift: number = 0           -- beside the anchor: this much further right
+    inside: number? = nil       -- or in its top-right corner, this far in from its right edge
+    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed
+
+    constructor(name: string)
+        super(name, UIParent, "SecureActionButtonTemplate")
+        self:SetFrameStrata("MEDIUM")   -- the window's; place() puts it just above the window
+        self:RegisterForClicks("AnyUp", "AnyDown")
+    end
+
+    -- it has something to show (an item, mobs to target)
+    function active(): boolean
+        return false
+    end
+
+    -- its point and where that goes on UIParent, from the anchor's rectangle `r` (left, top,
+    -- right, bottom) and `scale`: beside the anchor, or inside its top-right corner
+    function spot(r: number[], scale: number): (FramePoint, number, number)
+        if self.inside then return "TOPRIGHT", (r[3] - self.inside) * scale, (r[2] - 6) * scale end
+        return "LEFT", (r[3] + 8 + self.shift) * scale, (r[2] + r[4]) / 2 * scale
+    end
+
+    -- over its anchor, or hidden when it has nothing to show or the anchor isn't on screen
+    @outOfCombat
+    function place()
+        local anchor = self.anchor
+        local rect = anchor and rectOf(anchor)
+        if not (self:active() and anchor and rect and anchor:IsVisible()) then
+            self:Hide()
+            return
         end
-    end)
+        local point, x, y = self:spot(rect, anchor:GetEffectiveScale() / UIParent:GetEffectiveScale())
+        self:ClearAllPoints()
+        self:SetPoint(point, UIParent, "BOTTOMLEFT", x, y)
+        -- the window's layer, just above it: whatever covers the window (the world map) covers it too
+        self:SetFrameStrata(anchor:GetFrameStrata())
+        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
+        self:SetAlpha(1)
+        self:Show()
+        self.placedAt = rect
+    end
+
+    -- keeps up with the window while it's dragged; in combat, where it can't move, it fades out
+    -- and is placed again once the fight is over
+    function follow()
+        if not (self:active() and self.anchor and self:IsShown()) then return end
+        if InCombatLockdown() then self:SetAlpha(0) end
+        self:place()
+    end
+
+    -- Before a change that waits for the end of combat: in combat, an overlay about to show
+    -- something else (`changed`) fades out now; one that stays fades once the layout has settled
+    -- (a frame later) if its anchor moved.
+    function fadeIfStale(changed: boolean)
+        if not (InCombatLockdown() and self:IsShown()) then return end
+        if changed then
+            self:SetAlpha(0)
+            return
+        end
+        local anchor, was = self.anchor, self.placedAt
+        after(0, function()
+            local now = anchor and rectOf(anchor)
+            if not (now and was) then return end
+            for k = 1, 4 do
+                if math.abs(now[k] - was[k]) > 0.5 then
+                    self:SetAlpha(0)
+                    return
+                end
+            end
+        end)
+    end
 end
