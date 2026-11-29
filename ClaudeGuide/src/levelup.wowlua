@@ -36,6 +36,7 @@ export function due(): LevelReminder[]
     return out
 end
 
+-- Raid warning, chat line and map pin for each reminder due now.
 export function check()
     for _, r in ipairs(due()) do
         RaidNotice_AddMessage(RaidWarningFrame, `Level {r.level}: {r.text}`, { r = 1, g = 0.82, b = 0 })

@@ -46,6 +46,7 @@ export class GuideMenu extends Frame
         self:Hide()
     end
 
+    -- the rows: each guide (folders open or closed), then Reset and Welcome
     function refresh()
         for _, it in ipairs(self.items) do it:Hide() end
         local n = 0
@@ -98,6 +99,7 @@ export class GuideMenu extends Frame
         self:SetSize(306, 16 + n * 20)
     end
 
+    -- opens (refreshed) or closes the menu
     function toggle()
         if self:IsShown() then
             self:Hide()

@@ -18,6 +18,7 @@ const MAX = 3
 
 local recent: Alert[] = {}
 
+-- Puts a reminder on the checklist's banner for KEEP seconds, replacing that quest's older one.
 export function setAlert(title: string, text: string)
     for i = #recent, 1, -1 do
         -- one line per quest: the newest instruction replaces the older one
@@ -36,6 +37,7 @@ export function currentAlerts(): Alert[]
     return out
 end
 
+-- Drops every alert (a new visit).
 export function clearAlerts()
     recent = {}
 end

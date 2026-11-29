@@ -96,6 +96,7 @@ end
 
 local button: TargetButton? = nil
 
+-- The checklist banner's target button, made on first use.
 export function targetButton(): TargetButton
     button ??= TargetButton.new()
     return button
@@ -282,6 +283,7 @@ export function measurer(): FontString
     return measureFs :: FontString
 end
 
+-- Keeps the name links over the window while it's dragged (SecureOverlay.follow).
 export function followChips()
     for _, chip in ipairs(chips) do chip:follow() end
 end

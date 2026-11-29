@@ -18,9 +18,6 @@ end
 
 local repaired: { [string]: boolean } = {}
 
--- A guide edit that adds or removes steps before the current one leaves the saved index on another
--- step. Find the step it was (by its key) nearby and carry on from there: everything before it is
--- behind you, and what was saved for the steps from there on is dropped (quest state re-derives it).
 -- step `s` is the one `key` named: the same key, or (it was merged into one step per NPC) a step
 -- whose parts include that quest
 local function isKeyed(s: Step, key: string, quest: number?): boolean
@@ -33,6 +30,9 @@ local function isKeyed(s: Step, key: string, quest: number?): boolean
     return false
 end
 
+-- A guide edit that adds or removes steps before the current one leaves the saved index on another
+-- step. Find the step it was (by its key) nearby and carry on from there: everything before it is
+-- behind you, and what was saved for the steps from there on is dropped (quest state re-derives it).
 local function repair(g: Guide, p: Progress)
     local steps = g.steps ?? {}
     local key = p.key
@@ -55,6 +55,9 @@ local function repair(g: Guide, p: Progress)
     end
 end
 
+-- The saved progress of `g`, made on first use. Also repairs the saved place once per session
+-- after a guide edit, keeps `cur` at most one past the last step, and notes what the current step
+-- is (`key`) for the next repair.
 export function progress(g: Guide): Progress
     local p = db.progress[g.id]
     if not p then
@@ -116,6 +119,7 @@ export function unfinish(g: Guide, i: number)
     if p.checked then p.checked[i] = nil end
 end
 
+-- A checklist guide (quest cards for a dungeon), not a steps guide.
 export function isChecklist(g: Guide?): boolean
     return g ~= nil and g.mode == "checklist"
 end
@@ -218,6 +222,8 @@ export function tripStillNeeded(g: Guide, i: number): boolean
     return nextStopReached(g, j, reached)
 end
 
+-- Step `i` is done: passed or finished before (progress.done), or finished now by quest state, the
+-- bags, the level, or (travel) handed to Mapzeroth or pointless. See types.Step for each kind.
 export function stepDone(g: Guide, i: number): boolean
     local s = (g.steps ?? {})[i]
     if not s then return false end
@@ -236,6 +242,7 @@ export function stepDone(g: Guide, i: number): boolean
     return false                                      -- go steps without obj: arrive there
 end
 
+-- A checklist quest's state: handed in, ready to hand in, in progress, or still to pick up.
 export function goalState(goal: Goal): GoalState
     if questDone(goal.quest) then return "done" end
     if onQuest(goal.quest) then return questComplete(goal.quest) and "ready" or "active" end
@@ -320,8 +327,7 @@ export function bagLine(id: number, need: number, fallback: string?): string
     return `{have >= need and CHECK or WAIT}{itemName(id, fallback)}: {have}/{need} |cff8890a0(bags)|r`
 end
 
--- a one-time guide that's finished: hidden from the lists and closed
--- Every step (or goal) done.
+-- Every listed step (or every goal) of the guide is done.
 export function finished(g: Guide): boolean
     local done, total = guideProgress(g)
     return total > 0 and done >= total

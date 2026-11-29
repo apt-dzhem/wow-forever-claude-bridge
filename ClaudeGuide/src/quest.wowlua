@@ -25,10 +25,12 @@ export function questDone(id: number): boolean
     return C_QuestLog.IsQuestFlaggedCompleted(id) == true
 end
 
+-- In the quest log.
 export function onQuest(id: number): boolean
     return C_QuestLog.IsOnQuest(id) == true
 end
 
+-- In the log and ready to hand in.
 export function questComplete(id: number): boolean
     return C_QuestLog.IsComplete(id) == true
 end
@@ -54,23 +56,29 @@ export function countText(o: { numFulfilled?: number, numRequired?: number }): s
     return `{o.numFulfilled ?? 0}/{o.numRequired}`
 end
 
+-- Objective `index` of the quest is done (a complete quest's are all done).
 export function objDone(id: number, index: number): boolean
     local o = objectives(id)[index]
     return o ~= nil and o.finished == true
 end
 
+-- How many of item `id` are in the bags.
 export function itemCount(id: number): number
     return C_Item.GetItemCount(id) ?? 0
 end
 
+-- An item's name, `fallback` until the client has it, else "item 123".
 export function itemName(id: number, fallback: string?): string
     return C_Item.GetItemNameByID(id) ?? fallback ?? `item {id}`
 end
 
+-- An item's icon, a question mark until the client has it.
 export function itemIcon(id: number): number | string
     return C_Item.GetItemIconByID(id) ?? "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
-export function questTitle(id: number, fallback: string?): string
-    return fallback ?? C_QuestLog.GetTitleForQuestID(id) ?? `quest {id}`
+-- A quest's name: `preferred` when given (a guide's own title for it), else the client's title,
+-- else "quest 123".
+export function questTitle(id: number, preferred: string?): string
+    return preferred ?? C_QuestLog.GetTitleForQuestID(id) ?? `quest {id}`
 end

@@ -49,6 +49,7 @@ local function guideSync(g: Guide?, questID: number): boolean
     return set[questID] == true
 end
 
+-- The party has to start quest `questID` together: the guide marks it, or the client says so.
 export function isSync(g: Guide?, questID: number): boolean
     return guideSync(g, questID) or clientSync(questID)
 end

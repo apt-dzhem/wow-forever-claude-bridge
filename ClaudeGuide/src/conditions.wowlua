@@ -53,6 +53,7 @@ local function inZone(zone: string): boolean
     return info ~= nil and named(info.name, want)
 end
 
+-- Every field of `c` holds right now (types.Cond).
 export function holds(c: Cond): boolean
     if c.minLevel or c.maxLevel then
         local lvl = UnitLevel("player")
@@ -74,6 +75,7 @@ local function playerClass(): string
     return token
 end
 
+-- The character's class is one of `classes` (class tokens, any case).
 export function classFits(classes: string[]): boolean
     local mine = playerClass()
     for _, c in ipairs(classes) do
