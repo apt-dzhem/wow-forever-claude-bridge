@@ -510,14 +510,21 @@ local function spawnCount(mob: string): number
     return n :: number
 end
 
--- A step about one unique enemy (a named or rare mob, at a handful of spawn points) to kill or
--- loot: its name, for the Spawn button. Quest givers and common mobs (many spawns) get none.
+-- A step about killing one unique enemy (a named or rare mob: one kill, at a handful of spawn
+-- points): its name, for the Spawn button. That's the step's target its text names ("Kill Andre
+-- Firebeard", with the pirates on the way as targets too). NPCs you talk to and kill steps for
+-- common mobs get none.
 const UNIQUE_SPAWNS = 15
 local function uniqueMob(s: Step): string?
-    if s.kind == "accept" or s.kind == "turnin" or s.kind == "fly" then return nil end
-    if not (s.targets and #s.targets == 1) or not spawnsAPI() then return nil end
-    local n = spawnCount(s.targets[1])
-    return (n > 0 and n <= UNIQUE_SPAWNS) and s.targets[1] or nil
+    if s.kind == "accept" or s.kind == "turnin" or s.kind == "fly" or s.kills ~= 1 then return nil end
+    if not (s.targets and spawnsAPI()) then return nil end
+    for _, mob in ipairs(s.targets) do
+        if #s.targets == 1 or string.find(s.text, mob, 1, true) then
+            local n = spawnCount(mob)
+            if n > 0 and n <= UNIQUE_SPAWNS then return mob end
+        end
+    end
+    return nil
 end
 
 class StepCard extends Frame

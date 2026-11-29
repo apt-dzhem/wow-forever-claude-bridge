@@ -170,9 +170,11 @@ local function spawnButton()
     })
     w.onQuest[2875] = true
     local g = { id = "spawn-btn", title = "Spawn", steps = {
-        { kind = "complete", quest = 2875, obj = 1, kills = 1, text = "Kill Andre Firebeard", targets = { "Andre Firebeard" } },
+        { kind = "complete", quest = 2875, obj = 1, kills = 1, text = "Kill Andre Firebeard",
+          targets = { "Andre Firebeard", "Southsea Pirate" } },
         { kind = "complete", quest = 2875, obj = 1, kills = 10, text = "Kill pirates", targets = { "Southsea Pirate" } },
         { kind = "accept", quest = 2876, text = "Accept", targets = { "Andre Firebeard" } },
+        { kind = "go", map = 2652, x = 50, y = 50, text = "Talk to Andre Firebeard", targets = { "Andre Firebeard" } },
     } }
     table.insert(guides, g)
     app.select(g.id, true)
@@ -186,6 +188,9 @@ local function spawnButton()
     mock.waitFrames(2)
     expect(card.spawnButton).never.toBeShown()
     app.jump(3)                              -- a quest giver: no button
+    mock.waitFrames(2)
+    expect(card.spawnButton).never.toBeShown()
+    app.jump(4)                              -- someone to walk up to, not a kill: no button
     mock.waitFrames(2)
     expect(card.spawnButton).never.toBeShown()
     rawset(_G, "MobSpawnsAPI", nil)
