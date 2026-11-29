@@ -7,6 +7,7 @@ import * as window from "/ui/window"
 import * as welcome from "/ui/welcome"
 import guideProgress, finished, progress, isChecklist from "/progress"
 import killed, last as killsLast from "/kills"
+import effective from "/nav"
 import tree, counts from "/folders"
 import type Folder from "/folders"
 import type Guide from "/types"
@@ -46,22 +47,23 @@ export function run(msg: string)
     if cmd == "welcome" then return welcome.show() end
     local sign, num = string.match(cmd, "^kills%s+([%+%-]?)(%d+)$")
     if num then
-        -- kills from before the count started (or a correction): "+14" adds, "20" sets
+        -- kills from before the count started (or a correction): "+14" adds, "20" sets, on the
+        -- step the card shows (the nearest of a group, or an active step clicked)
         local g = app.current()
         if not g or isChecklist(g) then return print("no step to count kills on.") end
         local p = progress(g)
+        local i = effective(g)
         p.kills = p.kills ?? {}
         local n = tonumber(num) ?? 0
-        local have = p.kills[p.cur] ?? 0
-        p.kills[p.cur] = math.max(0, sign == "+" and have + n or sign == "-" and have - n or n)
-        print(`kills on this step: {p.kills[p.cur]}.`)
+        local have = p.kills[i] ?? 0
+        p.kills[i] = math.max(0, sign == "+" and have + n or sign == "-" and have - n or n)
+        print(`kills on this step: {p.kills[i]}.`)
         return app.render()
     end
     if cmd == "kills" then
         local g = app.current()
-        local p = g and not isChecklist(g) and progress(g) or nil
-        if g and p then
-            local n, xp = killed(g, p.cur)
+        if g and not isChecklist(g) then
+            local n, xp = killed(g, effective(g))
             print(`kills on this step: {n} ({xp} XP).`)
         end
         if killsLast.secret then
