@@ -231,3 +231,24 @@ local function activeRows()
     expect(effective(g)).toBe(1)
     table.remove(guides)
 end
+
+@test("an escort step finishes when the quest is complete, though its event objective stays 0/1")
+local function escortComplete()
+    table.insert(guides, { id = "test-escort", title = "Test escort", steps = {
+        { kind = "complete", quest = 9701, obj = 1, text = "Escort Rin'ji", sync = true },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9701] = true
+    w.objectives[9701] = { { text = "Escort Rin'ji to safety", type = "event", finished = false,
+                             numFulfilled = 0, numRequired = 1 } }
+    app.select("test-escort", true)
+    local g = app.current() :: any
+    app.advance()
+    expect(progress(g).cur).toBe(1)          -- still escorting
+    w.complete[9701] = true                  -- Forever: the quest is complete, the objective still 0/1
+    app.advance()
+    expect(progress(g).cur).toBe(2)
+    expect(progress(g).log[1].how).toBe("done")
+    expect(w.objectives[9701][1].finished).toBe(false)   -- the client's table is left alone
+    table.remove(guides)
+end

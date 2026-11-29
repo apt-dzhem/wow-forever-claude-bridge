@@ -33,8 +33,19 @@ export function questComplete(id: number): boolean
     return C_QuestLog.IsComplete(id) == true
 end
 
+-- A complete quest has every objective done: Forever leaves an escort's event objective unfinished
+-- (Rin'ji is Trapped!: complete, "Escort Rin'ji to safety" still 0/1), which held its step forever.
 export function objectives(id: number): QuestObjectiveInfo[]
-    return C_QuestLog.GetQuestObjectives(id) ?? {}
+    local objs = C_QuestLog.GetQuestObjectives(id) ?? {}
+    if #objs == 0 or C_QuestLog.IsComplete(id) ~= true then return objs end
+    local out: QuestObjectiveInfo[] = {}
+    for i, o in ipairs(objs) do
+        out[i] = o.finished and o or {
+            text = o.text, type = o.type, finished = true, objectiveType = o.objectiveType,
+            numRequired = o.numRequired, numFulfilled = math.max(o.numFulfilled ?? 0, o.numRequired ?? 0),
+        }
+    end
+    return out
 end
 
 export function objDone(id: number, index: number): boolean
