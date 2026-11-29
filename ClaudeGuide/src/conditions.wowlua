@@ -11,6 +11,7 @@ export interface Gated
     classes?: string[]
     onlyIf?: Cond
     optional?: boolean
+    parts?: Gated[]     -- a step with parts applies while any of them does
 end
 
 local function each(ids: number[]?, fits: (id: number) -> boolean): boolean
@@ -80,5 +81,11 @@ export function applies(x: Gated): boolean
     if x.optional and db.lean then return false end
     if x.classes and not classFits(x.classes) then return false end
     if x.onlyIf and not holds(x.onlyIf) then return false end
+    if x.parts then
+        for _, p in ipairs(x.parts) do
+            if applies(p) then return true end
+        end
+        return false
+    end
     return true
 end

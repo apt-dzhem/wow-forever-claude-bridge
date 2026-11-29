@@ -17,20 +17,26 @@ import isSync from "/sync"
 import event from "wowlua:events"
 import print from "wowlua:log"
 
--- quest -> the steps and goals of the guide that name it
-local questRefs: { [Guide]: { [number]: Gated[] } } = setmetatable({}, { __mode = "k" })
+-- quest -> the steps and goals of the guide that name it (a step's part: the part, with its step)
+interface Ref
+    by: Gated
+    parent?: Gated
+end
 
-local function guideQuests(g: Guide): { [number]: Gated[] }
+local questRefs: { [Guide]: { [number]: Ref[] } } = setmetatable({}, { __mode = "k" })
+
+local function guideQuests(g: Guide): { [number]: Ref[] }
     local refs = questRefs[g]
     if not refs then
         refs = {}
-        local function add(q: number, by: Gated)
+        local function add(q: number, by: Gated, parent: Gated?)
             local list = refs[q] ?? {}
-            list[#list + 1] = by
+            list[#list + 1] = { by = by, parent = parent }
             refs[q] = list
         end
         for _, s in ipairs(g.steps ?? {}) do
             if s.quest then add(s.quest, s) end
+            for _, p in ipairs(s.parts ?? {}) do add(p.quest, p, s) end
         end
         for _, goal in ipairs(g.goals ?? {}) do add(goal.quest, goal) end
         questRefs[g] = refs
@@ -40,8 +46,8 @@ end
 
 -- named by a step or goal of the guide that applies to this character now
 local function inGuide(g: Guide, questID: number): boolean
-    for _, by in ipairs(guideQuests(g)[questID] ?? {}) do
-        if applies(by) then return true end
+    for _, ref in ipairs(guideQuests(g)[questID] ?? {}) do
+        if applies(ref.by) and (not ref.parent or applies(ref.parent)) then return true end
     end
     return false
 end

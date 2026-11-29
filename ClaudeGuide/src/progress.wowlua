@@ -1,7 +1,7 @@
 -- Where the player is in a guide, worked out from quest state, bags and saved progress.
 import db from "/db"
 import type Progress from "/db"
-import type Guide, Goal, Step from "/types"
+import type Guide, Goal, Step, StepPart from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount from "/quest"
 import applies from "/conditions"
 
@@ -59,10 +59,28 @@ export function progress(g: Guide): Progress
     return p
 end
 
+-- One part of a step with parts: accepted (in the log or handed in already) or handed in.
+export function partDone(p: StepPart): boolean
+    if p.kind == "accept" then return onQuest(p.quest) or questDone(p.quest) end
+    return questDone(p.quest)
+end
+
+-- Every part that applies is done (and at least one applies).
+local function partsDone(s: Step): boolean
+    local any = false
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            any = true
+            if not partDone(p) then return false end
+        end
+    end
+    return any
+end
+
 -- A step that can finish by itself (quest state, bags, level, arrival or take-off): its button
 -- skips it. The others (a plain "do") only finish with the button: Done.
 export function tracked(s: Step): boolean
-    return s.quest ~= nil or s.item ~= nil or s.level ~= nil
+    return s.quest ~= nil or s.item ~= nil or s.level ~= nil or s.parts ~= nil
         or ((s.kind == "go" or s.kind == "fly") and s.map ~= nil and s.x ~= nil)
 end
 
@@ -191,6 +209,7 @@ export function stepDone(g: Guide, i: number): boolean
     if not s then return false end
     if progress(g).done[i] then return true end
     if isTravel(s) then return handedOver(g, i) or travelPointless(g, i) end
+    if s.parts then return partsDone(s) end
     if s.item and itemCount(s.item) >= (s.count ?? 1) then return true end
     if s.level and UnitLevel("player") >= s.level then return true end
     local q = s.quest

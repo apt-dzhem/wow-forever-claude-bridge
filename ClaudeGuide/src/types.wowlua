@@ -1,7 +1,7 @@
 -- The shapes of guides. Guides live in src/guides/ and are checked against these types when
 -- the addon builds, so a typo in a guide is a build error instead of a broken step in game.
 
-export type StepKind = "go" | "fly" | "accept" | "complete" | "turnin" | "do"
+export type StepKind = "go" | "fly" | "talk" | "accept" | "complete" | "turnin" | "do"
 
 -- A checkpoint walked before a step's spot, to route around terrain.
 export interface Via
@@ -33,6 +33,20 @@ export interface StepSpot
     map?: number        -- defaults to the step's
     text?: string
     radius?: number     -- yards that count as having checked it, default 20
+end
+
+-- One quest handed in or accepted at a step's NPC (Step.parts). Its own classes/onlyIf/optional
+-- decide whether it's part of the visit for this character.
+export interface StepPart
+    kind: "accept" | "turnin"
+    quest: number
+    text: string
+    note?: string
+    xp?: number
+    classes?: string[]
+    onlyIf?: Cond
+    optional?: boolean
+    sync?: boolean
 end
 
 -- When a step or goal applies (Step.onlyIf, Goal.onlyIf). Every field given must hold, and a
@@ -107,6 +121,9 @@ export interface Step
     radius?: number
     via?: Via[]
     cave?: Cave         -- the spot is inside this cave: the arrow leads to its entrance first
+    parts?: StepPart[]  -- several quests at one NPC: one step (kind "talk", or "accept"/"turnin" when
+                        -- they're all of one kind), a line per hand-in/accept, done when every part that
+                        -- applies is; the step applies while any part does
     spots?: StepSpot[]  -- several possible places (an NPC with spawn spots, a patrol, camps): one step;
                         -- the arrow goes to the nearest one you haven't checked, reaching one checks it,
                         -- and a go step without a quest objective is done at any of them. map/x/y = the first

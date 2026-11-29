@@ -4,7 +4,7 @@ import findGuide, guides from "/guides/index"
 import nextInFolder from "/folders"
 import type Guide from "/types"
 import type Progress from "/db"
-import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked from "/progress"
+import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone from "/progress"
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
@@ -64,6 +64,9 @@ export function advance()
         -- only real quest progress counts (a hand-in, or objectives done), not an item that
         -- happens to be in the bags already (materials bought early for a later step)
         local progressed = s.quest ~= nil and (s.kind == "turnin" or (s.kind == "complete" and not s.item))
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.kind == "turnin" and applies(part) and partDone(part) then progressed = true end
+        end
         -- (a step that doesn't apply to you says nothing about where you are)
         if progressed and applies(s) and stepDone(g, i) then
             -- ...except steps that check the bags (crafting, shopping): they're still owed if
@@ -72,7 +75,7 @@ export function advance()
             -- A quest step reports its own state: a later hand-in from another chain (The Stone
             -- Circle done long ago) must not tick "accept Pool of Tears" when it isn't in the log.
             for j = p.cur, i - 1 do
-                if (steps[j].item or steps[j].quest) and applies(steps[j]) and not stepDone(g, j) then
+                if (steps[j].item or steps[j].quest or steps[j].parts) and applies(steps[j]) and not stepDone(g, j) then
                     stop = j
                     break
                 end

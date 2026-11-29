@@ -3,7 +3,7 @@ import db from "/db"
 import type Guide, Step, Goal from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, skipped, tracked, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT, CROSS from "/progress"
+import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT, CROSS from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
@@ -429,9 +429,16 @@ interface LineRow
     b: FontString       -- the part after the link
 end
 
--- the step's quest objectives (the step's own highlighted) and its bag count, as lines
+-- the step's quest objectives (the step's own highlighted) and its bag count, as lines; a step
+-- with parts first lists each hand-in and accept at the NPC (ticked once done)
 local function objectiveSpecs(s: Step): LineSpec[]
     local out: LineSpec[] = {}
+    for _, part in ipairs(s.parts ?? {}) do
+        if applies(part) then
+            local xp = part.xp and `  |cff8890a0{part.xp} XP|r` or ""
+            out[#out + 1] = { text = partDone(part) and `{CHECK}|cff8890a0{part.text}|r` or `{WAIT}{part.text}{xp}` }
+        end
+    end
     if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
         for i, o in ipairs(objectives(s.quest)) do
             local text = o.text ?? ""
@@ -664,6 +671,9 @@ class StepCard extends Frame
     function partyRow(s: Step, y: number): number
         local grouped = IsInGroup()
         local q = (s.quest and onQuest(s.quest)) and s.quest or nil
+        for _, part in ipairs(s.parts ?? {}) do
+            if not q and onQuest(part.quest) then q = part.quest end
+        end
         self.spawnMob = uniqueMob(s)
         self.chatButton:SetShown(grouped)
         self.shareButton:SetShown(q ~= nil)

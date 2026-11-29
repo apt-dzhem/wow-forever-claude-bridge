@@ -38,7 +38,7 @@ end
 
 -- a step that counts kills: one you fight on (not a quest giver's), naming mobs or estimating kills
 export function counting(s: Step): boolean
-    if s.kind == "accept" or s.kind == "turnin" then return false end
+    if s.kind == "accept" or s.kind == "turnin" or s.kind == "talk" or s.parts then return false end
     return s.targets ~= nil or s.kills ~= nil
 end
 
