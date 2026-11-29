@@ -14,7 +14,7 @@ import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
 
 import useButton from "./useitem"
-import targetButton from "./targetbtn"
+import targetButton, setChips, followChips, CHIP_HEIGHT from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
@@ -350,6 +350,34 @@ end
 -- The window
 -- ---------------------------------------------------------------------------
 
+-- the mobs (or NPCs) to target on step `ei`: its own targets, then those of the unfinished steps of
+-- its "any order" group, each name once
+local function targetNames(g: Guide, ei: number): string[]
+    local steps = g.steps ?? {}
+    local s = steps[ei]
+    local out: string[] = {}
+    local seen: { [string]: boolean } = {}
+    local function add(list: string[]?)
+        for _, n in ipairs(list ?? {}) do
+            if not seen[n] then
+                seen[n] = true
+                out[#out + 1] = n
+            end
+        end
+    end
+    if not s then return out end
+    add(s.targets)
+    if s.group then
+        local a, b = ei, ei
+        while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
+        while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
+        for j = a, b do
+            if j ~= ei and not skipped(g, j) and not stepDone(g, j) then add(steps[j].targets) end
+        end
+    end
+    return out
+end
+
 class StepCard extends Frame
     accent: Texture
     icon: Texture
@@ -367,6 +395,9 @@ class StepCard extends Frame
     routeButton: FlatButton
     ahButton: FlatButton
     ahItem: number?
+    chipRow: Frame              -- where the clickable mob names go (targetbtn.setChips)
+    chipCaption: FontString
+    chipNames: string[]?
     partyText: FontString
     shareButton: FlatButton
     pushButton: FlatButton
@@ -395,6 +426,13 @@ class StepCard extends Frame
         self.sync:SetText(SYNC_TEXT)
         self.note = self:wrapped("GameFontDisableSmall")
         self.objs = self:wrapped("GameFontHighlightSmall")
+        self.chipRow = CreateFrame("Frame", nil, self)
+        self.chipRow:SetHeight(CHIP_HEIGHT)
+        self.chipRow:Hide()
+        self.chipCaption = self.chipRow:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.chipCaption:SetPoint("LEFT", 0, 0)
+        self.chipCaption:SetTextColor(0.55, 0.57, 0.63)
+        self.chipCaption:SetText("Target:")
         self.objs:SetSpacing(2)
         self.loc = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         self.loc:SetJustifyH("LEFT")
@@ -529,6 +567,18 @@ class StepCard extends Frame
             else
                 self.objs:Hide()
             end
+            -- several mobs: each name is a link that targets it, in a row of their own
+            local mobs = targetNames(g, ei)
+            self.chipNames = #mobs > 1 and mobs or nil
+            if self.chipNames then
+                self.chipRow:ClearAllPoints()
+                self.chipRow:SetPoint("TOPLEFT", 12, -(y + 8))
+                self.chipRow:SetPoint("RIGHT", -12, 0)
+                self.chipRow:Show()
+                y += 8 + CHIP_HEIGHT
+            else
+                self.chipRow:Hide()
+            end
             local located = s.map ~= nil and s.x ~= nil and s.y ~= nil
             self.arrow:SetShown(located)
             self.dist:SetShown(located)
@@ -590,7 +640,14 @@ class StepCard extends Frame
         if self.ahItem then self.routeButton:Hide() end
         self.nextButton:SetShown(s ~= nil)
         useButton():setItem(s and s.useItem, self.back)
-        targetButton():setTargets(s and s.targets, self.back, (s and s.useItem) and 32 or 0)
+        if s and self.chipNames then
+            targetButton():setTargets(nil, nil, 0)
+            setChips(self.chipNames, self.chipRow, math.ceil(self.chipCaption:GetStringWidth()) + 6)
+        else
+            self.chipNames = nil
+            setChips(nil, nil)
+            targetButton():setTargets(s and s.targets, self.back, (s and s.useItem) and 32 or 0)
+        end
         local h = y + 22 + 12
         self:SetHeight(h)
         return h
@@ -704,6 +761,7 @@ class GuideWindow extends Frame
         follower:SetScript("OnUpdate", function()
             useButton():follow()
             targetButton():follow()
+            followChips()
         end)
     end
 
@@ -890,6 +948,7 @@ class GuideWindow extends Frame
             self.banner:Hide()
             useButton():setItem(nil, nil)
             targetButton():setTargets(nil, nil, 0)
+            setChips(nil, nil)
             self.bar:SetWidth(0.001)
             self:SetHeight(60)
             return
@@ -931,6 +990,7 @@ export function toggle(show: boolean?)
         win.menu:Hide()
         useButton():setItem(nil, nil)
         targetButton():setTargets(nil, nil, 0)
+        setChips(nil, nil)
     end
 end
 

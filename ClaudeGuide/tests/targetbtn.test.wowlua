@@ -2,6 +2,7 @@ import MARK from "/ui/targetbtn"
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
+import guides from "/guides/index"
 import fakeWorld from "./helpers"
 
 @test("a checklist quest in progress that names mobs shows the target button beside its card")
@@ -53,4 +54,38 @@ local function followsWindow()
     mock.waitFrames(1)
     expect(math.floor(btn:GetLeft() - x0 + 0.5)).toBe(120)
     expect(math.floor(btn:GetTop() - y0 + 0.5)).toBe(-80)
+end
+
+@test("several mobs: each name is a link that targets it, instead of the big button")
+local function chipsPerMob()
+    local w = fakeWorld()
+    w.onQuest[1426] = true
+    local g = { id = "chips-murlocs", title = "Murlocs", steps = {
+        { kind = "complete", quest = 1426, obj = 2, kills = 10, text = "Inkspewers", targets = { "Marsh Inkspewer" }, group = "m" },
+        { kind = "complete", quest = 1426, obj = 3, kills = 10, text = "Flesheaters", targets = { "Marsh Flesheater" }, group = "m" },
+        { kind = "complete", quest = 1427, obj = 1, text = "Crocs", targets = { "Sawtooth Crocolisk", "Sawtooth Snapper" } },
+        { kind = "complete", quest = 1428, obj = 1, text = "One mob", targets = { "Swamp Talker" } },
+    } }
+    table.insert(guides, g)
+    app.select(g.id, true)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTarget).never.toBeVisible()
+    expect(_G.ClaudeGuideTargetChip1).toBeVisible()
+    expect(_G.ClaudeGuideTargetChip2).toBeVisible()
+    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe("/targetexact Marsh Inkspewer\n" .. MARK)
+    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe("/targetexact Marsh Flesheater\n" .. MARK)
+    expect(_G.ClaudeGuideTargetChip1.label:GetText()).toBe("Marsh Inkspewer")
+    expect(_G.ClaudeGuideTargetChip2:GetLeft() > _G.ClaudeGuideTargetChip1:GetRight()).toBe(true)
+    -- one step naming two mobs
+    app.jump(3)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe("/targetexact Sawtooth Crocolisk\n" .. MARK)
+    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe("/targetexact Sawtooth Snapper\n" .. MARK)
+    -- one mob: the big button again, no small ones
+    app.jump(4)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(_G.ClaudeGuideTargetChip1).never.toBeVisible()
+    expect(_G.ClaudeGuideTargetChip2).never.toBeVisible()
+    table.remove(guides)
 end
