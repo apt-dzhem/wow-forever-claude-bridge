@@ -7,6 +7,7 @@ import type Goal, Reminder, ReminderTrigger from "/types"
 import goalState from "/progress"
 import type GoalState from "/progress"
 import itemCount, objDone, questTitle from "/quest"
+import applies from "/conditions"
 import event, unitEvent from "wowlua:events"
 import print from "wowlua:log"
 import after from "wowlua:timer"
@@ -73,6 +74,7 @@ export function remind(kind: ReminderTrigger, name: any)
     if not key then return end
     for _, g in ipairs(activeChecklists()) do
         for _, goal in ipairs(g.goals ?? {}) do
+            if not applies(goal) then continue end
             for _, r in ipairs(goal.reminders ?? {}) do
                 if r.on == kind and plain(r.name) == key then
                     local st = goalState(goal)

@@ -150,8 +150,10 @@ export function guideProgress(g: Guide): (number, number)
     local done, total = 0, 0
     if isChecklist(g) then
         for _, goal in ipairs(g.goals ?? {}) do
-            total += 1
-            if goalState(goal) == "done" then done += 1 end
+            if applies(goal) then
+                total += 1
+                if goalState(goal) == "done" then done += 1 end
+            end
         end
     else
         for i, s in ipairs(g.steps ?? {}) do

@@ -14,6 +14,7 @@ import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex fro
 import useButton from "./useitem"
 import targetButton from "./targetbtn"
 import isHere from "/rooms"
+import applies from "/conditions"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 
@@ -606,9 +607,11 @@ class GuideWindow extends Frame
         local order: { Goal } = {}
         local states: { GoalState } = {}
         local counts = { ready = 0, active = 0, missing = 0, done = 0 }
-        -- the room you're in first, then the rest still open, then what's done
+        -- the room you're in first, then the rest still open, then what's done (goals that don't
+        -- apply to this character are left out)
         for pass = 1, 3 do
             for _, goal in ipairs(g.goals ?? {}) do
+                if not applies(goal) then continue end
                 local st = goalState(goal)
                 if pass == 1 then counts[st] += 1 end
                 local here = isHere(goal.rooms)

@@ -3,6 +3,7 @@ import type Guide, Goal, Step, Spot, Target, Via from "/types"
 import progress, stepDone, goalState, isChecklist, firstApplicable from "/progress"
 import questTitle, objDone, itemCount from "/quest"
 import timesTo from "/route"
+import applies from "/conditions"
 import print from "wowlua:log"
 
 -- ---------------------------------------------------------------------------
@@ -176,7 +177,7 @@ local function nearestSpot(g: Guide): Target?
     local best: Target? = nil
     local bestD: number? = nil
     for _, goal in ipairs(g.goals ?? {}) do
-        if goal.spots and goalState(goal) == "active" then
+        if goal.spots and applies(goal) and goalState(goal) == "active" then
             for _, sp in ipairs(goal.spots) do
                 local held = sp.needs ~= nil and itemCount(sp.needs) == 0
                 if not spotDone(goal, sp) and not held then
@@ -220,6 +221,7 @@ export function target(g: Guide?): (Step | Target)?
     if spot then return spot end
     local pickup: Goal? = nil
     for _, goal in ipairs(g.goals ?? {}) do
+        if not applies(goal) then continue end
         local st = goalState(goal)
         if st == "ready" and goal.tmap then return goalTarget(goal, true) end
         if st == "missing" and goal.map and not pickup then pickup = goal end
