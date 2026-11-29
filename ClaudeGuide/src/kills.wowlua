@@ -12,10 +12,6 @@ import * as app from "/app"
 
 local G: any = _G
 
-local function escape(s: string): string
-    return (string.gsub(s, "[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"))
-end
-
 -- "^(.+) dies, you gain (%d+)" from the client's own message format, so it works in any locale
 local cached: string? = nil
 local function killPattern(): string
@@ -26,6 +22,7 @@ local function killPattern(): string
     if not before then
         before, after = "", " dies, you gain "
     end
+    local escape = C_StringUtil.EscapeLuaPatterns
     cached = `^{escape(before)}(.+){escape(after ?? "")}(%d+)`
     return cached
 end

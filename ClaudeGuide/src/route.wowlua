@@ -3,6 +3,7 @@
 -- function here is a no-op and the guide works as before.
 import type Guide, Step from "/types"
 import isTravel, firstApplicable from "/progress"
+import plainText from "/questinfo"
 import print from "wowlua:log"
 import * as utf8 from "wowlua:utf8"
 
@@ -36,16 +37,11 @@ export function destination(g: Guide, i: number): Step?
     return nil
 end
 
-local function plain(text: string?): string?
-    if not text then return nil end
-    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
-end
-
 -- Asks Mapzeroth for the quickest trip to a step and starts it. Returns false and why when it can't.
 local function routeTo(s: Step?): (boolean, string?)
     if not available() then return false, "Mapzeroth isn't installed" end
     if not (s and s.map and s.x and s.y) then return false, "this step has no place" end
-    local name = utf8.truncate(plain(s.text) ?? "ClaudeGuide", 60, "...") :: string
+    local name = utf8.truncate(plainText(s.text), 60, "...") :: string
     local point: Point = { mapID = s.map, x = s.x / 100, y = s.y / 100, name = name }
     local ok, why = api().RouteTo(point, name, { start = true })
     return ok == true, why

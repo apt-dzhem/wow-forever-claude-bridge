@@ -18,7 +18,7 @@ local NEXT_MODE: { [AutoQuestMode]: AutoQuestMode } = { guide = "all", all = "of
 local MODE_TEXT = { guide = "on for this guide's quests", all = "on for every quest", off = "off" }
 
 export function run(msg: string)
-    msg = string.match(msg, "^%s*(.-)%s*$") ?? ""
+    msg = strtrim(msg)
     local cmd = string.lower(msg)
     if cmd == "" then return window.toggle() end
     if cmd == "list" then

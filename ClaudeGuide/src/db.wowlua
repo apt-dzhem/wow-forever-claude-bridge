@@ -1,6 +1,5 @@
 -- Saved settings and progress (ClaudeGuideDB). Usable from @onLoad on.
 import * as saved from "wowlua:saved"
-import onLoad from "wowlua:lifecycle"
 
 export interface Point
     point: string
@@ -66,8 +65,8 @@ export interface BlockedAction
     stack: string
 end
 
--- The plain-Lua version stored positions as { point, rel, x, y } arrays and progress without
--- the via table. Safe to run on data that's already in the new shape.
+-- 2: the plain-Lua version stored positions as { point, rel, x, y } arrays and progress without
+-- the via table (unversioned data runs every migration).
 export function upgrade(old: any)
     for _, key in ipairs({ "pos", "arrowPos" }) do
         local p = old[key]
@@ -108,10 +107,4 @@ export local db = saved.bind("ClaudeGuideDB", {
 
 export function isLoaded(): boolean
     return saved.handle(db):isLoaded()
-end
-
--- also at load, in case data from before versioning isn't migrated
-@onLoad
-local function repair()
-    upgrade(db)
 end
