@@ -5,6 +5,12 @@ import * as app from "/app"
 import guides from "/guides/index"
 import fakeWorld from "./helpers"
 
+-- the n-th mob link is on screen (it's only made once a step needs it)
+local function chipShown(n: number): boolean
+    local chip = (_G :: any)[`ClaudeGuideTargetChip{n}`]
+    return chip ~= nil and chip:IsVisible()
+end
+
 @test("a checklist quest in progress that names mobs shows the target button beside its card")
 local function pupButton()
     local w = fakeWorld()
@@ -69,24 +75,37 @@ local function chipsPerMob()
     table.insert(guides, g)
     app.select(g.id, true)
     mock.waitFrames(2)
+    -- no objective line names them: one button for both, no links
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Marsh Inkspewer", "Marsh Flesheater" }))
+    expect(chipShown(1)).toBe(false)
+    -- two kill counts for two mobs: each name in its line is a link
+    w.objectives[1426] = {
+        { text = "4/10 Marsh Murloc slain", finished = true, numFulfilled = 10, numRequired = 10 },
+        { text = "2/10 Marsh Inkspewer slain", finished = false, numFulfilled = 2, numRequired = 10 },
+        { text = "7/10 Marsh Flesheater slain", finished = false, numFulfilled = 7, numRequired = 10 },
+    }
+    app.render()
+    mock.waitFrames(2)
     expect(_G.ClaudeGuideTarget).never.toBeVisible()
     expect(_G.ClaudeGuideTargetChip1).toBeVisible()
     expect(_G.ClaudeGuideTargetChip2).toBeVisible()
-    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe(targetMacro({ "Marsh Inkspewer" }))
-    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe(targetMacro({ "Marsh Flesheater" }))
-    expect(_G.ClaudeGuideTargetChip1.label:GetText()).toBe("Marsh Inkspewer")
-    expect(_G.ClaudeGuideTargetChip2:GetLeft() > _G.ClaudeGuideTargetChip1:GetRight()).toBe(true)
-    -- one step naming two mobs
+    local macros = { _G.ClaudeGuideTargetChip1:GetAttribute("macrotext"), _G.ClaudeGuideTargetChip2:GetAttribute("macrotext") }
+    table.sort(macros)
+    local want = { targetMacro({ "Marsh Flesheater" }), targetMacro({ "Marsh Inkspewer" }) }
+    table.sort(want)
+    expect(macros).toEqual(want)
+    -- one step naming two mobs, no line for them: one button that takes either
     app.jump(3)
     mock.waitFrames(2)
-    expect(_G.ClaudeGuideTargetChip1:GetAttribute("macrotext")).toBe(targetMacro({ "Sawtooth Crocolisk" }))
-    expect(_G.ClaudeGuideTargetChip2:GetAttribute("macrotext")).toBe(targetMacro({ "Sawtooth Snapper" }))
-    -- one mob: the big button again, no small ones
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Sawtooth Crocolisk", "Sawtooth Snapper" }))
+    expect(chipShown(1)).toBe(false)
+    -- one mob: the big button
     app.jump(4)
     mock.waitFrames(2)
     expect(_G.ClaudeGuideTarget).toBeVisible()
-    expect(_G.ClaudeGuideTargetChip1).never.toBeVisible()
-    expect(_G.ClaudeGuideTargetChip2).never.toBeVisible()
+    expect(chipShown(1)).toBe(false)
+    expect(chipShown(2)).toBe(false)
     table.remove(guides)
 end
 
@@ -113,8 +132,29 @@ local function macroShape()
     expect(lines).toEqual({
         "/cleartarget",
         "/targetexact Sawtooth Crocolisk",
-        "/targetexact Sawtooth Snapper",
+        "/targetexact [noexists] Sawtooth Snapper",
         "/click [exists,nodead] ClaudeGuideMark",
         "/targetlasttarget [noexists]",
     })
+end
+
+@test("mobs that all count the same get one target button, not a link each")
+local function manyMobs()
+    local w = fakeWorld()
+    w.onQuest[82] = true
+    w.objectives[82] = { { text = "3/5 Centipaar Insect Parts", finished = false, numFulfilled = 3, numRequired = 5 } }
+    local names = { "Centipaar Wasp", "Centipaar Stinger", "Centipaar Swarmer", "Centipaar Worker",
+                    "Centipaar Sandreaver", "Centipaar Tunneler" }
+    local g = { id = "chips-centipaar", title = "Centipaar", steps = {
+        { kind = "complete", quest = 82, obj = 1, kills = 15, text = "Insect parts", targets = names },
+    } }
+    table.insert(guides, g)
+    app.select(g.id, true)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro(names))
+    expect(chipShown(1)).toBe(false)
+    expect(_G.ClaudeGuideFrame.card.chipRow).never.toBeShown()
+    mock.screenshot("centipaar", _G.ClaudeGuideFrame)
+    table.remove(guides)
 end

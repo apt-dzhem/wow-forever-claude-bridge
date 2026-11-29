@@ -14,7 +14,7 @@ import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
 
 import useButton from "./useitem"
-import targetButton, placeChips, rowSpots, chipWidth, measurer, followChips, CHIP_HEIGHT from "./targetbtn"
+import targetButton, placeChips, chipWidth, measurer, followChips, CHIP_HEIGHT from "./targetbtn"
 import type ChipSpot from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
@@ -750,29 +750,26 @@ class StepCard extends Frame
                 specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
                 for _, line in ipairs(together) do specs[#specs + 1] = { text = line } end
             end
+            -- Mobs: when two or more different ones each have their own kill count, each name in
+            -- its objective line is a link that targets that one. Otherwise (one mob, or mobs that
+            -- all count the same, like any Centipaar for insect parts) one target button takes
+            -- whichever of them is around, and so do mobs no line names.
             local mobs = targetNames(g, ei)
             local linked = linkNames(specs, mobs)
+            local nLinked = 0
+            for _ in pairs(linked) do nLinked += 1 end
+            if nLinked < 2 then
+                for _, spec in ipairs(specs) do spec.link = nil end
+                linked = {}
+            end
             self.spots = {}
             y = self:drawLines(specs, y, firstTogether)
-            -- mobs no line names: a row of links of their own, or the big button for a lone one
             local rest: string[] = {}
             for _, n in ipairs(mobs) do
                 if not linked[n] then rest[#rest + 1] = n end
             end
-            local anyLinked = #rest < #mobs
-            self.bigTarget = (not anyLinked and #mobs == 1) and mobs or nil
-            if #rest > 0 and not self.bigTarget then
-                self.chipRow:ClearAllPoints()
-                self.chipRow:SetPoint("TOPLEFT", 12, -(y + 8))
-                self.chipRow:SetWidth(TEXT_W)
-                self.chipRow:Show()
-                for _, sp in ipairs(rowSpots(rest, self.chipRow, math.ceil(self.chipCaption:GetStringWidth()) + 6)) do
-                    self.spots[#self.spots + 1] = sp
-                end
-                y += 8 + CHIP_HEIGHT
-            else
-                self.chipRow:Hide()
-            end
+            self.bigTarget = #rest > 0 and rest or nil
+            self.chipRow:Hide()
             local located = s.map ~= nil and s.x ~= nil and s.y ~= nil
             self.arrow:SetShown(located)
             self.dist:SetShown(located)
@@ -843,13 +840,8 @@ class StepCard extends Frame
         -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
         if s then self.nextButton.label:SetText(tracked(s :: Step) and "Skip >" or "Done >") end
         useButton():setItem(s and s.useItem, self.back)
-        if s and #self.spots > 0 then
-            targetButton():setTargets(nil, nil, 0)
-            placeChips(self.spots)
-        else
-            placeChips(nil)
-            targetButton():setTargets(s and self.bigTarget, self.back, (s and s.useItem) and 32 or 0)
-        end
+        placeChips((s and #self.spots > 0) and self.spots or nil)
+        targetButton():setTargets(s and self.bigTarget, self.back, (s and s.useItem) and 32 or 0)
         local h = y + 22 + 12
         self:SetHeight(h)
         return h
