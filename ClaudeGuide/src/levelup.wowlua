@@ -9,6 +9,7 @@ import pin from "/nav"
 
 export interface LevelReminder
     level: number
+    faction?: string    -- "Horde" or "Alliance" (UnitFactionGroup): only for that faction
     quest: number
     text: string
     map: number
@@ -17,16 +18,18 @@ export interface LevelReminder
 end
 
 export const levelReminders: LevelReminder[] = {
-    { level = 55, quest = 4903, map = 1418, x = 5.8, y = 47.5,
+    { level = 55, faction = "Horde", quest = 4903, map = 1418, x = 5.8, y = 47.5,
       text = "Do |cffffd100Blood and Thunder|r for Warlord Goretooth in Kargath; the note he gives starts |cffffd100Warlord's Command|r (LBRS)" },
 }
 
--- the reminders due now
+-- the reminders due now: this character's level and faction, the quest not taken or done yet
 export function due(): LevelReminder[]
     local lvl = UnitLevel("player")
+    local faction = UnitFactionGroup("player")
     local out: LevelReminder[] = {}
     for _, r in ipairs(levelReminders) do
-        if lvl >= r.level and not onQuest(r.quest) and not questDone(r.quest) then
+        if lvl >= r.level and (r.faction == nil or r.faction == faction)
+            and not onQuest(r.quest) and not questDone(r.quest) then
             out[#out + 1] = r
         end
     end
