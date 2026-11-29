@@ -7,9 +7,9 @@ import progress, stepDone, firstApplicable, goalState, guideProgress, isChecklis
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
-import effective, mapName, pin, activeSteps, heading from "/nav"
+import effective, mapName, pin from "/nav"
 import itemCount, itemName, questTitle from "/quest"
-import ACCENT, DONE_ICON, STATES, Flat, FlatButton, setTex, setStepIcon, cardChrome from "./style"
+import ACCENT, DONE_ICON, STATES, Flat, FlatButton, setTex, setStepIcon, cardChrome, stepTip from "./style"
 import WINDOW_W as W, PAD, LIST_W from "./style"
 
 import useButton from "./useitem"
@@ -23,8 +23,10 @@ import after from "wowlua:timer"
 import event, bucket from "wowlua:events"
 import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 import stepQuest from "/questinfo"
-import effortText, shortProgress from "./cardtext"
+import effortText from "./cardtext"
 import StepCard from "./stepcard"
+import ActivePanel from "./activepanel"
+import type ActiveRow from "./activepanel"
 import * as welcome from "./welcome"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
@@ -38,76 +40,6 @@ const GOALS_MAX_H = 430
 -- ---------------------------------------------------------------------------
 -- Step list rows
 -- ---------------------------------------------------------------------------
-
--- a step's text and note in the tooltip, and `extra` under them
-local function stepTip(owner: Frame, s: Step, extra: string?)
-    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
-    GameTooltip:AddLine(s.text, 1, 1, 1, true)
-    if s.note then GameTooltip:AddLine(s.note, 0.7, 0.7, 0.75, true) end
-    if extra then GameTooltip:AddLine(extra, 0.55, 0.85, 1, true) end
-    GameTooltip:Show()
-end
-
--- One of the other active steps under the main card: its kind, text, live count and distance;
--- a click makes it the main step (app.focus) without moving the guide's place.
-const ACTIVE_ROW_H = 18
-
-class ActiveRow extends Button
-    index: number = 0
-    icon: Texture
-    text: FontString
-    info: FontString
-
-    constructor(parent: Frame, k: number)
-        super(nil, parent)
-        self:SetHeight(ACTIVE_ROW_H)
-        self:SetPoint("TOPLEFT", 6, -(18 + (k - 1) * ACTIVE_ROW_H))
-        self:SetPoint("RIGHT", parent, "RIGHT", -6, 0)
-        self.icon = self:CreateTexture(nil, "OVERLAY")
-        self.icon:SetSize(12, 12)
-        self.icon:SetPoint("LEFT", 4, 0)
-        self.info = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.info:SetPoint("RIGHT", -4, 0)
-        self.info:SetJustifyH("RIGHT")
-        self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.text:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
-        self.text:SetPoint("RIGHT", self.info, "LEFT", -6, 0)
-        self.text:SetJustifyH("LEFT")
-        self.text:SetWordWrap(false)
-        local hl = self:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.08)
-        enableLinks(self)
-    end
-
-    function show(s: Step, i: number, info: string)
-        self.index = i
-        setStepIcon(self.icon, s)
-        self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
-        self.info:SetText(info)
-        self:Show()
-    end
-
-    -- on a quest's name: open the quest; elsewhere: make the step the main one
-    @script("OnClick")
-    function clicked()
-        local q = hoveredQuest(self)
-        if q then return openLinked(q) end
-        app.focus(self.index)
-    end
-
-    @script("OnEnter")
-    function tip()
-        local g = app.current()
-        local s = g and (g.steps ?? {})[self.index]
-        if s then stepTip(self, s, "Click: make this the main step (the guide keeps its place).") end
-    end
-
-    @script("OnLeave")
-    function untip()
-        GameTooltip:Hide()
-    end
-end
 
 class StepRow extends Button
     index: number
@@ -408,9 +340,8 @@ class GuideWindow extends Frame
     barBg: Texture
     bar: Texture
     card: StepCard
-    activePanel: Frame
-    activeTitle: FontString
-    activeRows: ActiveRow[] = {}
+    activePanel: ActivePanel    -- the other quests you can work on here, under the card
+    activeRows: ActiveRow[]     -- its rows
     scroll: ScrollFrame
     child: Frame
     rows: StepRow[] = {}
@@ -496,23 +427,8 @@ class GuideWindow extends Frame
         self.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
 
         self.card = StepCard.new(self)
-        self.activePanel = CreateFrame("Frame", nil, self)
-
-        local activeLook = Flat.new(self.activePanel)
-
-        activeLook:color({ 0.08, 0.1, 0.13, 1 }, { 0.2, 0.23, 0.28, 1 })
-
-        self.activeTitle = self.activePanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-
-        self.activeTitle:SetPoint("TOPLEFT", 10, -5)
-
-        self.activeTitle:SetPoint("RIGHT", -8, 0)
-
-        self.activeTitle:SetJustifyH("LEFT")
-
-        self.activeTitle:SetWordWrap(false)
-
-        self.activePanel:Hide()
+        self.activePanel = ActivePanel.new(self)
+        self.activeRows = self.activePanel.rows
         self.card:SetPoint("TOPLEFT", PAD, -50)
         self.card:SetPoint("TOPRIGHT", -PAD, -50)
 
@@ -707,37 +623,9 @@ class GuideWindow extends Frame
         self.shownStep = ei
         self.card:Show()
         local height = 50 + self.card:show(g, ei, num) + PAD
-        -- the other quests you can work on here: a row each under the main card
-        local below: Frame = self.card
-        local act = activeSteps(g)
-        if #act > 0 then
-            self.activePanel:ClearAllPoints()
-            self.activePanel:SetPoint("TOPLEFT", self.card, "BOTTOMLEFT", 0, -6)
-            self.activePanel:SetPoint("RIGHT", self.card, "RIGHT")
-            self.activeTitle:SetText(`|cffb0b8c8Also active|r  |cff8890a0{#act}|r`)
-            for k, i in ipairs(act) do
-                local r = self.activeRows[k]
-                if not r then
-                    r = ActiveRow.new(self.activePanel, k)
-                    self.activeRows[k] = r
-                end
-                local s = steps[i]
-                local parts: string[] = {}
-                local prog = shortProgress(s)
-                if prog ~= "" then parts[#parts + 1] = `|cffffffff{prog}|r` end
-                local d = heading(s)
-                if d then parts[#parts + 1] = `|cff8890a0{math.floor(d)} yd|r` end
-                r:show(s, i, table.concat(parts, "  "))
-            end
-            for k = #act + 1, #self.activeRows do self.activeRows[k]:Hide() end
-            local h = 18 + #act * ACTIVE_ROW_H + 4
-            self.activePanel:SetHeight(h)
-            self.activePanel:Show()
-            height += 6 + h
-            below = self.activePanel
-        else
-            self.activePanel:Hide()
-        end
+        local panelH = self.activePanel:show(g, self.card)
+        if panelH > 0 then height += 6 + panelH end
+        local below: Frame = panelH > 0 and self.activePanel or self.card
         if db.compact then
             self.scroll:Hide()
         else
