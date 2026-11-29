@@ -1,0 +1,278 @@
+-- A checklist guide: a card per quest (the room you're in first, then what's open, then what's
+-- done) under a banner that says what to do right now and what to hand in before you leave, with
+-- the use-item and target buttons for the quest to act on.
+import db from "/db"
+import type Guide, Goal from "/types"
+import * as app from "/app"
+import goalState, objectiveLines, bagLine from "/progress"
+import type GoalState from "/progress"
+import pin from "/nav"
+import itemCount, itemName, questTitle from "/quest"
+import isHere from "/rooms"
+import applies from "/conditions"
+import stepSync, SYNC_TEXT from "/sync"
+import currentAlerts, insideHandins from "/alerts"
+import STATES, Flat, setTex, cardChrome, WINDOW_W, PAD, LIST_W from "./style"
+import useButton from "./useitem"
+import targetButton from "./targetbtn"
+import effortText from "./cardtext"
+import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+
+const MAX_H = 430           -- the cards' scroll area at most (160 folded)
+
+export class GoalCard extends Button
+    goal: Goal?
+    accent: Texture
+    icon: Texture
+    state: FontString
+    title: FontString
+    body: FontString
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self.accent = cardChrome(self)
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetSize(14, 14)
+        self.icon:SetPoint("TOPLEFT", 10, -8)
+        self.state = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.state:SetPoint("TOPRIGHT", -8, -9)
+        self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        self.title:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        self.title:SetPoint("RIGHT", self.state, "LEFT", -6, 0)
+        self.title:SetJustifyH("LEFT")
+        self.title:SetWordWrap(false)
+        self.body = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.body:SetPoint("TOPLEFT", 12, -28)
+        self.body:SetWidth(LIST_W - 22)
+        self.body:SetJustifyH("LEFT")
+        self.body:SetWordWrap(true)
+        self.body:SetSpacing(2)
+        local hl = self:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.03)
+        enableLinks(self)
+    end
+
+    -- clicking the quest's name opens it; the rest of the card pins where to go for it
+    @script("OnClick")
+    function clicked()
+        local goal = self.goal
+        if not goal then return end
+        local q = hoveredQuest(self)
+        if q then return openLinked(q) end
+        local title = questTitle(goal.quest, goal.title)
+        if goalState(goal) == "ready" and goal.tmap then
+            pin({ map = goal.tmap, x = goal.tx, y = goal.ty }, `Turn in {title}`)
+        else
+            pin(goal, `Pick up {title}`)
+        end
+    end
+
+    -- fills the card and returns its height
+    function show(goal: Goal, st: GoalState): number
+        local look = STATES[st]
+        self.goal = goal
+        self.accent:SetColorTexture(look.color[1], look.color[2], look.color[3], 1)
+        setTex(self.icon, look.icon)
+        self.state:SetText(look.label)
+        self.state:SetTextColor(look.color[1], look.color[2], look.color[3])
+        self.title:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title), app.current()))
+        if st == "done" then self.title:SetTextColor(0.55, 0.57, 0.6) else self.title:SetTextColor(1, 1, 1) end
+
+        local lines: string[] = {}
+        if st == "active" or st == "ready" then
+            for _, l in ipairs(objectiveLines(goal.quest)) do lines[#lines + 1] = l end
+        end
+        for _, it in ipairs(st == "ready" and {} or (goal.items ?? {})) do   -- once ready, the helper items don't matter
+            lines[#lines + 1] = bagLine(it.id, it.count ?? 1, it.name)
+        end
+        if st == "ready" and goal.turnin then
+            lines[#lines + 1] = `|cff66ff73Turn in:|r {goal.turnin}`
+        elseif st == "missing" and goal.pickup then
+            lines[#lines + 1] = `|cffffd100Pick up:|r {goal.pickup}`
+        end
+        local effort = st ~= "done" and effortText(goal) or nil
+        if effort then lines[#lines + 1] = `|cffb0b8c8{effort}|r` end
+        local g = app.current()
+        if st ~= "done" and g and stepSync(g, goal) then lines[#lines + 1] = `|cffff9933{SYNC_TEXT}|r` end
+        if st ~= "done" and goal.tip then lines[#lines + 1] = `|cff8890a0{goal.tip}|r` end
+
+        local h = 30
+        if #lines > 0 then
+            self.body:SetText(table.concat(lines, "\n"))
+            self.body:Show()
+            h = 28 + self.body:GetStringHeight() + 10
+        else
+            self.body:Hide()
+        end
+        self:SetAlpha(st == "done" and 0.6 or 1)
+        self:SetHeight(h)
+        self:Show()
+        return h
+    end
+end
+
+-- A checklist's goals for this character, as the view lists them: the room you're in first, then
+-- the rest still open, then what's done. With each goal's state, and how many are in each state.
+export function checklistOrder(g: Guide): (Goal[], GoalState[], { [GoalState]: number })
+    local order: Goal[] = {}
+    local states: GoalState[] = {}
+    local counts: { [GoalState]: number } = { ready = 0, active = 0, missing = 0, done = 0 }
+    for pass = 1, 3 do
+        for _, goal in ipairs(g.goals ?? {}) do
+            if not applies(goal) then continue end
+            local st = goalState(goal)
+            if pass == 1 then counts[st] += 1 end
+            local here = isHere(goal.rooms)
+            local fits = (pass == 1 and st ~= "done" and here) or (pass == 2 and st ~= "done" and not here)
+                or (pass == 3 and st == "done")
+            if fits then
+                order[#order + 1] = goal
+                states[#states + 1] = st
+            end
+        end
+    end
+    return order, states, counts
+end
+
+-- "1 to turn in  ·  4 in progress  ·  5 to pick up  ·  2 done", for the window's subtitle
+local function summary(counts: { [GoalState]: number }): string
+    local parts: string[] = {}
+    if counts.ready > 0 then parts[#parts + 1] = `|cff66ff73{counts.ready} to turn in|r` end
+    if counts.active > 0 then parts[#parts + 1] = `{counts.active} in progress` end
+    if counts.missing > 0 then parts[#parts + 1] = `|cffffd100{counts.missing} to pick up|r` end
+    if counts.done > 0 then parts[#parts + 1] = `{counts.done} done` end
+    return table.concat(parts, "  ·  ")
+end
+
+-- The quest to act on right now with an item in the bags or a target, and those
+interface Action
+    goal?: Goal
+    item?: number
+    names?: string[]
+end
+
+-- the first quest in progress in `order` (this room's first) with an item or targets
+local function action(order: Goal[], states: GoalState[]): Action
+    for i, goal in ipairs(order) do
+        local item = goal.useItem
+        if item and itemCount(item) == 0 then item = nil end
+        local names = goal.targets
+        if names and #names == 0 then names = nil end
+        if states[i] == "active" and (item or names) then return { goal = goal, item = item, names = names } end
+    end
+    return {}
+end
+
+-- The banner's lines: the fresh alerts, the quest the buttons are for (unless an alert already
+-- says what to do), and inside an instance what to hand in before you leave.
+local function bannerLines(act: Action): string[]
+    local lines: string[] = {}
+    local goal = act.goal
+    local title = goal and questTitle(goal.quest, goal.title) or nil
+    local said = false
+    for _, a in ipairs(currentAlerts()) do
+        lines[#lines + 1] = `|cffffd100NOW|r  {a.title}: {a.text}`
+        if a.title == title then said = true end
+    end
+    if goal and not said then
+        local what: string[] = {}
+        if act.names then what[#what + 1] = `target {table.concat(act.names, " / ")}` end
+        if act.item then what[#what + 1] = `use {itemName(act.item, nil)}` end
+        table.insert(lines, 1, `|cff59c7ff{title}|r: {table.concat(what, ", then ")} (buttons)`)
+    end
+    if IsInInstance() then
+        for _, h in ipairs(insideHandins()) do lines[#lines + 1] = `|cff66ff73Hand in before you leave:|r {h}` end
+    end
+    return lines
+end
+
+export class ChecklistView
+    banner: Frame
+    bannerText: FontString
+    gscroll: ScrollFrame
+    gchild: Frame
+    cards: GoalCard[] = {}
+
+    -- the banner and the cards' scroll area, on the window `win`
+    constructor(win: Frame)
+        -- what to do right now (the last reminder) and what to hand in before you leave
+        self.banner = CreateFrame("Frame", nil, win)
+        enableLinks(self.banner)
+        self.banner:SetPoint("TOPLEFT", PAD, -50)
+        self.banner:SetPoint("RIGHT", win, "RIGHT", -PAD, 0)
+        local blook = Flat.new(self.banner)
+        blook:color({ 0.35, 0.22, 0.02, 0.9 }, { 1, 0.82, 0, 1 })
+        self.bannerText = self.banner:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        self.bannerText:SetPoint("TOPLEFT", 8, -7)
+        self.bannerText:SetJustifyH("LEFT")
+        self.bannerText:SetWordWrap(true)
+        self.banner:Hide()
+
+        self.gscroll = CreateFrame("ScrollFrame", nil, win, "UIPanelScrollFrameTemplate")
+        self.gscroll:SetPoint("TOPLEFT", PAD, -50)
+        self.gchild = CreateFrame("Frame", nil, self.gscroll)
+        self.gchild:SetWidth(LIST_W)
+        self.gchild:SetHeight(1)
+        self.gscroll:SetScrollChild(self.gchild)
+    end
+
+    function hide()
+        self.gscroll:Hide()
+        self.banner:Hide()
+    end
+
+    -- Shows checklist `g` from 50 px down the window. Returns the window's subtitle (the counts)
+    -- and the height the window needs.
+    function show(g: Guide): (string, number)
+        local order, states, counts = checklistOrder(g)
+        local act = action(order, states)
+        local top = 50 + self:showBanner(g, bannerLines(act), act)
+        self.gscroll:ClearAllPoints()
+        self.gscroll:SetPoint("TOPLEFT", PAD, -top)
+        local viewH = self:showCards(order, states)
+        -- the buttons sit in the banner, which never scrolls: always on screen, inside the window
+        local anchor = (act.item or act.names) and self.banner or nil
+        useButton():setItem(act.item, anchor, 6)
+        targetButton():setTargets(act.names, anchor, 0, act.item and 36 or 6)
+        return summary(counts), top + viewH + PAD
+    end
+
+    -- the banner with `lines`, room left on the right for the buttons; returns the room it takes
+    -- (0 when it's hidden)
+    function showBanner(g: Guide, lines: string[], act: Action): number
+        if #lines == 0 then
+            self.banner:Hide()
+            return 0
+        end
+        local btnRoom = (act.item and 36 or 0) + (act.names and 36 or 0)
+        self.bannerText:SetWidth(WINDOW_W - 2 * PAD - 16 - btnRoom)
+        self.bannerText:SetText(linkQuests(table.concat(lines, "\n"), g))
+        self.banner:Show()
+        local bh = math.ceil(self.bannerText:GetStringHeight()) + 14
+        if btnRoom > 0 then bh = math.max(bh, 38) end
+        self.banner:SetHeight(bh)
+        return bh + 6
+    end
+
+    -- a card per goal of `order`; returns the height of the scroll area
+    function showCards(order: Goal[], states: GoalState[]): number
+        local y = 0
+        for i, goal in ipairs(order) do
+            self.cards[i] = self.cards[i] ?? GoalCard.new(self.gchild)
+            local c = self.cards[i]
+            local h = c:show(goal, states[i])
+            c:ClearAllPoints()
+            c:SetPoint("TOPLEFT", self.gchild, "TOPLEFT", 0, -y)
+            c:SetPoint("RIGHT", self.gchild, "RIGHT")
+            y += h + 6
+        end
+        for i = #order + 1, #self.cards do self.cards[i]:Hide() end
+        local listH = math.max(30, y - 6)
+        self.gchild:SetHeight(listH)
+        local viewH = math.min(listH, db.compact and 160 or MAX_H)
+        self.gscroll:SetSize(LIST_W, viewH)
+        self.gscroll:Show()
+        return viewH
+    end
+end
