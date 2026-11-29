@@ -2,7 +2,7 @@
 import type StepKind from "/types"
 import type GoalState from "/progress"
 
-export type RGB = { number }
+type RGB = { number }
 
 export const ACCENT: RGB = { 0.35, 0.78, 1.0 }
 export const BTN_BG = { 0.13, 0.15, 0.19, 1 }

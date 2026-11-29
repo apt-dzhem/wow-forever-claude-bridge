@@ -18,7 +18,7 @@ import after from "wowlua:timer"
 import print from "wowlua:log"
 import goldNames, resolve, stepQuest, chatQuestLink, chatItemLink from "/questinfo"
 
-export const SHARE_GAP = 10
+const SHARE_GAP = 10
 const MAX_LINE = 255
 local lastShare: number? = nil
 
@@ -143,16 +143,8 @@ end
 
 -- Opens quest `q` in the quest log (the world map's quest details on this client).
 export function openQuest(q: number)
-    local G: any = _G
-    if G.QuestMapFrame_OpenToQuestDetails then
-        G.QuestMapFrame_OpenToQuestDetails(q)
-        return
-    end
-    local index = C_QuestLog.GetLogIndexForQuestID(q)
-    if index and G.QuestLog_OpenToQuest then
-        ShowUIPanel(G.QuestLogFrame)
-        G.QuestLog_OpenToQuest(index, true)
-    end
+    local open = (_G :: any).QuestMapFrame_OpenToQuestDetails
+    if open then open(q) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -160,7 +152,7 @@ end
 -- ---------------------------------------------------------------------------
 
 export const PREFIX = "ClaudeGuide"
-export const PROGRESS_GAP = 3   -- seconds between two progress messages
+const PROGRESS_GAP = 3   -- seconds between two progress messages
 const SETTLE = 1                -- quest log changes come in bursts: wait for the last one
 const MAX_MESSAGE = 250
 
@@ -196,7 +188,7 @@ local function entry(q: number): string
 end
 
 -- "P1;811:a:3/8,0/1;812:r:": the current step's quest first, then the guide's other quests in the log
-export function progressMessage(): string?
+local function progressMessage(): string?
     local g = findGuide(db.current)
     if not g then return nil end
     local order: number[] = {}
@@ -261,7 +253,7 @@ end
 
 -- sends this character's progress soon: once the burst of changes settles, at most every
 -- PROGRESS_GAP seconds, and only when it changed (`again`: even if not, for a new member)
-export function sendProgress(again: boolean?)
+local function sendProgress(again: boolean?)
     if again then force = true end
     if queued or not IsInGroup() then return end
     queued = true
@@ -288,7 +280,7 @@ local function heard(prefix: string, text: string, _channel: string, sender: str
     render()
 end
 
-export interface MemberStatus
+interface MemberStatus
     name: string
     text: string        -- "3/8", "ready", "turned in", "has quest", "missing quest"
     missing: boolean

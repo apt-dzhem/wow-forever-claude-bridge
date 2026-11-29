@@ -44,7 +44,6 @@ export interface Settings
     arrowPos?: Point
     arrow: boolean              -- floating arrow on
     arrowLocked: boolean
-    autoPin: boolean            -- pin each step on the map
     autoQuest: AutoQuestMode
     lean: boolean               -- skip steps and goals marked optional (/cg lean)
     progress: { [string]: Progress }
@@ -97,7 +96,6 @@ export local db = saved.bind("ClaudeGuideDB", {
         compact = false,
         arrow = true,
         arrowLocked = false,
-        autoPin = true,
         autoQuest = "guide",
         lean = true,
         progress = {},

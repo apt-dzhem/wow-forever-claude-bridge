@@ -12,7 +12,7 @@ const TAG_RAID = { [62] = true, [88] = true, [89] = true }
 const TAG_DUNGEON = 81
 const GOLD_SPAN = "|cffffd100(.-)|r"
 
-export interface QuestKind
+interface QuestKind
     level?: number
     suffix: string     -- "+", "D", "R", "C" or ""
     dungeon: boolean
@@ -55,7 +55,7 @@ local function logLevel(q: number): number?
 end
 
 -- the quest's level and tag; `classQuest` when the guide marks it for some classes only
-export function questKind(q: number, classQuest: boolean?): QuestKind
+local function questKind(q: number, classQuest: boolean?): QuestKind
     local hit = cache[q]
     if hit then
         if classQuest and hit.suffix == "" then return { level = hit.level, suffix = "C", dungeon = hit.dungeon } end
@@ -117,7 +117,7 @@ end
 -- Gold quest names in a guide's texts
 -- ---------------------------------------------------------------------------
 
-export interface GuideQuests
+interface GuideQuests
     byName: { [string]: number }
     classQuest: { [number]: boolean }   -- a step or part of it is for some classes only
 end

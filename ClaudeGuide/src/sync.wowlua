@@ -34,7 +34,7 @@ end
 local syncSets: { [Guide]: { [number]: boolean } } = setmetatable({}, { __mode = "k" })
 
 -- a step or goal of the guide marks the quest sync
-export function guideSync(g: Guide?, questID: number): boolean
+local function guideSync(g: Guide?, questID: number): boolean
     if not g then return false end
     local set = syncSets[g]
     if not set then

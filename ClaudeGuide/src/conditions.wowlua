@@ -35,7 +35,7 @@ local function named(name: any, want: string): boolean
 end
 
 -- the zone, subzone or map you're in has this name (any case), or this uiMapID
-export function inZone(zone: string): boolean
+local function inZone(zone: string): boolean
     local want = string.lower(zone)
     if named(GetRealZoneText(), want) or named(GetSubZoneText(), want) or named(GetMinimapZoneText(), want) then
         return true
@@ -62,7 +62,7 @@ export function holds(c: Cond): boolean
 end
 
 -- the character's class token ("DRUID", "PRIEST", ...)
-export function playerClass(): string
+local function playerClass(): string
     local _, token = UnitClass("player")
     if type(token) ~= "string" or issecretvalue(token) then return "" end
     return token

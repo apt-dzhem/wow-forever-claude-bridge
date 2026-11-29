@@ -1,7 +1,8 @@
--- The "target" button on a kill step: a secure button that targets the step's mob by name when
--- it is in range. Like the use-item button it is parented to UIParent and placed over the card at
--- screen coordinates, out of combat only (see ./useitem for why), on the window's strata just above
--- it, and it follows the window while it's dragged.
+-- Secure buttons that target a mob by name when it is in range: the "target" button in a
+-- checklist's banner, and the name links on a step card. Like the use-item button they are
+-- parented to UIParent and placed over the window at screen coordinates, out of combat only (see
+-- ./useitem for why), on the window's strata just above it, and they follow the window while it's
+-- dragged.
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import BTN_BG, Flat from "./style"
@@ -35,7 +36,7 @@ export function targetMacro(names: string[]): string
     return table.concat(lines, "\n")
 end
 
-export class TargetButton extends Button
+class TargetButton extends Button
     names: string[]? = nil
     icon: Texture
     anchor: Frame? = nil
@@ -142,18 +143,17 @@ export function targetButton(): TargetButton
 end
 
 -- ---------------------------------------------------------------------------
--- Several mobs to target (a step naming more than one, or the unfinished "any order" steps grouped
--- with it): each mob's name is a link on the card. A small crosshair and a faint underline say it's
--- clickable; hovering lights it up, underlines it, boxes it and shows the interact cursor. Secure buttons like
--- the one above, placed the same way.
+-- Name links: each mob or NPC a step card names (its own, and those of the unfinished "any order"
+-- steps grouped with it) is a link on the card. A small crosshair and a faint underline say it's
+-- clickable; hovering lights it up, underlines it, boxes it and shows the interact cursor. Secure
+-- buttons like the one above, placed the same way.
 -- ---------------------------------------------------------------------------
 
 const CHIP_H = 18
-const CHIP_GAP = 8
 const LINK = { 1, 0.55, 0.45 }
 const LINK_HOVER = { 1, 1, 1 }
 
-export class TargetChip extends Button
+class TargetChip extends Button
     mob: string? = nil
     icon: Texture
     label: FontString
@@ -318,35 +318,6 @@ export function placeChips(spots: ChipSpot[]?)
     applyChips(spots)
 end
 
--- a clickable name per mob in `names`, left to right across `anchor` from `startX` on; names share
--- the row when they don't all fit; nil hides them all
-export function setChips(names: string[]?, anchor: Frame?, startX: number?)
-    placeChips(rowSpots(names, anchor, startX))
-end
-
--- the spots of `names` laid out left to right across `anchor` from `startX`
-export function rowSpots(names: string[]?, anchor: Frame?, startX: number?): ChipSpot[]
-    local out: ChipSpot[] = {}
-    local n = names and #names or 0
-    if n == 0 or not anchor then return out end
-    local measure = measurer()
-    local widths: number[] = {}
-    local total = 0
-    for i = 1, n do
-        widths[i] = chipWidth(measure, (names :: string[])[i])
-        total += widths[i]
-    end
-    local x = startX ?? 0
-    local room = (anchor:GetWidth() ?? 0) - x - CHIP_GAP * (n - 1)
-    local share = room / n
-    for i = 1, n do
-        local w = total > room and math.min(widths[i], share) or widths[i]
-        out[#out + 1] = { name = (names :: string[])[i], anchor = anchor :: Frame, x = x, width = w }
-        x += w + CHIP_GAP
-    end
-    return out
-end
-
 -- The words all of `names` start with ("Centipaar " for Centipaar Wasp, Centipaar Stinger, ...),
 -- when there are two or more and each has more after it; "" otherwise.
 export function commonPrefix(names: string[]): string
@@ -364,26 +335,6 @@ export function commonPrefix(names: string[]): string
         best, i = cand, sp + 1
     end
     return best
-end
-
--- `names` (shown as `labels`) as links across `anchor` from `startX`, `width` wide, wrapping onto
--- more rows (starting at `indent`) instead of squeezing them. Returns the spots and the height.
-export function flowSpots(names: string[], labels: string[], anchor: Frame, width: number,
-                          startX: number, indent: number): (ChipSpot[], number)
-    local out: ChipSpot[] = {}
-    local measure = measurer()
-    local x, y = startX, 0
-    for i, name in ipairs(names) do
-        local label = labels[i] ?? name
-        local w = chipWidth(measure, label)
-        if x > indent and x + w > width then
-            x, y = indent, y + CHIP_H + 2
-        end
-        w = math.min(w, width - x)
-        out[#out + 1] = { name = name, label = label, anchor = anchor, x = x, y = y, width = w }
-        x += w + CHIP_GAP
-    end
-    return out, y + CHIP_H
 end
 
 local measureFs: FontString? = nil

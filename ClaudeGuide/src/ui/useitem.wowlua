@@ -1,4 +1,5 @@
--- The clickable quest item on a step card. It's a secure button, so it can use items.
+-- The clickable quest item on a step card or a checklist's banner. It's a secure button, so it can
+-- use items.
 --
 -- It is parented to UIParent, not to the card: a secure child makes its parents protected, and
 -- the guide window would then be refused every Show/Hide/resize during combat (the game blocks
@@ -11,7 +12,7 @@ import itemCount, itemIcon from "/quest"
 import BTN_BG, Flat from "./style"
 import rectOf, fadeIfMoved from "./overlay"
 
-export class UseItemButton extends Button
+class UseItemButton extends Button
     itemID: number? = nil
     icon: Texture
     count: FontString
