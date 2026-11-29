@@ -536,7 +536,6 @@ end
 
 @test("onlyIf.hasCount: hasItem needs that many")
 local function hasCount()
-    local w = fakeWorld()
     w.bags[903] = 4
     expect(holds({ hasItem = 903, hasCount = 5 })).toBe(false)
     w.bags[903] = 5

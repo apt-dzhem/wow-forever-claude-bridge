@@ -14,7 +14,8 @@ import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
 
 import useButton from "./useitem"
-import targetButton, setChips, followChips, CHIP_HEIGHT from "./targetbtn"
+import targetButton, placeChips, rowSpots, chipWidth, measurer, followChips, CHIP_HEIGHT from "./targetbtn"
+import type ChipSpot from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
@@ -415,6 +416,81 @@ local function togetherLines(g: Guide, ei: number): string[]
     return out
 end
 
+-- One line under a step: its text (icon and colours included), and a mob name in it that becomes
+-- a link (a target chip laid over the name).
+interface LineSpec
+    text: string
+    link?: string
+end
+
+interface LineRow
+    frame: Frame
+    a: FontString       -- the whole line, or the part before the link
+    b: FontString       -- the part after the link
+end
+
+-- the step's quest objectives (the step's own highlighted) and its bag count, as lines
+local function objectiveSpecs(s: Step): LineSpec[]
+    local out: LineSpec[] = {}
+    if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
+        for i, o in ipairs(objectives(s.quest)) do
+            local text = o.text ?? ""
+            if o.finished then
+                out[#out + 1] = { text = `{CHECK}|cff8890a0{text}|r` }
+            elseif s.obj == i then
+                out[#out + 1] = { text = `{WAIT}|cffffffff{text}|r` }
+            else
+                out[#out + 1] = { text = WAIT .. text }
+            end
+        end
+    end
+    if s.item then
+        local have, need = itemCount(s.item), s.count ?? 1
+        out[#out + 1] = { text = `{have >= need and CHECK or WAIT}{itemName(s.item, s.itemName)}: {have}/{need} |cff8890a0(bags)|r` }
+    end
+    return out
+end
+
+-- where `name` sits in `text`, ignoring case (both are plain enough: names and colour codes)
+local function findName(text: string, name: string): (number?, number?)
+    return string.find(string.lower(text), string.lower(name), 1, true)
+end
+
+-- Makes each mob in `names` a link in the first unfinished line that names it (longest names
+-- first, so "Dunemaul Brute" doesn't take a line meant for a longer name). Returns the names linked.
+local function linkNames(specs: LineSpec[], names: string[]): { [string]: boolean }
+    local sorted: string[] = {}
+    for _, n in ipairs(names) do sorted[#sorted + 1] = n end
+    table.sort(sorted, function(a: string, b: string) return #a > #b end)
+    local linked: { [string]: boolean } = {}
+    for _, name in ipairs(sorted) do
+        for _, spec in ipairs(specs) do
+            if not spec.link and not string.find(spec.text, CHECK, 1, true) and findName(spec.text, name) then
+                spec.link = name
+                linked[name] = true
+                break
+            end
+        end
+    end
+    return linked
+end
+
+-- the colour still open at the end of `text` ("|cffxxxxxx" without its "|r"), or ""
+local function openColor(text: string): string
+    local code = ""
+    for c in string.gmatch(text, "|c%x%x%x%x%x%x%x%x") do code = c end
+    local lastC = 0
+    local i = 1
+    while true do
+        local a = string.find(text, "|c%x%x%x%x%x%x%x%x", i)
+        if not a then break end
+        lastC, i = a, a + 1
+    end
+    if lastC == 0 then return "" end
+    if string.find(text, "|r", lastC, true) then return "" end
+    return code
+end
+
 class StepCard extends Frame
     accent: Texture
     icon: Texture
@@ -423,8 +499,8 @@ class StepCard extends Frame
     effort: FontString
     sync: FontString
     note: FontString
-    objs: FontString
-    together: FontString        -- the rest of an any-order group, done at the same time
+    lineRows: LineRow[] = {}    -- objectives and the rest of an any-order group, names as links
+    spots: ChipSpot[] = {}      -- where this card's mob links go
     loc: FontString
     dist: FontString
     arrow: Texture
@@ -435,7 +511,7 @@ class StepCard extends Frame
     ahItem: number?
     chipRow: Frame              -- where the clickable mob names go (targetbtn.setChips)
     chipCaption: FontString
-    chipNames: string[]?
+    bigTarget: string[]? = nil  -- the one mob for the big target button, when no line names it
     partyText: FontString
     chatButton: FlatButton      -- the step to party chat
     shareButton: FlatButton     -- push the quest to the party, or open it in the quest log
@@ -464,9 +540,6 @@ class StepCard extends Frame
         self.sync:SetTextColor(1, 0.6, 0.2)
         self.sync:SetText(SYNC_TEXT)
         self.note = self:wrapped("GameFontDisableSmall")
-        self.objs = self:wrapped("GameFontHighlightSmall")
-        self.together = self:wrapped("GameFontHighlightSmall")
-        self.together:SetSpacing(2)
         self.chipRow = CreateFrame("Frame", nil, self)
         self.chipRow:SetHeight(CHIP_HEIGHT)
         self.chipRow:Hide()
@@ -474,7 +547,6 @@ class StepCard extends Frame
         self.chipCaption:SetPoint("LEFT", 0, 0)
         self.chipCaption:SetTextColor(0.55, 0.57, 0.63)
         self.chipCaption:SetText("Target:")
-        self.objs:SetSpacing(2)
         self.loc = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         self.loc:SetJustifyH("LEFT")
         self.loc:SetTextColor(0.75, 0.8, 0.88)
@@ -565,6 +637,64 @@ class StepCard extends Frame
         return 8 + math.max(20, self.partyText:GetStringHeight() + 4)
     end
 
+    -- the line rows from `y` down (6 px gap; another before the group's lines from `firstTogether`
+    -- on), the links' spots added to self.spots; rows not needed are hidden. Returns the new y.
+    function drawLines(specs: LineSpec[], y: number, firstTogether: number): number
+        local measure = measurer()
+        for k, spec in ipairs(specs) do
+            local r = self.lineRows[k]
+            if not r then
+                local f = CreateFrame("Frame", nil, self)
+                local a = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                local b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                a:SetJustifyH("LEFT")
+                b:SetJustifyH("LEFT")
+                r = { frame = f, a = a, b = b }
+                self.lineRows[k] = r
+            end
+            local row = r :: LineRow
+            local gap = (k == 1 or k == firstTogether) and 6 or 0
+            row.frame:ClearAllPoints()
+            row.frame:SetPoint("TOPLEFT", 12, -(y + gap))
+            row.a:ClearAllPoints()
+            local h: number
+            local name = spec.link
+            local i, j = nil :: number?, nil :: number?
+            if name then i, j = findName(spec.text, name) end
+            if name and i and j then
+                -- before the name, the name as a link (a target chip over it), after it
+                local pre = string.sub(spec.text, 1, i - 1)
+                local post = openColor(pre) .. string.sub(spec.text, j + 1)
+                row.a:SetWordWrap(false)
+                row.a:SetText(pre)
+                local pw = math.ceil(row.a:GetStringWidth())
+                row.a:SetWidth(math.max(pw, 1))
+                row.a:SetPoint("LEFT", row.frame, "LEFT", 0, 0)
+                local cw = chipWidth(measure, name)
+                row.b:ClearAllPoints()
+                row.b:SetPoint("LEFT", row.frame, "LEFT", pw + cw, 0)
+                row.b:SetWidth(math.max(10, TEXT_W - pw - cw))
+                row.b:SetWordWrap(false)
+                row.b:SetText(post)
+                row.b:Show()
+                h = CHIP_HEIGHT
+                self.spots[#self.spots + 1] = { name = name, anchor = row.frame, x = pw, width = cw }
+            else
+                row.a:SetWordWrap(true)
+                row.a:SetWidth(TEXT_W)
+                row.a:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
+                row.a:SetText(spec.text)
+                row.b:Hide()
+                h = row.a:GetStringHeight() + 3
+            end
+            row.frame:SetSize(TEXT_W, h)
+            row.frame:Show()
+            y += gap + h
+        end
+        for k = #specs + 1, #self.lineRows do self.lineRows[k].frame:Hide() end
+        return y
+    end
+
     -- fills the card for step `ei` and returns its height
     function show(g: Guide, ei: number): number
         local s = (g.steps ?? {})[ei]
@@ -611,41 +741,34 @@ class StepCard extends Frame
             else
                 self.note:Hide()
             end
-            -- live quest objectives and bag counts
-            local lines: string[] = {}
-            if s.quest and s.kind ~= "accept" and onQuest(s.quest) then lines = objectiveLines(s.quest, s.obj) end
-            if s.item then
-                local have, need = itemCount(s.item), s.count ?? 1
-                lines[#lines + 1] = `{have >= need and CHECK or WAIT}{itemName(s.item, s.itemName)}: {have}/{need} |cff8890a0(bags)|r`
-            end
-            if #lines > 0 then
-                self.objs:ClearAllPoints()
-                self.objs:SetPoint("TOPLEFT", 12, -(y + 6))
-                self.objs:SetText(table.concat(lines, "\n"))
-                self.objs:Show()
-                y += 6 + self.objs:GetStringHeight()
-            else
-                self.objs:Hide()
-            end
-            -- the rest of its any-order group: done at the same time, so on the card too
+            -- live quest objectives and bag counts, then the rest of its any-order group (done at
+            -- the same time, so on the card too); a mob named in a line is a link that targets it
+            local specs = objectiveSpecs(s)
             local together = togetherLines(g, ei)
+            local firstTogether = #specs + 1
             if #together > 0 then
-                self.together:ClearAllPoints()
-                self.together:SetPoint("TOPLEFT", 12, -(y + 8))
-                self.together:SetText("|cffb0b8c8At the same time:|r\n" .. table.concat(together, "\n"))
-                self.together:Show()
-                y += 8 + self.together:GetStringHeight()
-            else
-                self.together:Hide()
+                specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
+                for _, line in ipairs(together) do specs[#specs + 1] = { text = line } end
             end
-            -- several mobs: each name is a link that targets it, in a row of their own
             local mobs = targetNames(g, ei)
-            self.chipNames = #mobs > 1 and mobs or nil
-            if self.chipNames then
+            local linked = linkNames(specs, mobs)
+            self.spots = {}
+            y = self:drawLines(specs, y, firstTogether)
+            -- mobs no line names: a row of links of their own, or the big button for a lone one
+            local rest: string[] = {}
+            for _, n in ipairs(mobs) do
+                if not linked[n] then rest[#rest + 1] = n end
+            end
+            local anyLinked = #rest < #mobs
+            self.bigTarget = (not anyLinked and #mobs == 1) and mobs or nil
+            if #rest > 0 and not self.bigTarget then
                 self.chipRow:ClearAllPoints()
                 self.chipRow:SetPoint("TOPLEFT", 12, -(y + 8))
-                self.chipRow:SetPoint("RIGHT", -12, 0)
+                self.chipRow:SetWidth(TEXT_W)
                 self.chipRow:Show()
+                for _, sp in ipairs(rowSpots(rest, self.chipRow, math.ceil(self.chipCaption:GetStringWidth()) + 6)) do
+                    self.spots[#self.spots + 1] = sp
+                end
                 y += 8 + CHIP_HEIGHT
             else
                 self.chipRow:Hide()
@@ -687,8 +810,10 @@ class StepCard extends Frame
             self.effort:Hide()
             self.sync:Hide()
             self.note:Hide()
-            self.objs:Hide()
-            self.together:Hide()
+            self:drawLines({}, y, 1)
+            self.spots = {}
+            self.bigTarget = nil
+            self.chipRow:Hide()
             self.arrow:Hide()
             self.dist:Hide()
             self.loc:Hide()
@@ -718,13 +843,12 @@ class StepCard extends Frame
         -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
         if s then self.nextButton.label:SetText(tracked(s :: Step) and "Skip >" or "Done >") end
         useButton():setItem(s and s.useItem, self.back)
-        if s and self.chipNames then
+        if s and #self.spots > 0 then
             targetButton():setTargets(nil, nil, 0)
-            setChips(self.chipNames, self.chipRow, math.ceil(self.chipCaption:GetStringWidth()) + 6)
+            placeChips(self.spots)
         else
-            self.chipNames = nil
-            setChips(nil, nil)
-            targetButton():setTargets(s and s.targets, self.back, (s and s.useItem) and 32 or 0)
+            placeChips(nil)
+            targetButton():setTargets(s and self.bigTarget, self.back, (s and s.useItem) and 32 or 0)
         end
         local h = y + 22 + 12
         self:SetHeight(h)
@@ -1026,7 +1150,7 @@ class GuideWindow extends Frame
             self.banner:Hide()
             useButton():setItem(nil, nil)
             targetButton():setTargets(nil, nil, 0)
-            setChips(nil, nil)
+            placeChips(nil)
             self.bar:SetWidth(0.001)
             self:SetHeight(60)
             return
@@ -1068,7 +1192,7 @@ export function toggle(show: boolean?)
         win.menu:Hide()
         useButton():setItem(nil, nil)
         targetButton():setTargets(nil, nil, 0)
-        setChips(nil, nil)
+        placeChips(nil)
     end
 end
 
