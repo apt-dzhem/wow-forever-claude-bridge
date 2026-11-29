@@ -1,15 +1,15 @@
 -- The guide window: a card for the current step, the step list, or a checklist's quest cards.
 import db from "/db"
-import type Guide, Step, Goal, StepPart from "/types"
+import type Guide, Step, Goal from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, listed, groupSpan, CHECK, WAIT, CROSS from "/progress"
+import progress, stepDone, tracked, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, listed, CHECK, WAIT, CROSS from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
 import effective, groupLeft, target, mapName, pin, activeSteps, heading, spawnsAPI, spawnCount, uniqueMob from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
-import onQuest, objectives, itemCount, itemName, questTitle, questComplete, countText from "/quest"
+import onQuest, itemCount, itemName, questTitle from "/quest"
 import counting from "/kills"
 import ACCENT, DONE_ICON, KINDS, STATES, Flat, FlatButton, IconButton, setTex, setStepIcon, cardChrome from "./style"
 
@@ -19,7 +19,7 @@ import Flow from "./flow"
 import * as menu from "wowlua:menu"
 import type ChipSpot from "./targetbtn"
 import isHere from "/rooms"
-import applies, classFits from "/conditions"
+import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
 import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
@@ -28,6 +28,8 @@ import after from "wowlua:timer"
 import event, bucket from "wowlua:events"
 import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 import stepQuest, isDungeon from "/questinfo"
+import effortText, shortProgress, cardLines, findName, openColor from "./cardtext"
+import type LineSpec from "./cardtext"
 import * as welcome from "./welcome"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
@@ -42,36 +44,6 @@ const GOALS_MAX_H = 430
 const TEXT_W = W - 2 * PAD - 24
 const CARD_W = W - 2 * PAD
 const LIST_W = W - 2 * PAD - 22
-
-interface Effort
-    kills?: number
-    xp?: number
-    drop?: number
-end
-
--- "~12 kills · 1450 XP @25%" for a step or goal with kills, xp or drop (nil without them); with
--- `killed` (the kills counted on the step) "5/12 kills", or "5 kills" without an estimate
-export function effortText(e: Effort, killed: number?): string?
-    local parts: string[] = {}
-    if killed then
-        local so = `|cffffffff{killed}|r`
-        if e.kills then
-            parts[#parts + 1] = `{so}/{math.floor(e.kills + 0.5)} kills`
-        else
-            parts[#parts + 1] = `{so} {killed == 1 and "kill" or "kills"}`
-        end
-    elseif e.kills then
-        local n = math.floor(e.kills + 0.5)
-        parts[#parts + 1] = `~{n} {n == 1 and "kill" or "kills"}`
-    end
-    if e.xp then parts[#parts + 1] = `{math.floor(e.xp + 0.5)} XP` end
-    if e.drop then
-        local at = `@{string.format("%g", e.drop)}%`
-        if #parts > 0 then parts[#parts] = `{parts[#parts]} {at}` else parts[1] = at end
-    end
-    if #parts == 0 then return nil end
-    return table.concat(parts, " · ")
-end
 
 -- ---------------------------------------------------------------------------
 -- Step list rows
@@ -145,26 +117,6 @@ class ActiveRow extends Button
     function untip()
         GameTooltip:Hide()
     end
-end
-
--- an active step's count for its row: its objective, its bag count, or its quest's objectives done
-local function shortProgress(s: Step): string
-    local q = s.quest
-    if q and s.obj and onQuest(q) then
-        local o = objectives(q)[s.obj]
-        local count = o and countText(o)
-        if count then return count end
-    end
-    if s.item then return `{itemCount(s.item)}/{s.count ?? 1}` end
-    if q and onQuest(q) then
-        local done, n = 0, 0
-        for _, o in ipairs(objectives(q)) do
-            n += 1
-            if o.finished then done += 1 end
-        end
-        if n > 0 then return `{done}/{n} done` end
-    end
-    return ""
 end
 
 class StepRow extends Button
@@ -457,184 +409,12 @@ end
 -- The window
 -- ---------------------------------------------------------------------------
 
--- the mobs (or NPCs) to target on step `ei`: its own targets, then those of the unfinished steps of
--- its "any order" group, each name once
-local function targetNames(g: Guide, ei: number): string[]
-    local steps = g.steps ?? {}
-    local s = steps[ei]
-    local out: string[] = {}
-    local seen: { [string]: boolean } = {}
-    local function add(list: string[]?)
-        for _, n in ipairs(list ?? {}) do
-            if not seen[n] then
-                seen[n] = true
-                out[#out + 1] = n
-            end
-        end
-    end
-    if not s then return out end
-    add(s.targets)
-    local a, b = groupSpan(g, ei)
-    for j = a, b do
-        if j ~= ei and not skipped(g, j) and not stepDone(g, j) then add(steps[j].targets) end
-    end
-    return out
-end
-
--- The other steps of step `ei`'s any-order group (they're done at the same time), each as a line
--- with its live count and its kills: a tick once it's finished. Empty without a group.
-local function togetherLines(g: Guide, ei: number): LineSpec[]
-    local steps = g.steps ?? {}
-    local s = steps[ei]
-    local out: LineSpec[] = {}
-    if not (s and s.group) then return out end
-    local a, b = groupSpan(g, ei)
-    local kills = progress(g).kills ?? {}
-    for j = a, b do
-        local o = steps[j]
-        if j ~= ei and not skipped(g, j) then
-            if stepDone(g, j) then
-                out[#out + 1] = { text = `{CHECK}|cff8890a0{o.text}|r`, quest = o.quest, ref = stepQuest(o) }
-            else
-                local parts = { o.text }
-                local q = o.quest
-                if q and o.obj and onQuest(q) then
-                    local ob = objectives(q)[o.obj]
-                    local count = ob and countText(ob)
-                    if count then parts[#parts + 1] = `|cffffffff{count}|r` end
-                end
-                if o.item then parts[#parts + 1] = `|cffffffff{itemCount(o.item)}/{o.count ?? 1}|r` end
-                if counting(o) then
-                    local n = kills[j] ?? 0
-                    parts[#parts + 1] = o.kills and `|cffb0b8c8{n}/{o.kills} kills|r` or `|cffb0b8c8{n} kills|r`
-                end
-                out[#out + 1] = { text = WAIT .. table.concat(parts, "  ·  "), quest = o.quest, ref = stepQuest(o) }
-            end
-        end
-    end
-    return out
-end
-
--- One line under a step: its text (icon and colours included), and a mob name in it that becomes
--- a link (a target chip laid over the name).
-interface LineSpec
-    text: string
-    link?: string
-    quest?: number      -- a click opens it in the quest log
-    ref?: number        -- the quest a lone gold name in it is (questlinks)
-end
-
 interface LineRow
     frame: Frame
     a: FontString       -- the whole line, or the part before the link
     b: FontString       -- the part after the link
     hl: Texture         -- hover highlight on a line that opens its quest
     quest?: number
-end
-
--- The hand-in of this visit an accept waits for (its onlyIf.done names a turn-in part of the step)
-local function waitsFor(s: Step, part: StepPart): number?
-    if part.kind ~= "accept" then return nil end
-    for _, d in ipairs(part.onlyIf and part.onlyIf.done or {}) do
-        for _, other in ipairs(s.parts ?? {}) do
-            if other.kind == "turnin" and other.quest == d and not partDone(other) then return d end
-        end
-    end
-    return nil
-end
-
--- Every part that's for this character is listed, so "Turn in 3" shows all 3: done, to do, skipped
--- by lean mode, a hand-in you haven't finished, an accept offered after a hand-in here. Not: a part
--- for another class, or one whose onlyIf rules it out otherwise (a catch-up you don't need).
-local function partShown(s: Step, part: StepPart): boolean
-    if part.classes and not classFits(part.classes) then return false end
-    if partDone(part) or applies(part, true) then return true end
-    if part.kind == "turnin" then return onQuest(part.quest) end
-    return waitsFor(s, part) ~= nil
-end
-
--- One hand-in or accept at the NPC, and why it can't be done now when it can't.
-local function partLine(s: Step, part: StepPart): string
-    if partDone(part) then return `{CHECK}|cff8890a0{part.text}|r` end
-    local q = part.quest
-    local why: string? = nil
-    if part.kind == "turnin" then
-        if not onQuest(q) then
-            why = "not in your quest log"
-        elseif not questComplete(q) then
-            local left: string[] = {}
-            for _, o in ipairs(objectives(q)) do
-                local count = not o.finished and countText(o)
-                if count then left[#left + 1] = count end
-            end
-            why = #left > 0 and `not finished: {table.concat(left, ", ")}` or "not finished"
-        end
-    else
-        local d = waitsFor(s, part)
-        if d then why = `after {questTitle(d)}` end
-    end
-    local opt = (part.optional and db.lean) and "optional" or nil
-    if why then
-        return `{WAIT}|cffb0b8c8{part.text}|r  |cff8890a0({opt and opt .. ", " or ""}{why})|r`
-    end
-    local xp = part.xp and `  |cff8890a0{part.xp} XP|r` or ""
-    return `{WAIT}{part.text}{xp}{opt and `  |cff8890a0({opt})|r` or ""}`
-end
-
--- the step's quest objectives (the step's own highlighted) and its bag count, as lines; a step
--- with parts first lists each hand-in and accept at the NPC (ticked once done)
-local function objectiveSpecs(s: Step): LineSpec[]
-    local out: LineSpec[] = {}
-    for _, part in ipairs(s.parts ?? {}) do
-        if partShown(s, part) then
-            out[#out + 1] = { text = partLine(s, part), quest = part.quest, ref = part.quest }
-        end
-    end
-    if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
-        for _, line in ipairs(objectiveLines(s.quest, s.obj)) do out[#out + 1] = { text = line, quest = s.quest } end
-    end
-    if s.item then out[#out + 1] = { text = bagLine(s.item, s.count ?? 1, s.itemName) } end
-    return out
-end
-
--- where `name` sits in `text`, ignoring case (both are plain enough: names and colour codes)
-local function findName(text: string, name: string): (number?, number?)
-    return string.find(string.lower(text), string.lower(name), 1, true)
-end
-
--- Makes each mob in `names` a link in the first unfinished line that names it (longest names
--- first, so "Dunemaul Brute" doesn't take a line meant for a longer name). Returns the names linked.
-local function linkNames(specs: LineSpec[], names: string[]): { [string]: boolean }
-    local sorted: string[] = {}
-    for _, n in ipairs(names) do sorted[#sorted + 1] = n end
-    table.sort(sorted, function(a: string, b: string) return #a > #b end)
-    local linked: { [string]: boolean } = {}
-    for _, name in ipairs(sorted) do
-        for _, spec in ipairs(specs) do
-            if not spec.link and not string.find(spec.text, CHECK, 1, true) and findName(spec.text, name) then
-                spec.link = name
-                linked[name] = true
-                break
-            end
-        end
-    end
-    return linked
-end
-
--- the colour still open at the end of `text` ("|cffxxxxxx" without its "|r"), or ""
-local function openColor(text: string): string
-    local code = ""
-    for c in string.gmatch(text, "|c%x%x%x%x%x%x%x%x") do code = c end
-    local lastC = 0
-    local i = 1
-    while true do
-        local a = string.find(text, "|c%x%x%x%x%x%x%x%x", i)
-        if not a then break end
-        lastC, i = a, a + 1
-    end
-    if lastC == 0 then return "" end
-    if string.find(text, "|r", lastC, true) then return "" end
-    return code
 end
 
 class StepCard extends Frame
@@ -929,24 +709,8 @@ class StepCard extends Frame
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
             self.noteText = s.note
             self.info:SetShown(s.note ~= nil)
-            -- live quest objectives and bag counts, then the rest of its any-order group (done at
-            -- the same time, so on the card too); mobs with a kill count each: when two or more
-            -- different ones have their own, each name in its objective line is a link to that one
-            local mobs = targetNames(g, ei)
-            local specs = objectiveSpecs(s)
-            local together = togetherLines(g, ei)
-            local firstTogether = #specs + 1
-            if #together > 0 then
-                specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
-                for _, line in ipairs(together) do specs[#specs + 1] = line end
-            end
-            local linked = linkNames(specs, mobs)
-            local nLinked = 0
-            for _ in pairs(linked) do nLinked += 1 end
-            if nLinked < 2 then
-                for _, spec in ipairs(specs) do spec.link = nil end
-                linked = {}
-            end
+            local lines = cardLines(g, ei)
+            local mobs, specs, linked = lines.mobs, lines.specs, lines.linked
             -- the text; the names of the other mobs and NPCs in it are target links
             local text = linkQuests(s.text, g, sq)
             local inText: { [string]: boolean } = {}
@@ -985,7 +749,7 @@ class StepCard extends Frame
             else
                 self.sync:Hide()
             end
-            y = self:drawLines(specs, y, firstTogether)
+            y = self:drawLines(specs, y, lines.firstTogether)
             -- mobs no text names: one link that takes whichever of them is around (they all count
             -- the same, like any Centipaar for insect parts)
             local rest: string[] = {}

@@ -9,7 +9,7 @@ import * as app from "/app"
 import progress, guideProgress from "/progress"
 import target, effective from "/nav"
 import wanted from "/autoquest"
-import effortText from "/ui/window"
+import effortText from "/ui/cardtext"
 import fakeWorld from "./helpers"
 
 local G: any = _G
