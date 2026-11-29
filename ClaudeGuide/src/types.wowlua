@@ -110,6 +110,8 @@ export interface Guide
     minLevel?: number   -- a new guide only opens by itself on characters in this level range
     maxLevel?: number
     oneTime?: boolean   -- gone from the lists (and closed) once every step is done
+    folder?: string     -- "Endgame/Attunements": listed under that folder (nested by /) in the Guides
+                        -- menu and /cg list; a finished guide in a folder stays listed with a tick
     steps?: Step[]
     goals?: Goal[]
 end

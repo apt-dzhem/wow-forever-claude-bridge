@@ -34,6 +34,7 @@ export interface Settings
     blocked: BlockedAction[]    -- actions the game blocked and blamed on ClaudeGuide
     roomsSeen?: { [string]: string[] } -- instance name -> room (subzone) names in the order first seen
     reminderLog?: string[]      -- the last reminders that fired (newest last), to look back at a run
+    openFolders?: { [string]: boolean } -- Guides menu folders the player expanded (by path)
 end
 
 export interface BlockedAction

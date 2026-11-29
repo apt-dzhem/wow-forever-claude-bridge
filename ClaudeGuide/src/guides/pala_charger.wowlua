@@ -1,0 +1,98 @@
+import TIRISFAL, ORGRIMMAR, EASTERN_PLAGUELANDS, HILLSBRAD from "/maps"
+import type Guide from "/types"
+
+-- Paladin epic mount, Forever's Horde version at Bandarion Keep (Tirisfal).
+-- Order from ForeverLevelingBiS's chain data: 97174 A Worthy Endeavor -> 97175 Due Sacrifice ->
+-- 97177 Acts of Mercy -> 97176 Exorcising Terrordale -> 97182 An Offering of Vengeance (DM West);
+-- 97178 Ott of Tarren Mill -> 97179 Collection of Goods -> 97180 Ott's Finest Work;
+-- 97183 Blessed Arcanite Barding -> 97184 The Divination Scryer -> 97185 Justice and Retribution
+-- (Scholomance); 97186 Manna-Enriched Horse Feed (Nathanos) on the side.
+-- Gold: 150 (censer) + 150 (Ott) + 50 (Nathanos) = 350g plus materials.
+-- Some quest givers are inferred (who hands out the Ott and scryer parts): if an accept step
+-- doesn't light up at that NPC, ask Danitha.
+export const guide: Guide = {
+    id = "pala-charger",
+    title = "Paladin charger (Horde)",
+    subtitle = "Bandarion Keep, 350g + Arcanite + 2 diamonds",
+    folder = "Endgame/Mount",
+    minLevel = 60,
+    oneTime = true,
+    steps = {
+        { kind = "accept", quest = 97174, map = TIRISFAL, x = 21.8, y = 45.2,
+          targets = { "Breton Samuels", "Alodan the Hopeful", "Garen Largo" },
+          text = "Bandarion Keep, west Tirisfal: accept |cffffd100A Worthy Endeavor|r",
+          note = "From Breton Samuels, Alodan the Hopeful or Garen Largo near the keep." },
+        { kind = "turnin", quest = 97174, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Turn in to |cffffd100Danitha Morr|r" },
+        { kind = "accept", quest = 97175, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100Due Sacrifice|r" },
+        { kind = "turnin", quest = 97175, map = ORGRIMMAR, x = 35.6, y = 87.2, targets = { "High Priest Zayus" },
+          text = "Orgrimmar, Valley of Spirits: donate 150g to |cffffd100High Priest Zayus|r for the censer" },
+        { kind = "accept", quest = 97177, map = ORGRIMMAR, x = 35.6, y = 87.2, targets = { "High Priest Zayus" },
+          text = "Accept |cffffd100Acts of Mercy|r" },
+        { kind = "turnin", quest = 97177, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Bring the censer back to Danitha" },
+        { kind = "accept", quest = 97176, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100Exorcising Terrordale|r" },
+        { kind = "complete", quest = 97176, map = EASTERN_PLAGUELANDS, x = 12.0, y = 26.0,
+          targets = { "Terrordale Spirit" },
+          text = "Terrordale (north-west Eastern Plaguelands): exorcise 25 spirits",
+          note = "Approximate spot from the quest data." },
+        { kind = "turnin", quest = 97176, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Back to Danitha: turn in |cffffd100Exorcising Terrordale|r" },
+
+        -- Ott's barding
+        { kind = "accept", quest = 97178, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100Ott of Tarren Mill|r" },
+        { kind = "turnin", quest = 97178, map = HILLSBRAD, x = 60.4, y = 26.0, targets = { "Ott" },
+          text = "Tarren Mill: turn in to |cffffd100Ott|r" },
+        { kind = "accept", quest = 97179, map = HILLSBRAD, x = 60.4, y = 26.0, targets = { "Ott" },
+          text = "Accept |cffffd100Collection of Goods|r" },
+        { kind = "do", item = 14047, count = 40, text = "Have 40 |cffffd100Runecloth|r" },
+        { kind = "do", item = 12360, count = 6, buy = true, text = "Have 6 |cffffd100Arcanite Bars|r",
+          note = "AH, or an alchemist transmute." },
+        { kind = "do", item = 8836, count = 10, buy = true, text = "Have 10 |cffffd100Arthas' Tears|r" },
+        { kind = "do", item = 13180, count = 5, text = "Have 5 |cffffd100Stratholme Holy Water|r",
+          note = "Crates in Stratholme." },
+        { kind = "turnin", quest = 97179, map = HILLSBRAD, x = 60.4, y = 26.0, targets = { "Ott" },
+          text = "Ott: hand in the goods and 150g" },
+        { kind = "accept", quest = 97180, map = HILLSBRAD, x = 60.4, y = 26.0, targets = { "Ott" },
+          text = "Accept |cffffd100Ott's Finest Work|r (the Arcanite Barding)" },
+        { kind = "turnin", quest = 97180, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Bring the barding to Danitha" },
+
+        -- Horse feed (Nathanos) and Dire Maul
+        { kind = "do", item = 13724, count = 20, text = "Have 20 |cffffd100Enriched Manna Biscuits|r",
+          note = "Argent Dawn quartermaster." },
+        { kind = "turnin", quest = 97186, map = EASTERN_PLAGUELANDS, x = 26.6, y = 74.8,
+          targets = { "Nathanos Blightcaller" },
+          text = "Marris Stead: give the biscuits and 50g to |cffffd100Nathanos Blightcaller|r",
+          note = "Manna-Enriched Horse Feed: you need it for the spirit in Dire Maul." },
+        { kind = "accept", quest = 97182, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100An Offering of Vengeance|r" },
+        { kind = "complete", quest = 97182, targets = { "Tendris Warpwood" },
+          text = "Dire Maul West: kill |cffffd100Tendris Warpwood|r, feed the Ancient Equine Spirit, give it the barding" },
+        { kind = "turnin", quest = 97182, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Back to Danitha: turn in |cffffd100An Offering of Vengeance|r" },
+
+        -- The scryer and Scholomance
+        { kind = "accept", quest = 97183, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100Blessed Arcanite Barding|r" },
+        { kind = "turnin", quest = 97183, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Turn in |cffffd100Blessed Arcanite Barding|r" },
+        { kind = "accept", quest = 97184, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100The Divination Scryer|r" },
+        { kind = "do", item = 12800, count = 1, buy = true, text = "Have an |cffffd100Azerothian Diamond|r" },
+        { kind = "do", item = 18335, count = 1, buy = true, text = "Have a |cffffd100Pristine Black Diamond|r" },
+        { kind = "turnin", quest = 97184, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Give both diamonds to Danitha" },
+        { kind = "accept", quest = 97185, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Accept |cffffd100Justice and Retribution|r" },
+        { kind = "complete", quest = 97185, targets = { "Death Knight Darkreaver" },
+          text = "Scholomance, Great Ossuary basement: use the scryer, kill the spirits, then |cffffd100Death Knight Darkreaver|r",
+          note = "Give the Spirit of Retribution and the barding to Darkreaver's Fallen Charger." },
+        { kind = "turnin", quest = 97185, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
+          text = "Turn in |cffffd100Justice and Retribution|r: your charger",
+          note = "If it hands in at the charger inside Scholomance instead, this ticks there." },
+    },
+}

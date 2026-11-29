@@ -4,7 +4,10 @@ import type AutoQuestMode from "/db"
 import guides from "/guides/index"
 import * as app from "/app"
 import * as window from "/ui/window"
-import guideProgress, retired from "/progress"
+import guideProgress, finished from "/progress"
+import tree, counts from "/folders"
+import type Folder from "/folders"
+import type Guide from "/types"
 import slash from "wowlua:slash"
 import print from "wowlua:log"
 
@@ -16,11 +19,20 @@ export function run(msg: string)
     local cmd = string.lower(msg)
     if cmd == "" then return window.toggle() end
     if cmd == "list" then
-        for i, g in ipairs(guides) do
-            if retired(g) then continue end
+        local function line(g: Guide, indent: string)
             local done, total = guideProgress(g)
-            print(`{i}. |cffffd100{g.title}|r ({g.id}), {done}/{total}`)
+            local tick = (g.folder and finished(g)) and "|cff59d97fdone|r" or `{done}/{total}`
+            print(`{indent}|cffffd100{g.title}|r ({g.id}), {tick}`)
         end
+        local function folder(f: Folder, indent: string)
+            local done, total = counts(f)
+            print(`{indent}|cffffd100[{f.name}]|r {done}/{total} done`)
+            for _, g in ipairs(f.guides) do line(g, indent .. "  ") end
+            for _, sub in ipairs(f.folders) do folder(sub, indent .. "  ") end
+        end
+        local root = tree(guides)
+        for _, g in ipairs(root.guides) do line(g, "") end
+        for _, f in ipairs(root.folders) do folder(f, "") end
         return
     end
     if cmd == "next" then return app.step(1) end

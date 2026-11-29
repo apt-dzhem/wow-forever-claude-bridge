@@ -1,0 +1,81 @@
+import STRANGLETHORN from "/maps"
+import type Guide from "/types"
+
+-- Pre-raid gear for a Horde Ret paladin on WoW Forever, cheapest and quickest first. Each step ticks
+-- off when the item is in your bags or equipped. Picks: ForeverLevelingBiS's level-60 Ret weights
+-- applied to every Forever item a Horde paladin can get (hit counted up to the 8% melee cap:
+-- 5% from gear with Precision 3/3), cross-checked with wowtbc.gg's Forever Ret list.
+-- Reals: Tarnished Undermine Reals, about 1 per level 55+ boss per day, cap 165.
+export const guide: Guide = {
+    id = "ret-bis",
+    title = "Pre-raid gear (Ret)",
+    subtitle = "Reals buys, dungeon drops, AH crafts, AV",
+    folder = "Endgame/Gear",
+    minLevel = 60,
+    steps = {
+        -- Pix Xizzix, Booty Bay (Reals)
+        { kind = "do", item = 272404, count = 1, map = STRANGLETHORN, x = 28.4, y = 75.8,
+          text = "Pix Xizzix: |cffffd100Vindicator's Belt|r (100 Reals)",
+          note = "Booty Bay, near the auction house. Paladin-only belt: 24 Str, 16 spell power. Buy first." },
+        { kind = "do", item = 272406, count = 1, map = STRANGLETHORN, x = 28.4, y = 75.8,
+          text = "Pix Xizzix: |cffffd100Channeler's Ring|r (75 Reals)",
+          note = "1% hit, 9 spell power." },
+        { kind = "do", item = 272411, count = 1, map = STRANGLETHORN, x = 28.4, y = 75.8,
+          text = "Pix Xizzix: |cffffd100Arcanoweave Cloak|r (75 Reals)",
+          note = "1% hit, 16 spell power. Howler's Furs (1% hit, 28 AP) is the close alternative." },
+        { kind = "do", item = 272435, count = 1, map = STRANGLETHORN, x = 28.4, y = 75.8,
+          text = "Pix Xizzix: |cffffd100Libram of Law|r (50 Reals)",
+          note = "Judgement damage +4%. Last Pix buy: Adaptive Combat Assistant (125) if you lack a second trinket." },
+
+        -- Dungeon drops on runs you're doing anyway
+        { kind = "do", item = 22321, count = 1, targets = { "Overlord Wyrmthalak" },
+          text = "LBRS, Overlord Wyrmthalak: |cffffd100Heart of Wyrmthalak|r",
+          note = "15% drop. Also test The Blackrock Slicer from the Spirestone Battle Lord there: its Forever proc may be huge." },
+        { kind = "do", item = 11815, count = 1, targets = { "Emperor Dagran Thaurissan" },
+          text = "BRD, Emperor Thaurissan: |cffffd100Hand of Justice|r",
+          note = "Trinket: 20 AP and an extra-attack proc." },
+
+        -- Auction house (crafted, BoE)
+        { kind = "do", item = 12640, count = 1,
+          text = "AH: |cffffd100Lionheart Helm|r (Blacksmithing)",
+          note = "18 Str, 2% hit, 2% crit: the biggest single upgrade. Use Find on AH at the auction house." },
+        { kind = "do", item = 250598, count = 1,
+          text = "AH: |cffffd100Champion's Legplates|r (Forever Blacksmithing)",
+          note = "18 Str, 38 spell power, 1% crit. Short on hit? Titanic Leggings (2% hit) instead." },
+        { kind = "do", item = 287033, count = 1,
+          text = "AH or Blackmaw Hold trash: |cffffd100Furbolg Berserker's Boots|r",
+          note = "18 Str, 1% expertise. BoE." },
+
+        -- Quests
+        { kind = "do", item = 15411, count = 1,
+          text = "Neck: |cffffd100Mark of Fordring|r (quest In Dreams)",
+          note = "End of the Western Plaguelands Fordring chain. Until then: Horn of Ve'han (Hyjal) or Beads of Ogre Might (Dire Maul)." },
+
+        -- Tier 0.5 (Mokvar, Orgrimmar): take the melee (Radiant) version each time
+        { kind = "do", item = 226970, count = 1,
+          text = "Tier 0.5 step 1: |cffffd100Soulforge Bracers|r",
+          note = "An Earnest Proposition: Lightforge Bracers + 15 Silithus Venom Samples + 20g to Mokvar. Lightforge drops: Scholo, Strat and UBRS." },
+        { kind = "do", item = 226975, count = 1,
+          text = "Tier 0.5 step 2: |cffffd100Soulforge Gauntlets|r",
+          note = "Just Compensation: Lightforge Belt + Gauntlets. Pick the Radiant box." },
+        { kind = "do", item = 226969, count = 1,
+          text = "Tier 0.5 step 3: |cffffd100Soulforge Spaulders|r",
+          note = "Anthion's Parting Words: Lightforge Boots + Legplates + Spaulders. Until then: Hermit's Pauldron (Hyjal)." },
+        { kind = "do", item = 226973, count = 1,
+          text = "Tier 0.5 step 4: |cffffd100Soulforge Breastplate|r",
+          note = "Saving the Best for Last: Lightforge Helm + Breastplate." },
+
+        -- Alterac Valley (Frostwolf Exalted): the long grind, best weapon and ring
+        { kind = "do", item = 19325, count = 1,
+          text = "Frostwolf Exalted: |cffffd100Don Julio's Band|r",
+          note = "1% hit, 1% crit. Alterac Valley games." },
+        { kind = "do", item = 19323, count = 1,
+          text = "Frostwolf Exalted: |cffffd100The Unstoppable Force|r",
+          note = "Best 2H before raids. Until then: Destiny (AH), Arcanite Reaper (AH) or your Flameslash Crescent." },
+
+        -- Enchants
+        { kind = "do",
+          text = "Enchants: weapon, bracers, gloves",
+          note = "Best: 2H Mighty Spell Power (+55 SP), Bracer Greater Spellpower, Gloves Superior Strength. Formulas from Beneris (Durotar Supply and Logistics, Honored, Merchant's Favor from Waylaid Crates). Crusader is the fallback. Press Done when enchanted." },
+    },
+}

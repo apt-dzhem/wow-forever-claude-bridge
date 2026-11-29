@@ -1,0 +1,131 @@
+import BADLANDS, ORGRIMMAR, FERALAS, WESTERN_PLAGUELANDS, DUSTWALLOW, TANARIS, SWAMP_OF_SORROWS, WINTERSPRING, WETLANDS from "/maps"
+import type Guide from "/types"
+
+-- Onyxia attunement, Horde (Drakefire Amulet 16309; every raider needs it in their bags).
+-- Warlord's Command 4903 (done) -> Eitrigg's Wisdom 4941 -> For The Horde! 4974 (Rend, UBRS) ->
+-- What the Wind Carries 6566 -> The Champion of the Horde 6567 (Rexxar) -> The Testament of Rexxar
+-- 6568 (Myranda) -> Oculus Illusions 6569 (20 eyes, UBRS) -> Emberstrife 6570 -> Test of Skulls
+-- Scryer/Somnus/Chronalis 6582-6584 -> Axtroz 6585 -> Ascension... 6601 (Rexxar) -> Blood of the
+-- Black Dragon Champion 6602 (Drakkisath, UBRS).
+-- Route: UBRS run 1 Rend -> Thrall, Rexxar, Myranda -> UBRS run 2 for the 20 eyes (a trash run;
+-- 6569 only unlocks after Rend is handed in) -> Emberstrife and the dragon tour -> UBRS run 3 for
+-- Drakkisath.
+-- Data: ForeverQuest quest/NPC/item DBs, Forever Dungeon Journal, Wowhead Onyxia attunement guide.
+export const guide: Guide = {
+    id = "onyxia-attune",
+    title = "Onyxia attunement (Horde)",
+    subtitle = "3 UBRS visits + a dragon tour, about 5-7 hours",
+    folder = "Endgame/Attunements",
+    minLevel = 58,
+    oneTime = true,
+    steps = {
+        -- Kargath, Orgrimmar
+        { kind = "accept", quest = 4941, map = BADLANDS, x = 5.8, y = 47.5,
+          targets = { "Warlord Goretooth" },
+          text = "Kargath: accept |cffffd100Eitrigg's Wisdom|r from Warlord Goretooth",
+          note = "Next to Blackrock Mountain: pick it up on an LBRS trip." },
+        { kind = "complete", quest = 4941, map = ORGRIMMAR, x = 34.3, y = 39.4,
+          targets = { "Eitrigg" },
+          text = "Orgrimmar, Grommash Hold: talk to |cffffd100Eitrigg|r" },
+        { kind = "turnin", quest = 4941, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Turn in |cffffd100Eitrigg's Wisdom|r to Thrall" },
+        { kind = "accept", quest = 4974, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Accept |cffffd100For The Horde!|r (Rend, UBRS)" },
+
+        -- UBRS run 1: Rend
+        { kind = "complete", quest = 4974, targets = { "Warchief Rend Blackhand" },
+          text = "UBRS run 1: kill |cffffd100Warchief Rend Blackhand|r, loot his head",
+          note = "Needs the UBRS key in the group. Kill Drakkisath too for 3 Reals and his weekly item." },
+        { kind = "turnin", quest = 4974, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Thrall: turn in |cffffd100For The Horde!|r",
+          note = "Pick Blackhand's Breadth (trinket) or Mark of Tyranny." },
+        { kind = "accept", quest = 6566, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Accept |cffffd100What the Wind Carries|r" },
+        { kind = "complete", quest = 6566, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Listen to Thrall's story" },
+        { kind = "turnin", quest = 6566, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Turn in |cffffd100What the Wind Carries|r" },
+        { kind = "accept", quest = 6567, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          targets = { "Thrall" },
+          text = "Accept |cffffd100The Champion of the Horde|r" },
+
+        -- Rexxar, Myranda
+        { kind = "turnin", quest = 6567, map = FERALAS, x = 46.4, y = 18.2,
+          targets = { "Rexxar" },
+          text = "Feralas: find |cffffd100Rexxar|r on the road and turn in",
+          note = "He patrols the road from the Desolace border south to the Twin Colossals and despawns there: if he's not around, run north from the Twin Colossals." },
+        { kind = "accept", quest = 6568, map = FERALAS, x = 46.4, y = 18.2,
+          targets = { "Rexxar" },
+          text = "Accept |cffffd100The Testament of Rexxar|r" },
+        { kind = "turnin", quest = 6568, map = WESTERN_PLAGUELANDS, x = 50.8, y = 77.8,
+          targets = { "Myranda the Hag" },
+          text = "Western Plaguelands, Sorrow Hill: turn in to |cffffd100Myranda the Hag|r" },
+        { kind = "accept", quest = 6569, map = WESTERN_PLAGUELANDS, x = 50.8, y = 77.8,
+          targets = { "Myranda the Hag" },
+          text = "Accept |cffffd100Oculus Illusions|r" },
+        { kind = "complete", quest = 6569, item = 16786, count = 20,
+          text = "UBRS run 2: loot 20 |cffffd100Black Dragonspawn Eyes|r from the black dragonspawn",
+          note = "A trash run is enough; Drakkisath has to wait for the dragon tour anyway. Only you need the eyes." },
+        { kind = "turnin", quest = 6569, map = WESTERN_PLAGUELANDS, x = 50.8, y = 77.8,
+          targets = { "Myranda the Hag" },
+          text = "Back to Myranda: turn in |cffffd100Oculus Illusions|r" },
+        { kind = "accept", quest = 6570, map = WESTERN_PLAGUELANDS, x = 50.8, y = 77.8,
+          targets = { "Myranda the Hag" },
+          text = "Accept |cffffd100Emberstrife|r (you get the Amulet of Draconic Subversion)" },
+
+        -- Emberstrife and the dragon tour (bring a group: these are elite dragons)
+        { kind = "turnin", quest = 6570, useItem = 16787, map = DUSTWALLOW, x = 56.7, y = 87.7,
+          targets = { "Emberstrife" },
+          text = "Wyrmbog: put on the |cffffd100Amulet of Draconic Subversion|r inside the den, talk to Emberstrife",
+          note = "Use the amulet before you enter so the dragons see you as one of them. Forge the UBRS seal here on the same trip if you still need it." },
+        { kind = "accept", quest = 6584, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Accept |cffffd100The Test of Skulls, Chronalis|r" },
+        { kind = "accept", quest = 6583, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Accept |cffffd100The Test of Skulls, Somnus|r" },
+        { kind = "accept", quest = 6582, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Accept |cffffd100The Test of Skulls, Scryer|r" },
+        { kind = "complete", quest = 6584, map = TANARIS, x = 64.2, y = 48.5, targets = { "Chronalis" },
+          text = "Tanaris, outside the Caverns of Time: kill |cffffd100Chronalis|r for his skull",
+          note = "Elite dragon: group. Fly to Gadgetzan." },
+        { kind = "complete", quest = 6583, map = SWAMP_OF_SORROWS, x = 74.1, y = 68.3, targets = { "Somnus" },
+          text = "Swamp of Sorrows, south-east: kill |cffffd100Somnus|r for his skull",
+          note = "He wanders the south-east of the swamp. Fly to Stonard." },
+        { kind = "complete", quest = 6582, map = WINTERSPRING, x = 52.7, y = 55.9, targets = { "Scryer" },
+          text = "Winterspring, Mazthoril cave: kill |cffffd100Scryer|r for his skull",
+          note = "Inside Mazthoril, south of Everlook." },
+        { kind = "turnin", quest = 6584, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Back to Emberstrife (amulet on): turn in |cffffd100Chronalis|r" },
+        { kind = "turnin", quest = 6583, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Turn in |cffffd100Somnus|r" },
+        { kind = "turnin", quest = 6582, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Turn in |cffffd100Scryer|r" },
+        { kind = "accept", quest = 6585, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Accept |cffffd100The Test of Skulls, Axtroz|r" },
+        { kind = "complete", quest = 6585, map = WETLANDS, x = 81.8, y = 48.2, targets = { "Axtroz" },
+          text = "Wetlands, road to Grim Batol: kill |cffffd100Axtroz|r for his skull",
+          note = "Elite dragon: group." },
+        { kind = "turnin", quest = 6585, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Emberstrife: turn in |cffffd100Axtroz|r" },
+        { kind = "accept", quest = 6601, map = DUSTWALLOW, x = 56.7, y = 87.7, targets = { "Emberstrife" },
+          text = "Accept |cffffd100Ascension...|r (the Dull Drakefire Amulet)" },
+        { kind = "turnin", quest = 6601, map = FERALAS, x = 46.4, y = 18.2, targets = { "Rexxar" },
+          text = "Feralas: bring the amulet to |cffffd100Rexxar|r",
+          note = "Same patrol as before: run north from the Twin Colossals if he isn't there." },
+        { kind = "accept", quest = 6602, map = FERALAS, x = 46.4, y = 18.2, targets = { "Rexxar" },
+          text = "Accept |cffffd100Blood of the Black Dragon Champion|r" },
+
+        -- UBRS run 3
+        { kind = "complete", quest = 6602, targets = { "General Drakkisath" },
+          text = "UBRS run 3: kill |cffffd100General Drakkisath|r, loot his blood",
+          note = "Also his 3 Reals and the weekly item." },
+        { kind = "turnin", quest = 6602, map = FERALAS, x = 46.4, y = 18.2, targets = { "Rexxar" },
+          text = "Rexxar: turn in for the |cffffd100Drakefire Amulet|r",
+          note = "Keep it in your bags: that's your Onyxia key." },
+    },
+}

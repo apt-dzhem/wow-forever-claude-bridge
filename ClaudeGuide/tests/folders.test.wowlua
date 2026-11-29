@@ -1,0 +1,62 @@
+import test, expect from "wowlua:test"
+import tree, counts from "/folders"
+import retired, finished from "/progress"
+import type Guide from "/types"
+import fakeWorld from "./helpers"
+
+local function guide(id: string, quest: number, folder: string?, oneTime: boolean?): Guide
+    return { id = id, title = id, folder = folder, oneTime = oneTime,
+             steps = { { kind = "turnin", quest = quest, text = "Turn in" } } }
+end
+
+@test("guides with a folder nest under it, the rest stay at the top in order")
+local function nesting()
+    fakeWorld()
+    local list = {
+        guide("a", 1),
+        guide("onyxia", 2, "Endgame/Attunements"),
+        guide("bis", 3, "Endgame/Gear"),
+        guide("mc", 4, "Endgame/Attunements"),
+        guide("b", 5),
+    }
+    local root = tree(list)
+    expect(#root.guides).toBe(2)
+    expect(root.guides[1].id).toBe("a")
+    expect(root.guides[2].id).toBe("b")
+    expect(#root.folders).toBe(1)
+    local endgame = root.folders[1]
+    expect(endgame.path).toBe("Endgame")
+    expect(#endgame.folders).toBe(2)
+    expect(endgame.folders[1].path).toBe("Endgame/Attunements")
+    expect(#endgame.folders[1].guides).toBe(2)
+    expect(endgame.folders[2].name).toBe("Gear")
+end
+
+@test("a folder counts its finished guides, subfolders included")
+local function counting()
+    local w = fakeWorld()
+    local list = {
+        guide("onyxia", 2, "Endgame/Attunements"),
+        guide("mc", 4, "Endgame/Attunements"),
+        guide("bis", 3, "Endgame/Gear"),
+    }
+    w.done[2] = true
+    w.done[3] = true
+    local done, total = counts(tree(list).folders[1])
+    expect(done).toBe(2)
+    expect(total).toBe(3)
+end
+
+@test("a finished one-time guide stays listed with a tick inside a folder, and drops out outside one")
+local function keepsFinished()
+    local w = fakeWorld()
+    local inFolder = guide("onyxia", 2, "Endgame/Attunements", true)
+    local loose = guide("errand", 2, nil, true)
+    w.done[2] = true
+    expect(finished(inFolder)).toBe(true)
+    expect(retired(inFolder)).toBe(false)
+    expect(retired(loose)).toBe(true)
+    local root = tree({ inFolder, loose })
+    expect(#root.guides).toBe(0)
+    expect(#root.folders[1].folders[1].guides).toBe(1)
+end
