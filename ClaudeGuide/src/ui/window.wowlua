@@ -12,6 +12,7 @@ import available as routeAvailable, destination as routeDest from "/route"
 import onQuest, itemCount, itemName, questTitle from "/quest"
 import counting from "/kills"
 import ACCENT, DONE_ICON, KINDS, STATES, Flat, FlatButton, IconButton, setTex, setStepIcon, cardChrome from "./style"
+import WINDOW_W as W, PAD, CARD_W, TEXT_W, LIST_W from "./style"
 
 import useButton from "./useitem"
 import targetButton, placeChips, chipWidth, measurer, followChips, commonPrefix, CHIP_HEIGHT from "./targetbtn"
@@ -28,22 +29,18 @@ import after from "wowlua:timer"
 import event, bucket from "wowlua:events"
 import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 import stepQuest, isDungeon from "/questinfo"
-import effortText, shortProgress, cardLines, findName, openColor from "./cardtext"
-import type LineSpec from "./cardtext"
+import effortText, shortProgress, cardLines, findName from "./cardtext"
+import LineList from "./linelist"
+import type LineRow from "./linelist"
 import * as welcome from "./welcome"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
 
-const W = 340
-const PAD = 10
 const NEXT_W = 76   -- the header's Next guide button
 const ROW_H = 20
 const LIST_H = 200
 const GOALS_MAX_H = 430
-const TEXT_W = W - 2 * PAD - 24
-const CARD_W = W - 2 * PAD
-const LIST_W = W - 2 * PAD - 22
 
 -- ---------------------------------------------------------------------------
 -- Step list rows
@@ -409,14 +406,6 @@ end
 -- The window
 -- ---------------------------------------------------------------------------
 
-interface LineRow
-    frame: Frame
-    a: FontString       -- the whole line, or the part before the link
-    b: FontString       -- the part after the link
-    hl: Texture         -- hover highlight on a line that opens its quest
-    quest?: number
-end
-
 class StepCard extends Frame
     accent: Texture
     icon: Texture
@@ -427,7 +416,8 @@ class StepCard extends Frame
     flow: Flow                  -- the step's text when names in it are target links
     effort: FontString
     sync: FontString
-    lineRows: LineRow[] = {}    -- objectives and the rest of an any-order group, names as links
+    lineList: LineList          -- objectives and the rest of an any-order group, names as links
+    lineRows: LineRow[]         -- its rows
     spots: ChipSpot[] = {}      -- where this card's target links go
     loc: FontString
     routeIcon: IconButton       -- Mapzeroth plans the trip there
@@ -459,6 +449,8 @@ class StepCard extends Frame
         self.text = self:wrapped("GameFontHighlight")
         self.text:SetPoint("TOPLEFT", 12, -32)
         self.flow = Flow.new(self, "GameFontHighlight")
+        self.lineList = LineList.new(self)
+        self.lineRows = self.lineList.rows
         self.effort = self:wrapped("GameFontNormalSmall")
         self.effort:SetTextColor(0.69, 0.72, 0.78)
         self.sync = self:wrapped("GameFontNormalSmall")
@@ -600,92 +592,6 @@ class StepCard extends Frame
         return math.max(26, 8 + (row + 1) * 15 + 3)
     end
 
-    -- the line rows from `y` down (6 px gap; another before the group's lines from `firstTogether`
-    -- on), the links' spots added to self.spots; rows not needed are hidden. Returns the new y.
-    function drawLines(specs: LineSpec[], y: number, firstTogether: number): number
-        local measure = measurer()
-        for k, spec in ipairs(specs) do
-            local r = self.lineRows[k]
-            if not r then
-                local f = CreateFrame("Frame", nil, self)
-                local a = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                local b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-                a:SetJustifyH("LEFT")
-                b:SetJustifyH("LEFT")
-                local hl = f:CreateTexture(nil, "BACKGROUND")
-                hl:SetPoint("TOPLEFT", -3, 1)
-                hl:SetPoint("BOTTOMRIGHT", 3, -1)
-                hl:SetColorTexture(1, 1, 1, 0.07)
-                hl:Hide()
-                local made: LineRow = { frame = f, a = a, b = b, hl = hl }
-                -- a line of a quest in the log opens it in the quest log
-                enableLinks(f)
-                f:SetScript("OnMouseUp", function(_, button: string)
-                    local q = hoveredQuest(f) ?? made.quest
-                    if button == "LeftButton" and q then openLinked(q) end
-                end)
-                f:SetScript("OnEnter", function()
-                    if not made.quest then return end
-                    hl:Show()
-                    GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
-                    GameTooltip:AddLine(questTitle(made.quest), 1, 0.82, 0)
-                    GameTooltip:AddLine("Click to open it in the quest log", 0.8, 0.8, 0.8)
-                    GameTooltip:Show()
-                end)
-                f:SetScript("OnLeave", function()
-                    hl:Hide()
-                    GameTooltip:Hide()
-                end)
-                r = made
-                self.lineRows[k] = r
-            end
-            local row = r :: LineRow
-            -- only quests in the log open (and never under a link: its target chip takes the click)
-            row.quest = (spec.quest and not spec.link and onQuest(spec.quest)) and spec.quest or nil
-            row.frame:EnableMouse(row.quest ~= nil)
-            if not row.quest then row.hl:Hide() end
-            local gap = (k == 1 or k == firstTogether) and 6 or 0
-            row.frame:ClearAllPoints()
-            row.frame:SetPoint("TOPLEFT", 12, -(y + gap))
-            row.a:ClearAllPoints()
-            local h: number
-            local name = spec.link
-            local i, j = nil :: number?, nil :: number?
-            if name then i, j = findName(spec.text, name) end
-            if name and i and j then
-                -- before the name, the name as a link (a target chip over it), after it
-                local pre = string.sub(spec.text, 1, i - 1)
-                local post = openColor(pre) .. string.sub(spec.text, j + 1)
-                row.a:SetWordWrap(false)
-                row.a:SetText(linkQuests(pre, app.current()))
-                local pw = math.ceil(row.a:GetStringWidth())
-                row.a:SetWidth(math.max(pw, 1))
-                row.a:SetPoint("LEFT", row.frame, "LEFT", 0, 0)
-                local cw = chipWidth(measure, name)
-                row.b:ClearAllPoints()
-                row.b:SetPoint("LEFT", row.frame, "LEFT", pw + cw, 0)
-                row.b:SetWidth(math.max(10, TEXT_W - pw - cw))
-                row.b:SetWordWrap(false)
-                row.b:SetText(linkQuests(post, app.current()))
-                row.b:Show()
-                h = CHIP_HEIGHT
-                self.spots[#self.spots + 1] = { name = name, anchor = row.frame, x = pw, width = cw }
-            else
-                row.a:SetWordWrap(true)
-                row.a:SetWidth(TEXT_W)
-                row.a:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
-                row.a:SetText(linkQuests(spec.text, app.current(), spec.ref))
-                row.b:Hide()
-                h = row.a:GetStringHeight() + 3
-            end
-            row.frame:SetSize(TEXT_W, h)
-            row.frame:Show()
-            y += gap + h
-        end
-        for k = #specs + 1, #self.lineRows do self.lineRows[k].frame:Hide() end
-        return y
-    end
-
     -- fills the card for step `ei` (STEP `num` in the list) and returns its height
     function show(g: Guide, ei: number, num: number): number
         local s = (g.steps ?? {})[ei]
@@ -749,7 +655,7 @@ class StepCard extends Frame
             else
                 self.sync:Hide()
             end
-            y = self:drawLines(specs, y, lines.firstTogether)
+            y = self.lineList:draw(specs, y, lines.firstTogether, self.spots)
             -- mobs no text names: one link that takes whichever of them is around (they all count
             -- the same, like any Centipaar for insect parts)
             local rest: string[] = {}
@@ -815,7 +721,7 @@ class StepCard extends Frame
             y += self.text:GetStringHeight()
             self.effort:Hide()
             self.sync:Hide()
-            self:drawLines({}, y, 1)
+            self.lineList:draw({}, y, 1, self.spots)
             self.loc:Hide()
             self.pinIcon:Hide()
             self.routeIcon:Hide()

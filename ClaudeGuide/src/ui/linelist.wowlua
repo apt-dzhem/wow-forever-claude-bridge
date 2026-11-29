@@ -1,0 +1,115 @@
+-- The lines under a step card's text, one row each: a line of a quest in the log opens it, and a
+-- mob's name in a line is its target link (a gap in the line, with a name link laid over it).
+import * as app from "/app"
+import onQuest, questTitle from "/quest"
+import chipWidth, measurer, CHIP_HEIGHT from "./targetbtn"
+import type ChipSpot from "./targetbtn"
+import findName, openColor from "./cardtext"
+import type LineSpec from "./cardtext"
+import linkQuests, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+import TEXT_W from "./style"
+
+export interface LineRow
+    frame: Frame
+    a: FontString       -- the whole line, or the part before the link
+    b: FontString       -- the part after the link
+    hl: Texture         -- hover highlight on a line that opens its quest
+    quest?: number
+end
+
+-- a row on `owner`; it opens its quest when it has one (`quest`)
+local function newRow(owner: Frame): LineRow
+    local f = CreateFrame("Frame", nil, owner)
+    local a = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    local b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    a:SetJustifyH("LEFT")
+    b:SetJustifyH("LEFT")
+    local hl = f:CreateTexture(nil, "BACKGROUND")
+    hl:SetPoint("TOPLEFT", -3, 1)
+    hl:SetPoint("BOTTOMRIGHT", 3, -1)
+    hl:SetColorTexture(1, 1, 1, 0.07)
+    hl:Hide()
+    local row: LineRow = { frame = f, a = a, b = b, hl = hl }
+    -- a line of a quest in the log opens it in the quest log
+    enableLinks(f)
+    f:SetScript("OnMouseUp", function(_, button: string)
+        local q = hoveredQuest(f) ?? row.quest
+        if button == "LeftButton" and q then openLinked(q) end
+    end)
+    f:SetScript("OnEnter", function()
+        if not row.quest then return end
+        hl:Show()
+        GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(questTitle(row.quest), 1, 0.82, 0)
+        GameTooltip:AddLine("Click to open it in the quest log", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end)
+    f:SetScript("OnLeave", function()
+        hl:Hide()
+        GameTooltip:Hide()
+    end)
+    return row
+end
+
+export class LineList
+    owner: Frame
+    rows: LineRow[] = {}
+
+    constructor(owner: Frame)
+        self.owner = owner
+    end
+
+    -- The rows for `specs` from `y` down (6 px gap; another before the group's lines from
+    -- `firstTogether` on), the links' spots added to `spots`; rows not needed are hidden. Returns
+    -- the new y.
+    function draw(specs: LineSpec[], y: number, firstTogether: number, spots: ChipSpot[]): number
+        local measure = measurer()
+        for k, spec in ipairs(specs) do
+            self.rows[k] = self.rows[k] ?? newRow(self.owner)
+            local row = self.rows[k]
+            -- only quests in the log open (and never under a link: its target chip takes the click)
+            row.quest = (spec.quest and not spec.link and onQuest(spec.quest)) and spec.quest or nil
+            row.frame:EnableMouse(row.quest ~= nil)
+            if not row.quest then row.hl:Hide() end
+            local gap = (k == 1 or k == firstTogether) and 6 or 0
+            row.frame:ClearAllPoints()
+            row.frame:SetPoint("TOPLEFT", 12, -(y + gap))
+            row.a:ClearAllPoints()
+            local h: number
+            local name = spec.link
+            local i, j = nil :: number?, nil :: number?
+            if name then i, j = findName(spec.text, name) end
+            if name and i and j then
+                -- before the name, the name as a link (a target chip over it), after it
+                local pre = string.sub(spec.text, 1, i - 1)
+                local post = openColor(pre) .. string.sub(spec.text, j + 1)
+                row.a:SetWordWrap(false)
+                row.a:SetText(linkQuests(pre, app.current()))
+                local pw = math.ceil(row.a:GetStringWidth())
+                row.a:SetWidth(math.max(pw, 1))
+                row.a:SetPoint("LEFT", row.frame, "LEFT", 0, 0)
+                local cw = chipWidth(measure, name)
+                row.b:ClearAllPoints()
+                row.b:SetPoint("LEFT", row.frame, "LEFT", pw + cw, 0)
+                row.b:SetWidth(math.max(10, TEXT_W - pw - cw))
+                row.b:SetWordWrap(false)
+                row.b:SetText(linkQuests(post, app.current()))
+                row.b:Show()
+                h = CHIP_HEIGHT
+                spots[#spots + 1] = { name = name, anchor = row.frame, x = pw, width = cw }
+            else
+                row.a:SetWordWrap(true)
+                row.a:SetWidth(TEXT_W)
+                row.a:SetPoint("TOPLEFT", row.frame, "TOPLEFT", 0, 0)
+                row.a:SetText(linkQuests(spec.text, app.current(), spec.ref))
+                row.b:Hide()
+                h = row.a:GetStringHeight() + 3
+            end
+            row.frame:SetSize(TEXT_W, h)
+            row.frame:Show()
+            y += gap + h
+        end
+        for k = #specs + 1, #self.rows do self.rows[k].frame:Hide() end
+        return y
+    end
+end
