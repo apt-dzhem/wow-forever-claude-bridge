@@ -1,0 +1,161 @@
+-- The Spawns button (shown while you target a mob) and /spawns.
+import slash from "wowlua:slash"
+import print from "wowlua:log"
+import onLogin from "wowlua:lifecycle"
+import event from "wowlua:events"
+import mark, markItem, clear, marked from "/spawns"
+
+import db from "/db"
+import * as route from "/route"
+
+-- the NPC id in a creature GUID: Creature-0-serverID-instanceID-zoneUID-npcID-spawnUID
+local function npcIdOf(unit: string): number?
+    local guid = UnitGUID(unit)
+    if not guid or (issecretvalue and issecretvalue(guid)) then return nil end
+    local id = string.match(guid :: string, "^%a+%-%d+%-%d+%-%d+%-%d+%-(%d+)")
+    return id and tonumber(id)
+end
+
+export function markTarget(): boolean
+    if not UnitExists("target") then
+        print("target a mob first (or /spawns <name>).")
+        return false
+    end
+    local name = UnitName("target")
+    if not name or (issecretvalue and issecretvalue(name)) then
+        print("can't read the target right now, try out of combat.")
+        return false
+    end
+    if UnitIsPlayer("target") then
+        print("that's a player.")
+        return false
+    end
+    return mark(name :: string, npcIdOf("target"))
+end
+
+class SpawnsButton extends Button
+    constructor()
+        super("MobSpawnsButton", UIParent)
+        self:SetSize(74, 22)
+        self:SetFrameStrata("MEDIUM")
+        self:SetClampedToScreen(true)
+        self:SetMovable(true)
+        self:RegisterForDrag("LeftButton")
+        self:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local bg = self:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.08, 0.09, 0.12, 0.85)
+        local icon = self:CreateTexture(nil, "ARTWORK")
+        icon:SetTexture("Interface\\COMMON\\Indicator-Red")
+        icon:SetSize(14, 14)
+        icon:SetPoint("LEFT", 5, 0)
+        local text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        text:SetPoint("LEFT", icon, "RIGHT", 4, 0)
+        text:SetText("Spawns")
+        self:Hide()
+    end
+
+    function place()
+        self:ClearAllPoints()
+        local p = db.pos
+        if p then
+            self:SetPoint(p.point :: FramePoint, UIParent, p.rel :: FramePoint, p.x, p.y)
+        else
+            self:SetPoint("TOPLEFT", TargetFrame, "BOTTOMLEFT", 60, 8)
+        end
+    end
+
+    @script("OnDragStart")
+    function dragStart()
+        if IsShiftKeyDown() then self:StartMoving() end
+    end
+
+    @script("OnDragStop")
+    function dragStop()
+        self:StopMovingOrSizing()
+        local point, _, rel, x, y = self:GetPoint()
+        db.pos = { point = point, rel = rel, x = x, y = y }
+    end
+
+    @script("OnClick")
+    function clicked(button: string)
+        if button == "RightButton" then clear() else markTarget() end
+    end
+
+    @script("OnEnter")
+    function tip()
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("MobSpawns")
+        GameTooltip:AddLine("Click: mark every spawn of your target on the map.", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Right-click: clear the marks. Shift-drag: move.", 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+local button: SpawnsButton? = nil
+
+local function refresh()
+    local b = button
+    if not b then return end
+    local show = UnitExists("target") and not UnitIsPlayer("target")
+    if show then b:Show() else b:Hide() end
+end
+
+@onLogin
+local function start()
+    local b = SpawnsButton()
+    b:place()
+    button = b
+    refresh()
+end
+
+@event("PLAYER_TARGET_CHANGED")
+local function targetChanged()
+    refresh()
+end
+
+export function run(msg: string)
+    msg = string.match(msg, "^%s*(.-)%s*$") ?? ""
+    local cmd = string.lower(msg)
+    if cmd == "" then
+        markTarget()
+    elseif cmd == "clear" then
+        clear()
+    elseif cmd == "list" then
+        if #marked == 0 then return print("nothing marked.") end
+        for _, m in ipairs(marked) do print(`|cffffd100{m.name}|r: {#m.spawns} spawns`) end
+    elseif cmd == "reset" then
+        db.pos = nil
+        if button then (button :: SpawnsButton):place() end
+        print("button moved back under the target frame.")
+    elseif cmd == "farm" then
+        route.toggle()
+    elseif cmd == "next" or cmd == "skip" then
+        route.skip()
+    elseif cmd == "fresh" then
+        route.reset()
+        print("all spawns unchecked.")
+    elseif string.match(cmd, "^timer %d+$") then
+        route.setTimer(tonumber(string.match(cmd, "%d+")) :: number)
+    elseif cmd == "help" then
+        print("/spawns marks your target, /spawns <mob or item name> (or shift-click an item link), /spawns list, /spawns clear, /spawns farm (arrow on/off), /spawns skip, /spawns timer <seconds>, /spawns fresh, /spawns reset (button position).")
+    else
+        -- a shift-clicked item link marks the mobs that drop it
+        local itemId = string.match(msg, "|Hitem:(%d+)")
+        if itemId then
+            if not markItem(tonumber(itemId) :: number) then print("nothing drops that item.") end
+        else
+            mark(msg, nil)
+        end
+    end
+end
+
+@slash("/spawns", "/mobspawns")
+local function command(msg: string)
+    run(msg)
+end

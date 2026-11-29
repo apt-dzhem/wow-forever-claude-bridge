@@ -1,0 +1,95 @@
+-- Mapzeroth (MIT, optional): door-to-door travel routes by flight paths, zeppelins, boats and
+-- hearth, through its public API (MapzerothAPI.RouteTo / TimeTo). Without it installed every
+-- function here is a no-op and the guide works as before.
+import type Guide, Step from "/types"
+import isTravel from "/progress"
+import print from "wowlua:log"
+
+interface Point
+    mapID: number
+    x: number
+    y: number
+    name?: string
+end
+
+local function api(): any
+    return (_G :: any).MapzerothAPI
+end
+
+export function available(): boolean
+    local a = api()
+    return a ~= nil and type(a.RouteTo) == "function"
+end
+
+-- The step a route should head for: the step itself, or for a travel step (fly, zeppelin, ride)
+-- the first real stop after it, since Mapzeroth plans the travel itself.
+export function destination(g: Guide, i: number): Step?
+    local steps = g.steps ?? {}
+    local j = i
+    while steps[j] and isTravel(steps[j]) do j += 1 end
+    local s = steps[j]
+    if s and s.map and s.x and s.y then return s end
+    s = steps[i]                                  -- no located stop after it: the travel spot itself
+    if s and s.map and s.x and s.y then return s end
+    return nil
+end
+
+local function plain(text: string?): string?
+    if not text then return nil end
+    return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+end
+
+-- Asks Mapzeroth for the quickest trip to a step and starts it. Returns false and why when it can't.
+export function routeTo(s: Step?): (boolean, string?)
+    if not available() then return false, "Mapzeroth isn't installed" end
+    if not (s and s.map and s.x and s.y) then return false, "this step has no place" end
+    local name = plain(s.text) ?? "ClaudeGuide"
+    if #name > 60 then name = name:sub(1, 57) .. "..." end
+    local point: Point = { mapID = s.map, x = s.x / 100, y = s.y / 100, name = name }
+    local ok, why = api().RouteTo(point, name, { start = true })
+    return ok == true, why
+end
+
+export function routeCurrent(g: Guide?, idx: number?)
+    if not g or not idx then return end
+    local ok, why = routeTo(destination(g, idx))
+    if not ok then print(`can't route: {why ?? "unknown"}.`) end
+end
+
+-- Seconds to each step by the quickest route Mapzeroth knows (nil where it can't tell, or without
+-- Mapzeroth). One route search per call: callers cache.
+export function timesTo(list: Step[]): { [number]: number }?
+    if not available() or type(api().TimeTo) ~= "function" then return nil end
+    local points: Point[] = {}
+    for i, s in ipairs(list) do
+        if not (s.map and s.x and s.y) then return nil end
+        points[i] = { mapID = s.map, x = s.x / 100, y = s.y / 100 }
+    end
+    if #points == 0 then return nil end
+    local times = api().TimeTo(points)
+    if type(times) ~= "table" then return nil end
+    return times :: any
+end
+
+-- Mapzeroth's navigator is up: its arrow leads, ours steps aside.
+export function navigating(): boolean
+    local nav = (_G :: any).MapzerothRebuildNavigator
+    return available() and nav ~= nil and nav:IsShown() == true
+end
+
+-- A new step in another zone: start Mapzeroth's trip there by itself, once per step (Stop on its
+-- navigator sticks; the Route button asks again).
+local lastAuto = ""
+
+export function autoRoute(g: Guide?, idx: number?)
+    if not (g and idx and available()) then return end
+    if IsInInstance() then return end
+    local dest = destination(g, idx)
+    if not dest then return end
+    local here = C_Map.GetBestMapForUnit("player")
+    if not here or dest.map == here then return end
+    local key = `{g.id}:{idx}`
+    if key == lastAuto then return end
+    lastAuto = key
+    routeTo(dest)
+end

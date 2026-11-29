@@ -1,0 +1,237 @@
+-- Where the arrow points: positions, distances, checkpoints, any-order groups and checklist spots.
+import type Guide, Goal, Step, Spot, Target, Via from "/types"
+import progress, stepDone, goalState, isChecklist from "/progress"
+import questTitle, objDone, itemCount from "/quest"
+import timesTo from "/route"
+import print from "wowlua:log"
+
+-- ---------------------------------------------------------------------------
+-- Positions
+-- ---------------------------------------------------------------------------
+
+interface Place
+    map?: number
+    x?: number
+    y?: number
+end
+
+local function worldPos(map: number, x: number, y: number): (number?, number?, number?)
+    local cont, pos = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
+    if not (cont and pos) then return nil, nil, nil end
+    return cont, pos.x, pos.y
+end
+
+local function playerWorld(): (number?, number?, number?)
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then return nil, nil, nil end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return nil, nil, nil end
+    local x, y = pos:GetXY()
+    return worldPos(map, x, y)
+end
+
+-- Yards to a place and the arrow's rotation (0 = straight ahead), or nil without a position
+-- (inside instances, or on another continent).
+export function heading(s: Place?): (number?, number?)
+    if not (s and s.map and s.x and s.y) then return nil, nil end
+    local tc, tx, ty = worldPos(s.map, s.x / 100, s.y / 100)
+    local pc, px, py = playerWorld()
+    if not (tc and pc and tx and ty and px and py) or tc ~= pc then return nil, nil end
+    local north, west = tx - px, ty - py  -- world x points north, world y points west
+    local dist = math.sqrt(north * north + west * west)
+    local facing = GetPlayerFacing()
+    local rot: number? = nil
+    if facing then rot = math.atan2(west, north) - facing end
+    return dist, rot
+end
+
+export function mapName(map: number): string
+    local info = C_Map.GetMapInfo(map)
+    return info and info.name or `map {map}`
+end
+
+-- ---------------------------------------------------------------------------
+-- Checkpoints (Step.via)
+-- ---------------------------------------------------------------------------
+
+local viaCache: { [Via]: Target } = setmetatable({}, { __mode = "k" })
+
+export function viaTarget(s: Step, k: number): Target?
+    local v = s.via and s.via[k]
+    if not v then return nil end
+    local t = viaCache[v]
+    if not t then
+        local total = #(s.via ?? {})
+        t = {
+            map = v.map ?? s.map ?? 0, x = v.x, y = v.y, radius = v.radius ?? 15,
+            kind = "via", isVia = true, n = k, total = total, label = v.text,
+            text = `Checkpoint {k}/{total}: {v.text ?? s.text}`,
+        }
+        viaCache[v] = t
+    end
+    return t
+end
+
+local function viaPoint(g: Guide, idx: number): Target?
+    local s = (g.steps ?? {})[idx]
+    if not (s and s.via) then return nil end
+    return viaTarget(s, (progress(g).via[idx] ?? 0) + 1)
+end
+
+-- ---------------------------------------------------------------------------
+-- Any-order groups (Step.group): the step to show is the nearest unfinished one
+-- ---------------------------------------------------------------------------
+
+-- With Mapzeroth: the group's stop by real travel time (flights, zeppelins), worked out once per
+-- set of unfinished stops and zone, since each ask is a whole route search.
+local timeCache: { key: string, best: number? } = { key = "" }
+
+local function quickest(g: Guide, first: number): number?
+    local steps = g.steps ?? {}
+    local idx: number[] = {}
+    local list: Step[] = {}
+    local i = first
+    while steps[i] and steps[i].group == steps[first].group do
+        if not stepDone(g, i) then
+            idx[#idx + 1] = i
+            list[#list + 1] = steps[i]
+        end
+        i += 1
+    end
+    if #idx < 2 then return idx[1] end
+    local key = `{g.id}:{table.concat(idx, ",")}:{C_Map.GetBestMapForUnit("player") ?? 0}`
+    if timeCache.key == key then return timeCache.best end
+    local times = timesTo(list)
+    local best: number? = nil
+    local bestT: number? = nil
+    if times then
+        for k, n in ipairs(idx) do
+            local t = times[k]
+            if t and (not bestT or t < bestT) then best, bestT = n, t end
+        end
+    end
+    timeCache.key, timeCache.best = key, best
+    return best
+end
+
+export function effective(g: Guide): number
+    local p = progress(g)
+    local steps = g.steps ?? {}
+    local first = steps[p.cur]
+    if not (first and first.group) then return p.cur end
+    local quick = quickest(g, p.cur)
+    if quick then return quick end
+    local best: number? = nil
+    local bestD: number? = nil
+    local i = p.cur
+    while steps[i] and steps[i].group == first.group do
+        if not stepDone(g, i) then
+            local d = heading(steps[i])
+            if not best or (d and (not bestD or d < bestD)) then best, bestD = i, d end
+        end
+        i += 1
+    end
+    return best ?? p.cur
+end
+
+export function groupLeft(g: Guide, idx: number): number
+    local steps = g.steps ?? {}
+    local s = steps[idx]
+    if not (s and s.group) then return 0 end
+    local n, i = 0, progress(g).cur
+    while steps[i] and steps[i].group == s.group do
+        if not stepDone(g, i) then n += 1 end
+        i += 1
+    end
+    return n
+end
+
+-- ---------------------------------------------------------------------------
+-- Checklist spots (Goal.spots)
+-- ---------------------------------------------------------------------------
+
+local spotCache: { [Spot]: Target } = setmetatable({}, { __mode = "k" })
+
+local function spotDone(goal: Goal, sp: Spot): boolean
+    if sp.obj then return objDone(goal.quest, sp.obj) end
+    if sp.item then return itemCount(sp.item) >= (sp.count ?? 1) end
+    return false
+end
+
+local function spotTarget(goal: Goal, sp: Spot): Target
+    local t = spotCache[sp]
+    if not t then
+        t = { map = sp.map ?? 0, x = sp.x, y = sp.y, radius = sp.radius ?? 20, kind = "go",
+              text = sp.text ?? questTitle(goal.quest, goal.title) }
+        spotCache[sp] = t
+    end
+    return t
+end
+
+-- the nearest unfinished spot of any quest in progress
+local function nearestSpot(g: Guide): Target?
+    local best: Target? = nil
+    local bestD: number? = nil
+    for _, goal in ipairs(g.goals ?? {}) do
+        if goal.spots and goalState(goal) == "active" then
+            for _, sp in ipairs(goal.spots) do
+                local held = sp.needs ~= nil and itemCount(sp.needs) == 0
+                if not spotDone(goal, sp) and not held then
+                    local t = spotTarget(goal, sp)
+                    local d = heading(t)
+                    if d and (not bestD or d < bestD) then best, bestD = t, d end
+                end
+            end
+        end
+    end
+    return best
+end
+
+-- ---------------------------------------------------------------------------
+-- The arrow's target
+-- ---------------------------------------------------------------------------
+
+local goalTargets: { [Goal]: Target } = setmetatable({}, { __mode = "k" })
+
+local function goalTarget(goal: Goal, turnin: boolean): Target?
+    local map, x, y = goal.map, goal.x, goal.y
+    if turnin then map, x, y = goal.tmap, goal.tx, goal.ty end
+    if not (map and x and y) then return nil end
+    local t = goalTargets[goal] ?? { map = 0, x = 0, y = 0, text = "", kind = "", radius = 10 }
+    goalTargets[goal] = t
+    t.map, t.x, t.y = map, x, y
+    t.kind = turnin and "turnin" or "accept"
+    t.text = `{turnin and "Turn in" or "Pick up"} {questTitle(goal.quest, goal.title)}`
+    return t
+end
+
+-- A steps guide points at the current step (or its next checkpoint). A checklist points at
+-- the nearest spot of a quest in progress, then a turn-in, then a pickup.
+export function target(g: Guide?): (Step | Target)?
+    if not g then return nil end
+    if not isChecklist(g) then
+        local ei = effective(g)
+        return viaPoint(g, ei) ?? (g.steps ?? {})[ei]
+    end
+    local spot = nearestSpot(g)
+    if spot then return spot end
+    local pickup: Goal? = nil
+    for _, goal in ipairs(g.goals ?? {}) do
+        local st = goalState(goal)
+        if st == "ready" and goal.tmap then return goalTarget(goal, true) end
+        if st == "missing" and goal.map and not pickup then pickup = goal end
+    end
+    return pickup and goalTarget(pickup, false)
+end
+
+-- Posts a map-pin link in chat; clicking it lets Blizzard place the pin itself.
+-- Never call C_Map.SetUserWaypoint or C_SuperTrack setters from here: they run Blizzard's map pin
+-- code inside the addon's call and taint it, and the game then blocks a later Blizzard-only
+-- action and blames ClaudeGuide ("blocked from an action only available to the Blizzard UI").
+export function pin(s: Place?, label: string?)
+    if not (s and s.map and s.x and s.y) then return end
+    local link = string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r", s.map,
+        math.floor(s.x * 100 + 0.5), math.floor(s.y * 100 + 0.5), MAP_PIN_HYPERLINK)
+    local where = string.format("%s %.1f, %.1f", mapName(s.map), s.x, s.y)
+    print(`{link} {label ?? ""} |cff8890a0{where} (click the link to pin it)|r`)
+end

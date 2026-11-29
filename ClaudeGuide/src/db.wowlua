@@ -1,0 +1,89 @@
+-- Saved settings and progress (ClaudeGuideDB). Usable from @onLoad on.
+import * as saved from "wowlua:saved"
+import onLoad from "wowlua:lifecycle"
+
+export interface Point
+    point: string
+    rel: string
+    x: number
+    y: number
+end
+
+export interface Progress
+    cur: number
+    done: { [number]: boolean }
+    via: { [number]: number }   -- step index -> last checkpoint reached
+end
+
+export type AutoQuestMode = "guide" | "all" | "off"
+
+export interface Settings
+    current?: string            -- id of the open guide
+    shown: boolean              -- window open
+    compact: boolean            -- window folded to the current card
+    pos?: Point
+    arrowPos?: Point
+    arrow: boolean              -- floating arrow on
+    arrowLocked: boolean
+    autoPin: boolean            -- pin each step on the map
+    autoQuest: AutoQuestMode
+    progress: { [string]: Progress }
+    seen: { [string]: boolean } -- guide ids already announced
+    zonePrev?: string           -- guide to return to after an autoZone checklist
+    zoneGuide?: string
+    blocked: BlockedAction[]    -- actions the game blocked and blamed on ClaudeGuide
+    roomsSeen?: { [string]: string[] } -- instance name -> room (subzone) names in the order first seen
+    reminderLog?: string[]      -- the last reminders that fired (newest last), to look back at a run
+end
+
+export interface BlockedAction
+    event: string
+    func: string
+    time: string
+    zone: string
+    combat: boolean
+    stack: string
+end
+
+-- The plain-Lua version stored positions as { point, rel, x, y } arrays and progress without
+-- the via table. Safe to run on data that's already in the new shape.
+export function upgrade(old: any)
+    for _, key in ipairs({ "pos", "arrowPos" }) do
+        local p = old[key]
+        if type(p) == "table" and p[1] ~= nil then
+            old[key] = { point = p[1], rel = p[2], x = p[3], y = p[4] }
+        end
+    end
+    for _, p in pairs(old.progress or {}) do
+        if type(p) == "table" then
+            p.done = p.done or {}
+            p.via = p.via or {}
+        end
+    end
+end
+
+export local db = saved.bind("ClaudeGuideDB", {
+    version = 2,
+    defaults = {
+        shown = false,
+        compact = false,
+        arrow = true,
+        arrowLocked = false,
+        autoPin = true,
+        autoQuest = "guide",
+        progress = {},
+        seen = {},
+        blocked = {},
+    } :: Settings,
+    migrate = { [2] = upgrade },
+})
+
+export function isLoaded(): boolean
+    return saved.handle(db):isLoaded()
+end
+
+-- also at load, in case data from before versioning isn't migrated
+@onLoad
+local function repair()
+    upgrade(db)
+end

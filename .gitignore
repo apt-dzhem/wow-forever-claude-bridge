@@ -4,3 +4,8 @@ __pycache__/
 # personal files, not part of the project
 forever-duo-guide.html
 *.lua.bak
+dist/
+# personal game data and tool output, never pushed
+ClaudeBridge-SavedVariables-backup-*.lua
+*-next-moves.html
+.playwright-mcp/

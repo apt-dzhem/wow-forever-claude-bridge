@@ -1,0 +1,99 @@
+-- The "target" button on a kill step: a secure button that targets the step's mob by name when
+-- it is in range. Like the use-item button it is parented to UIParent and placed over the card at
+-- screen coordinates, out of combat only (see ./useitem for why).
+import outOfCombat from "wowlua:combat"
+import after from "wowlua:timer"
+import BTN_BG, Flat from "./style"
+
+const ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
+-- Marking goes through a hidden secure button: a /run line in the macro is tainted, and this
+-- client blocks SetRaidTarget from it ("ForceTaint_Strong has been blocked"). The Blizzard
+-- "raidtarget" action with "set" puts the cross on the target and never toggles it off.
+export const MARK = "/click ClaudeGuideMark"
+
+local markButton = CreateFrame("Button", "ClaudeGuideMark", UIParent, "SecureActionButtonTemplate")
+markButton:RegisterForClicks("AnyUp", "AnyDown")
+markButton:SetAttribute("useOnKeyDown", false)   -- /click sends an up-click
+markButton:SetAttribute("type", "raidtarget")
+markButton:SetAttribute("unit", "target")
+markButton:SetAttribute("action", "set")
+markButton:SetAttribute("marker", 7)             -- the cross
+markButton:Hide()
+
+export class TargetButton extends Button
+    names: string[]? = nil
+    icon: Texture
+
+    constructor()
+        super("ClaudeGuideTarget", UIParent, "SecureActionButtonTemplate")
+        self:SetSize(26, 26)
+        self:SetFrameStrata("HIGH")
+        local look = Flat.new(self)
+        look:color(BTN_BG, { 1, 0.35, 0.3, 0.9 })
+        self:RegisterForClicks("AnyUp", "AnyDown")
+        self:SetAttribute("type", "macro")
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetPoint("TOPLEFT", 2, -2)
+        self.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        self.icon:SetTexture(ICON)
+        self:Hide()
+    end
+
+    @script("OnEnter")
+    function tip()
+        local names = self.names
+        if not names then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Target " .. table.concat(names, ", "))
+        GameTooltip:AddLine("Click when it's nearby: targets it and marks it with a cross.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+
+    -- shows the button to the right of `anchor` (`shift` pixels further when the use-item
+    -- button is there too), or hides it without names
+    @outOfCombat
+    function setTargets(names: string[]?, anchor: Frame?, shift: number, inside: number?)
+        self.names = names
+        if not (names and #names > 0 and anchor and anchor:IsVisible()) then
+            self:Hide()
+            return
+        end
+        local lines: string[] = {}
+        for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
+        -- and mark it with the cross (7), without toggling it off when it already has it
+        lines[#lines + 1] = MARK
+        self:SetAttribute("macrotext", table.concat(lines, "\n"))
+        after(0, function() self:place(anchor, shift, inside) end)
+    end
+
+    -- beside `anchor` (`shift` further right), or with `inside` in its top-right corner
+    @outOfCombat
+    function place(anchor: Frame, shift: number, inside: number?)
+        local right, top, bottom = anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
+        if not (self.names and right and top and bottom and anchor:IsVisible()) then
+            self:Hide()
+            return
+        end
+        local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        if inside then
+            self:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", (right - inside) * scale, (top - 6) * scale)
+        else
+            self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (right + 8 + shift) * scale, (top + bottom) / 2 * scale)
+        end
+        self:Show()
+    end
+end
+
+local button: TargetButton? = nil
+
+export function targetButton(): TargetButton
+    button ??= TargetButton.new()
+    return button
+end

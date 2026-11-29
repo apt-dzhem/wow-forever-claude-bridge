@@ -1,0 +1,136 @@
+-- The farm arrow: drag to move, left-click skips the spawn it points at, right-click turns it off.
+import db from "/db"
+
+const TEX = "Interface\\AddOns\\MobSpawns\\media\\arrow"
+const AW = 56
+const WAIFU_TEX = "Interface\\AddOns\\MobSpawns\\media\\waifu"
+const WS = 60
+
+local onSkip: (() -> ())? = nil
+
+-- what a left-click does (the route sets it)
+export function setOnSkip(fn: () -> ())
+    onSkip = fn
+end
+
+class FarmArrow extends Button
+    body: Texture
+    waifu: Texture
+    dist: FontString
+    label: FontString
+
+    constructor()
+        super("MobSpawnsArrow", UIParent)
+        self:SetSize(150, AW + 40 + WS - 14)
+        self:SetFrameStrata("MEDIUM")
+        self:SetClampedToScreen(true)
+        self:SetMovable(true)
+        self:EnableMouse(true)
+        self:RegisterForDrag("LeftButton")
+        self:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        local p = db.arrowPos
+        if p then
+            self:SetPoint(p.point :: FramePoint, UIParent, p.rel :: FramePoint, p.x, p.y)
+        else
+            self:SetPoint("TOP", UIParent, "TOP", 180, -110)
+        end
+        self.body = self:CreateTexture(nil, "ARTWORK")
+        self.body:SetTexture(TEX)
+        self.body:SetSize(AW, AW)
+        self.body:SetPoint("TOP", 0, -(WS - 14))
+        -- she rides the arrow: stays upright while it turns
+        self.waifu = self:CreateTexture(nil, "OVERLAY")
+        self.waifu:SetTexture(WAIFU_TEX)
+        self.waifu:SetSize(WS, WS)
+        self.waifu:SetPoint("BOTTOM", self.body, "TOP", 0, -14)
+        self.dist = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        self.dist:SetPoint("TOP", self.body, "BOTTOM", 0, 0)
+        self.dist:SetTextColor(1, 1, 1)
+        self.dist:SetShadowOffset(1, -1)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.label:SetPoint("TOP", self.dist, "BOTTOM", 0, -2)
+        self.label:SetWidth(170)
+        self.label:SetMaxLines(2)
+        self.label:SetShadowOffset(1, -1)
+        self:Hide()
+    end
+
+    @script("OnDragStart")
+    function dragStart()
+        self:StartMoving()
+    end
+
+    @script("OnDragStop")
+    function dragStop()
+        self:StopMovingOrSizing()
+        local at, _, rel, x, y = self:GetPoint()
+        db.arrowPos = { point = at, rel = rel, x = x, y = y }
+    end
+
+    @script("OnClick")
+    function clicked(button: string)
+        if button == "RightButton" then
+            db.farm = false
+            self:Hide()
+        else
+            local fn = onSkip
+            if fn then fn() end
+        end
+    end
+
+    @script("OnEnter")
+    function tip()
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("MobSpawns farm arrow")
+        GameTooltip:AddLine("Leads to the nearest spawn you haven't checked.", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Click: skip this spawn. Right-click: turn off (/spawns farm).", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("Drag to move.", 0.6, 0.6, 0.65)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+local frame: FarmArrow? = nil
+
+local function get(): FarmArrow
+    frame ??= FarmArrow()
+    return frame :: FarmArrow
+end
+
+export function hide()
+    if frame then (frame :: FarmArrow):Hide() end
+end
+
+-- greyed, pointing nowhere, with a reason
+export function rest(text: string)
+    local a = get()
+    a:Show()
+    a.body:SetRotation(0)
+    a.body:SetVertexColor(0.6, 0.62, 0.68)
+    a.waifu:SetDesaturated(true)
+    a.dist:SetText("")
+    a.label:SetText(text)
+end
+
+-- red when the spawn is ready, grey while everything waits to respawn
+export function point(rot: number?, dist: number, text: string, waiting: boolean)
+    local a = get()
+    a:Show()
+    a.body:SetRotation(rot ?? 0)
+    if waiting then
+        a.body:SetVertexColor(0.6, 0.62, 0.68)
+    else
+        a.body:SetVertexColor(1, 0.35, 0.3)
+    end
+    -- a gentle bob, a happy bounce when you're nearly there
+    local t = GetTime()
+    local bob = dist < 60 and math.abs(math.sin(t * 8)) * 8 or math.sin(t * 2.5) * 2
+    a.waifu:SetPoint("BOTTOM", a.body, "TOP", 0, -14 + bob)
+    a.waifu:SetDesaturated(waiting)
+    a.dist:SetText(string.format("%d yd", dist))
+    a.label:SetText(text)
+end

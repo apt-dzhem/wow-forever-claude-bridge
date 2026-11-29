@@ -1,0 +1,53 @@
+-- "Remind me at level N": a raid-warning alert, a chat line and a map-pin link once you reach the
+-- level, at every login and level-up until the quest is in your log or handed in.
+import onLogin from "wowlua:lifecycle"
+import event from "wowlua:events"
+import after from "wowlua:timer"
+import print from "wowlua:log"
+import questDone, onQuest from "/quest"
+import pin from "/nav"
+
+export interface LevelReminder
+    level: number
+    quest: number
+    text: string
+    map: number
+    x: number
+    y: number
+end
+
+export const levelReminders: LevelReminder[] = {
+    { level = 55, quest = 4903, map = 1418, x = 5.8, y = 47.5,
+      text = "Do |cffffd100Blood and Thunder|r for Warlord Goretooth in Kargath; the note he gives starts |cffffd100Warlord's Command|r (LBRS)" },
+}
+
+-- the reminders due now
+export function due(): LevelReminder[]
+    local lvl = UnitLevel("player")
+    local out: LevelReminder[] = {}
+    for _, r in ipairs(levelReminders) do
+        if lvl >= r.level and not onQuest(r.quest) and not questDone(r.quest) then
+            out[#out + 1] = r
+        end
+    end
+    return out
+end
+
+export function check()
+    for _, r in ipairs(due()) do
+        RaidNotice_AddMessage(RaidWarningFrame, `Level {r.level}: {r.text}`, { r = 1, g = 0.82, b = 0 })
+        PlaySound(SOUNDKIT.RAID_WARNING)
+        print(`level {r.level} reminder: {r.text}.`)
+        pin(r, "")
+    end
+end
+
+@onLogin
+local function atLogin()
+    after(5, check)
+end
+
+@event("PLAYER_LEVEL_UP")
+local function levelled()
+    after(1, check)
+end

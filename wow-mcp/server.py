@@ -3,7 +3,8 @@
 # dependencies = ["mcp>=1.2,<2"]
 # ///
 """wow-forever MCP server: reads the ClaudeBridge addon's SavedVariables and
-ForeverQuest's quest database (Questie-derived) from the local WoW install."""
+ForeverQuest's quest database (Questie-derived) from the local WoW install, plus what
+DBM, RestedXP and Syndicator already save (boss records, guide progress, bank/mail)."""
 import glob
 import os
 import sys
@@ -282,18 +283,271 @@ def wow_recent_turnins(limit: int = 20, character: str | None = None) -> list:
     return out
 
 
-SECTIONS = ["talents", "equipment", "bags", "spells", "reputations", "skills", "stats", "buffs", "group", "location", "addons"]
+SECTIONS = ["talents", "equipment", "bags", "spells", "reputations", "skills", "stats", "buffs", "group", "location", "addons",
+            "actionBars", "macros", "bindings"]
 
 
 @mcp.tool()
 def wow_section(section: str, character: str | None = None):
-    """Raw snapshot section. One of: talents, equipment, bags, spells, reputations, skills, stats, buffs, group, location, addons."""
+    """Raw snapshot section. One of: talents, equipment, bags, spells, reputations, skills, stats, buffs, group, location, addons,
+    actionBars (each slot: spell/macro/item and the key that presses it), macros, bindings (all bound keys + cast CVars)."""
     if section not in SECTIONS:
         raise RuntimeError(f"section must be one of {SECTIONS}")
     if section == "addons":
         return _bridge().get("addons")
     _, c = _char(character)
     return c.get(section)
+
+
+# --- combat history (ClaudeBridge 0.2+, copied from Blizzard's damage meter after each fight) ---
+
+METRICS = [("DamageDone", "damage"), ("HealingDone", "healing"), ("Absorbs", "absorbs"),
+           ("DamageTaken", "damageTaken"), ("AvoidableDamageTaken", "avoidableTaken"),
+           ("Interrupts", "interrupts"), ("Dispels", "dispels"), ("Deaths", "deaths")]
+
+
+def _when(ts):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts or 0))
+
+
+def _players(fight):
+    """Per-player totals for one fight across every meter, damage dealers first."""
+    rows = {}
+    for key, label in METRICS:
+        for s in ((fight.get("meters") or {}).get(key) or {}).get("sources") or []:
+            if not s.get("player") and key != "Deaths":
+                continue
+            r = rows.setdefault(s.get("name"), {"name": s.get("name"), "class": s.get("classFilename")})
+            if key == "Deaths":
+                r["deaths"] = r.get("deaths", 0) + 1
+                continue
+            r[label] = r.get(label, 0) + (s.get("totalAmount") or 0)
+            if key in ("DamageDone", "HealingDone"):
+                r["dps" if key == "DamageDone" else "hps"] = s.get("amountPerSecond")
+    for r in rows.values():
+        r["role"] = next((g.get("role") for g in fight.get("group") or [] if g.get("name") == r["name"]), None)
+    return sorted(rows.values(), key=lambda r: -(r.get("damage") or 0))
+
+
+def _fights(character=None):
+    db = _bridge()
+    who = (character or db.get("lastCharacter") or "").split("-")[0]
+    return [f for f in db.get("fights") or [] if not who or f.get("character") in (None, who)]
+
+
+def _fight_summary(i, f):
+    return {"index": i, "when": _when(f.get("at")), "name": f.get("name"), "seconds": f.get("duration"),
+            "where": f.get("instance") or f.get("zone"), "encounter": f.get("encounter"), "players": _players(f)}
+
+
+@mcp.tool()
+def wow_fights(limit: int = 15, instance: str | None = None, bosses_only: bool = False, character: str | None = None) -> dict:
+    """Recent fights (newest first) from the damage meter: per player damage, DPS, healing, HPS, absorbs, damage taken,
+    avoidable damage taken, interrupts, dispels and deaths, plus boss encounter and kill. Filter by instance name or bosses only.
+    Use wow_fight(index) for the per-spell breakdown."""
+    out = []
+    for i, f in enumerate(_fights(character)):
+        if instance and instance.lower() not in (f.get("instance") or f.get("zone") or "").lower():
+            continue
+        if bosses_only and not f.get("encounter"):
+            continue
+        out.append(_fight_summary(i, f))
+        if len(out) >= limit:
+            break
+    return {"count": len(out), "fights": out,
+            "note": "Recorded by ClaudeBridge 0.2+ after each fight; /cb sync or /reload writes them to disk."}
+
+
+@mcp.tool()
+def wow_fight(index: int = 0, character: str | None = None) -> dict:
+    """One fight in full: every meter (damage, healing, absorbs, damage taken, avoidable, interrupts, dispels, deaths,
+    enemy damage taken) with each player's top spells and who/what hit them. index 0 = most recent (see wow_fights)."""
+    fights = _fights(character)
+    if not 0 <= index < len(fights):
+        raise RuntimeError(f"No fight at index {index}; {len(fights)} stored.")
+    f = fights[index]
+    return dict(_fight_summary(index, f), meters=f.get("meters"), group=f.get("group"), level=f.get("level"))
+
+
+@mcp.tool()
+def wow_dungeon_runs(limit: int = 5, character: str | None = None) -> list:
+    """Dungeon runs (newest first): instance, duration, bosses with kill/pull time, XP and gold gained, XP/hour,
+    deaths, loot, and per-player totals across all the run's fights (damage, DPS, healing, HPS, taken, interrupts...)."""
+    db = _bridge()
+    who = (character or db.get("lastCharacter") or "").split("-")[0]
+    fights = db.get("fights") or []
+    loot = db.get("loot") or []
+    out = []
+    for r in db.get("runs") or []:
+        if who and r.get("character") not in (None, who):
+            continue
+        rf = [f for f in fights if f.get("runId") == r.get("id")]
+        totals, active = {}, 0
+        for f in rf:
+            active += f.get("duration") or 0
+            for p in _players(f):
+                t = totals.setdefault(p["name"], {"name": p["name"], "class": p.get("class"), "role": p.get("role")})
+                for k in ("damage", "healing", "absorbs", "damageTaken", "avoidableTaken", "interrupts", "dispels", "deaths"):
+                    if p.get(k):
+                        t[k] = t.get(k, 0) + p[k]
+        for t in totals.values():
+            if active:
+                t["dps"] = round((t.get("damage") or 0) / active, 1)
+                t["hps"] = round((t.get("healing") or 0) / active, 1)
+        dur = r.get("duration") or ((r.get("endedAt") or time.time()) - r.get("startedAt", time.time()))
+        xp = r.get("xpGained") or 0
+        m = r.get("moneyGained")
+        out.append({
+            "instance": r.get("instance"), "difficulty": r.get("difficulty"), "started": _when(r.get("startedAt")),
+            "minutes": round(dur / 60, 1), "open": not r.get("endedAt"), "level": [r.get("levelStart"), r.get("levelEnd")],
+            "xpGained": xp, "xpPerHour": round(xp * 3600 / dur) if dur > 60 else None,
+            "goldGained": None if m is None else f"{m // 10000}g {m // 100 % 100}s {m % 100}c",
+            "bosses": r.get("bosses"), "deaths": r.get("deaths"), "fights": len(rf), "combatSeconds": round(active),
+            "group": r.get("group"),
+            "players": sorted(totals.values(), key=lambda t: -(t.get("damage") or 0)),
+            "loot": [{"who": l.get("who"), "item": l.get("name"), "itemID": l.get("itemID"), "quality": l.get("quality"),
+                      "count": l.get("count")} for l in loot if l.get("runId") == r.get("id")],
+        })
+        if len(out) >= limit:
+            break
+    return out
+
+
+@mcp.tool()
+def wow_history(kind: str = "sessions", limit: int = 20, character: str | None = None) -> list:
+    """Logged history, newest first. kind: "sessions" (play sessions with XP/hour and gold gained), "loot" (items you
+    looted, plus party loot inside dungeons), "deaths" (where and when you died)."""
+    keys = {"sessions": "playSessions", "loot": "loot", "deaths": "deaths"}
+    if kind not in keys:
+        raise RuntimeError(f"kind must be one of {list(keys)}")
+    db = _bridge()
+    who = (character or db.get("lastCharacter") or "").split("-")[0]
+    out = []
+    for e in db.get(keys[kind]) or []:
+        if who and e.get("character") not in (None, who) and not (kind == "loot" and e.get("runId")):
+            continue
+        e = dict(e, when=_when(e.get("at") or e.get("startedAt")))
+        if kind == "sessions":
+            dur = (e.get("endedAt") or time.time()) - e.get("startedAt", time.time())
+            e["minutes"] = round(dur / 60)
+            e["xpPerHour"] = round((e.get("xpGained") or 0) * 3600 / dur) if dur > 300 else None
+        out.append(e)
+        if len(out) >= limit:
+            break
+    return out
+
+
+# --- data other addons already save ---
+
+def _char_sv(name):
+    paths = glob.glob(os.path.join(WOW, "WTF/Account/*/*/*/SavedVariables", name))
+    if not paths:
+        raise RuntimeError(f"{name} not found; is the addon installed and have you logged out or reloaded since?")
+    return _load(max(paths, key=os.path.getmtime))
+
+
+def _acct_sv(name):
+    paths = glob.glob(os.path.join(WOW, "WTF/Account/*/SavedVariables", name))
+    if not paths:
+        raise RuntimeError(f"{name} not found.")
+    return _load(max(paths, key=os.path.getmtime))
+
+
+def _split_camel(s):
+    import re
+    s = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", s)
+    return re.sub(r"(?<=[a-z])(the|of)(?= [A-Z])", r" \1", s)  # "Ruinsof Lordaeron" -> "Ruins of Lordaeron"
+
+
+def _read(path, limit=-1):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read(limit)
+    except OSError:
+        return ""
+
+
+def _dbm_names():
+    """DBM mod id -> (instance, boss). Boss names come from DBM's English locale (by encounter ID or mod name),
+    falling back to the mod's file name."""
+    import re
+    names = {}
+    for addon in glob.glob(os.path.join(WOW, "Interface/AddOns/DBM-Party-*")):
+        enc = {}
+        for i, n in re.findall(r'\[(\d+)\]\s*=\s*"([^"]+)"', _read(os.path.join(addon, "locale.generated.lua"))):
+            enc.setdefault(i, n)  # the enUS block comes first
+        by_mod = dict(re.findall(r'GetModLocalization\("(\w+)"\).*?name\s*=\s*"([^"]+)"',
+                                 _read(os.path.join(addon, "localization.en.lua")), re.S))
+        for path in glob.glob(os.path.join(addon, "**/*.lua"), recursive=True):
+            head = _read(path, 3000)
+            m = re.search(r'DBM:NewMod\(\s*("?)(\w+)\1', head)
+            if not m:
+                continue
+            e = re.search(r"SetEncounterID\((\d+)", head)
+            boss = by_mod.get(m.group(2)) or (e and enc.get(e.group(1))) or _split_camel(os.path.basename(path)[:-4])
+            names[m.group(2)] = (_split_camel(os.path.basename(os.path.dirname(path))), boss)
+    return names
+
+
+@mcp.tool()
+def wow_boss_records() -> list:
+    """Boss kill records from DBM: pulls, kills, best and last kill time per boss and difficulty."""
+    names = _dbm_names()
+    out = []
+    for path in glob.glob(os.path.join(WOW, "WTF/Account/*/*/*/SavedVariables/DBM-*.lua")):
+        for var, stats in _load(path).items():
+            if not var.endswith("_SavedStats") or not isinstance(stats, dict):
+                continue
+            for mod, st in stats.items():
+                if not isinstance(st, dict):
+                    continue
+                for diff in sorted({k[:-5] for k in st if k.endswith("Pulls")}):
+                    pulls = st.get(diff + "Pulls") or 0
+                    if not pulls:
+                        continue
+                    inst, boss = names.get(str(mod), (None, str(mod)))
+                    out.append({"instance": inst, "boss": boss, "difficulty": diff, "pulls": pulls,
+                                "kills": st.get(diff + "Kills") or 0,
+                                "bestSeconds": round(st[diff + "BestTime"], 1) if st.get(diff + "BestTime") else None,
+                                "lastSeconds": round(st[diff + "LastTime"], 1) if st.get(diff + "LastTime") else None})
+    return sorted(out, key=lambda r: (r["instance"] or "", r["boss"]))
+
+
+@mcp.tool()
+def wow_guide() -> dict:
+    """RestedXP guide state: current guide and step, progress through each guide, and known flight paths."""
+    r = _char_sv("RXPGuides.lua").get("RXPCData") or {}
+    progress = {k: v for k, v in (r.get("guideProgress") or {}).items() if isinstance(v, dict)}
+    return {"currentGuideGroup": r.get("currentGuideGroup"), "currentGuide": r.get("currentGuideName"),
+            "currentStep": r.get("currentStep"), "guideProgress": progress,
+            "flightPaths": sorted((r.get("flightPaths") or {}).values()) if isinstance(r.get("flightPaths"), dict) else r.get("flightPaths"),
+            "note": "Read from RXPGuides' saved data; fresh as of the last /reload or logout."}
+
+
+@mcp.tool()
+def wow_storage(character: str | None = None) -> dict:
+    """Items and gold across all characters from Syndicator: bags, bank, mail, equipped, per character.
+    Bank and mail only appear after visiting them in game."""
+    data = (_acct_sv("Syndicator.lua").get("SYNDICATOR_DATA") or {}).get("Characters") or {}
+
+    def items(containers):
+        out = {}
+        for bag in containers or []:
+            for it in bag if isinstance(bag, list) else []:
+                if isinstance(it, dict) and it.get("itemID"):
+                    name = (it.get("itemLink") or "").split("[")[-1].split("]")[0] or str(it["itemID"])
+                    e = out.setdefault(it["itemID"], {"name": name, "itemID": it["itemID"], "quality": it.get("quality"), "count": 0})
+                    e["count"] += it.get("itemCount") or 1
+        return sorted(out.values(), key=lambda e: e["name"])
+
+    res = {}
+    for key, c in data.items():
+        if character and not key.lower().startswith(character.lower()):
+            continue
+        m = c.get("money") or 0
+        res[key] = {"gold": f"{m // 10000}g {m // 100 % 100}s {m % 100}c", "class": (c.get("details") or {}).get("className"),
+                    "bags": items(c.get("bags")), "bank": items(c.get("bank")), "mail": items([c.get("mail")])}
+    return res
 
 
 if __name__ == "__main__":

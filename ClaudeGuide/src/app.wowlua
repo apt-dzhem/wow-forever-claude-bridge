@@ -1,0 +1,148 @@
+-- The guide being followed and moving through it.
+import db from "/db"
+import findGuide from "/guides/index"
+import type Guide from "/types"
+import progress, stepDone, isChecklist, isTravel, tripStillNeeded, retired from "/progress"
+import target, pin, effective from "/nav"
+import routeCurrent as routeCurrentStep, autoRoute from "/route"
+import * as window from "/ui/window"
+import print from "wowlua:log"
+
+export function current(): Guide?
+    local g = findGuide(db.current)
+    if g and retired(g) then return nil end
+    return g
+end
+
+export function render()
+    window.render()
+end
+
+local function enterStep(g: Guide)
+    render()
+    if not isChecklist(g) then autoRoute(g, effective(g)) end
+end
+
+-- Moves past every finished step from the current one.
+export function advance()
+    local g = current()
+    if not g then return end
+    if isChecklist(g) then return render() end
+    local p = progress(g)
+    local steps = g.steps ?? {}
+    local start = p.cur
+    -- a later quest step already done means you've moved past everything before it
+    for i = #steps, p.cur + 1, -1 do
+        local s = steps[i]
+        -- only real quest progress counts (a hand-in, or objectives done), not an item that
+        -- happens to be in the bags already (materials bought early for a later step)
+        local progressed = s.quest ~= nil and (s.kind == "turnin" or (s.kind == "complete" and not s.item))
+        if progressed and stepDone(g, i) then
+            -- ...except steps that check the bags (crafting, shopping): they're still owed if
+            -- the items aren't there, so stop at the first unfinished one
+            local stop = i
+            -- A quest step reports its own state: a later hand-in from another chain (The Stone
+            -- Circle done long ago) must not tick "accept Pool of Tears" when it isn't in the log.
+            for j = p.cur, i - 1 do
+                if (steps[j].item or steps[j].quest) and not stepDone(g, j) then
+                    stop = j
+                    break
+                end
+            end
+            -- ...and a trip still needed to get to the next unfinished stop (fly to the zone,
+            -- one stop done, the next a ride away): the travel rule decides, not the jump
+            for j = p.cur, stop - 1 do
+                if isTravel(steps[j]) and not stepDone(g, j) and tripStillNeeded(g, j) then
+                    stop = j
+                    break
+                end
+            end
+            for j = p.cur, stop - 1 do p.done[j] = true end
+            p.cur = stop
+            break
+        end
+    end
+    -- remember passed steps, so spending an item later doesn't un-tick them
+    while p.cur <= #steps and stepDone(g, p.cur) do
+        p.done[p.cur] = true
+        p.cur += 1
+    end
+    if p.cur ~= start then
+        if p.cur > #steps then
+            print(`finished |cffffd100{g.title}|r.`)
+            if retired(g) then
+                -- a one-time guide is done for good: close it and drop it from the lists
+                print(`removed |cffffd100{g.title}|r (one-time guide).`)
+                db.current = nil
+                window.render()
+                return
+            end
+        end
+        PlaySound(SOUNDKIT.IG_QUEST_LIST_SELECT)
+        enterStep(g)
+    else
+        render()
+    end
+end
+
+-- Done (+1) or Back (-1).
+export function step(delta: number)
+    local g = current()
+    if not g or isChecklist(g) then return end
+    local p = progress(g)
+    local steps = g.steps ?? {}
+    if delta > 0 and p.cur <= #steps then
+        p.done[p.cur] = true
+        p.cur += 1
+        while p.cur <= #steps and stepDone(g, p.cur) do p.cur += 1 end
+    elseif delta < 0 and p.cur > 1 then
+        p.cur -= 1
+        p.done[p.cur] = nil
+        p.via[p.cur] = nil
+    end
+    enterStep(g)
+end
+
+export function jump(i: number)
+    local g = current()
+    if not g or isChecklist(g) or not (g.steps ?? {})[i] then return end
+    local p = progress(g)
+    p.cur = i
+    p.done[i] = nil
+    p.via[i] = nil
+    enterStep(g)
+end
+
+export function select(id: string, quiet: boolean?)
+    local g = findGuide(id)
+    if not g then
+        print(`no guide '{id}'. /cg list shows them.`)
+        return
+    end
+    db.current = g.id
+    window.toggle(true)
+    advance()
+    enterStep(g)
+    if not quiet then print(`|cffffd100{g.title}|r.`) end
+end
+
+export function reset()
+    local g = current()
+    if not g or isChecklist(g) then return end
+    db.progress[g.id] = nil
+    print(`reset |cffffd100{g.title}|r.`)
+    advance()
+    enterStep(g)
+end
+
+-- Mapzeroth plans the trip to the current step (or, on a travel step, to the next real stop).
+export function routeCurrent()
+    local g = current()
+    if not g or isChecklist(g) then return end
+    routeCurrentStep(g, effective(g))
+end
+
+export function pinCurrent()
+    local t = target(current()) :: any
+    pin(t, t and t.text)
+end

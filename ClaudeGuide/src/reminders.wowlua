@@ -1,0 +1,161 @@
+-- Alerts from a checklist's reminders: when you see or target a unit, a boss is pulled or killed,
+-- or you enter a subzone. A reminder fires once per quest state per visit (a loading screen
+-- starts a new visit), so "hand it in" can still fire after "take it" from the same NPC.
+-- Quests handed in inside are called out the moment they become ready, and after boss kills.
+import db from "/db"
+import type Goal, Reminder, ReminderTrigger from "/types"
+import goalState from "/progress"
+import type GoalState from "/progress"
+import itemCount, objDone, questTitle from "/quest"
+import event, unitEvent from "wowlua:events"
+import print from "wowlua:log"
+import after from "wowlua:timer"
+import setAlert, clearAlerts, activeChecklists, insideHandins, KEEP from "/alerts"
+import render from "/ui/window"
+
+local fired: { [Reminder]: GoalState } = {}
+
+local function live(goal: Goal, r: Reminder, st: GoalState): boolean
+    if fired[r] == st then return false end
+    if st == "done" then return false end
+    if r.onlyReady and st ~= "ready" then return false end
+    if r.active and st ~= "active" then return false end
+    if st == "ready" and not (r.ready or r.onlyReady) then return false end
+    if r.missing and st ~= "missing" then return false end
+    if not r.missing and st == "missing" and not goal.startsInside then return false end
+    if r.item and itemCount(r.item) > 0 then return false end
+    if r.obj and objDone(goal.quest, r.obj) then return false end
+    if r.needs and itemCount(r.needs) == 0 then return false end
+    return true
+end
+
+local function logFired(text: string)
+    local log = db.reminderLog ?? {}
+    log[#log + 1] = `{date("%H:%M:%S")} {GetSubZoneText() ?? ""}: {text}`
+    while #log > 60 do table.remove(log, 1) end
+    db.reminderLog = log
+end
+
+-- raid warning + chat + sound; `keep` also puts it on the checklist's banner for a while
+local function shout(title: string, text: string, keep: boolean)
+    local msg = `|cff59c7ff{title}|r: {text}`
+    RaidNotice_AddMessage(RaidWarningFrame, msg, { r = 1, g = 0.82, b = 0 })
+    print(`|cffffd100{title}|r: {text}`)
+    PlaySound(SOUNDKIT.RAID_WARNING)
+    logFired(`{title}: {text}`)
+    if keep then
+        setAlert(title, text)
+        after(KEEP + 0.5, render)   -- the banner drops it once it's stale
+    end
+    render()
+end
+
+local lastHandinNag = -1000
+
+-- don't walk out with quests that are handed in in here. `force` skips the once-a-minute limit
+-- (a quest just became ready).
+export function nagHandins(force: boolean?)
+    if not IsInInstance() then return end
+    local list = insideHandins()
+    if #list == 0 then return end
+    if not force and GetTime() - lastHandinNag < 60 then return end
+    lastHandinNag = GetTime()
+    shout("Before you leave", "hand in " .. table.concat(list, "; "), false)
+end
+
+local function plain(name: any): string?
+    if type(name) ~= "string" or issecretvalue(name) then return nil end
+    return string.lower(name)
+end
+
+export function remind(kind: ReminderTrigger, name: any)
+    local key = plain(name)
+    if not key then return end
+    for _, g in ipairs(activeChecklists()) do
+        for _, goal in ipairs(g.goals ?? {}) do
+            for _, r in ipairs(goal.reminders ?? {}) do
+                if r.on == kind and plain(r.name) == key then
+                    local st = goalState(goal)
+                    if live(goal, r, st) then
+                        fired[r] = st
+                        shout(questTitle(goal.quest, goal.title), r.text, true)
+                    end
+                end
+            end
+        end
+    end
+end
+
+-- inside: a quest you hand in in here just became ready -> say so right away
+local readyBefore: { [string]: boolean } = {}
+
+local function checkNewlyReady()
+    if not IsInInstance() then
+        readyBefore = {}
+        return
+    end
+    local now: { [string]: boolean } = {}
+    local fresh = false
+    for _, h in ipairs(insideHandins()) do
+        now[h] = true
+        if not readyBefore[h] then fresh = true end
+    end
+    readyBefore = now
+    if fresh then nagHandins(true) end
+end
+
+@event("QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED")
+local function questOrBags(_e: "QUEST_LOG_UPDATE" | "BAG_UPDATE_DELAYED")
+    checkNewlyReady()
+end
+
+export function newVisit()
+    fired = {}
+    lastHandinNag = -1000
+    readyBefore = {}
+    clearAlerts()
+end
+
+@event("PLAYER_TARGET_CHANGED")
+local function onTarget()
+    remind("unit", UnitName("target"))
+end
+
+@event("UPDATE_MOUSEOVER_UNIT")
+local function onMouseover()
+    remind("unit", UnitName("mouseover"))
+end
+
+@event("NAME_PLATE_UNIT_ADDED")
+local function onPlate(unit: string)
+    remind("unit", UnitName(unit))
+end
+
+-- a boss pull counts as seeing the boss: nameplates may be off and the tank targets it, not you
+@event("ENCOUNTER_START")
+local function onPull(_id: number, name: string)
+    remind("unit", name)
+end
+
+@event("ENCOUNTER_END")
+local function onEncounter(_id: number, name: string, _difficulty: number, _size: number, success: number)
+    if success == 1 then
+        remind("kill", name)
+        after(20, nagHandins)   -- once the loot is in the bags
+    end
+end
+
+-- Hearthstone or another way out cast inside: last call for hand-ins in here
+@unitEvent("UNIT_SPELLCAST_START", "player")
+local function casting(_unit: UnitToken, _cast: string, spellID: number)
+    if spellID == 8690 or spellID == 556 then nagHandins(true) end   -- Hearthstone, Astral Recall
+end
+
+-- No COMBAT_LOG_EVENT_UNFILTERED: Forever's client doesn't let addons register it, and trying
+-- is a forbidden action ("blocked from an action only available to the Blizzard UI") at load.
+-- Kills come from boss encounters above, and from your target dying here.
+@unitEvent("UNIT_HEALTH", "target")
+local function targetHealth(_unit: UnitToken)
+    local dead = UnitIsDead("target")
+    if dead == true and not issecretvalue(dead) then remind("kill", UnitName("target")) end
+end

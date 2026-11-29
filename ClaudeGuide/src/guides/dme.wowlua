@@ -1,0 +1,43 @@
+import FERALAS, MOONGLADE from "/maps"
+import type Guide from "/types"
+
+-- Horde Dire Maul East quests, in route order: Pusillin first (he runs through the wing), then
+-- Lethtendris, then Alzzin and the Felvine. Opens by itself inside Dire Maul.
+-- Data: Forever Dungeon Journal (notes, bosses), ForeverQuest (items).
+export const guide: Guide = {
+    id = "dme",
+    title = "Dire Maul East quests",
+    mode = "checklist",
+    autoZone = "Dire Maul",
+    instanceID = 429,
+    goals = {
+        { quest = 7441, title = "Pusillin and the Elder Azj'Tordin",
+          tip = "Talk to Pusillin each time you catch him: he runs further into the wing. At the end he fights with his imps. Kill him and loot Azj'Tordin's Book of Incantations (and the Crescent Key).",
+          pickup = "Azj'Tordin, Lariss Pavilion, Feralas", turnin = "Azj'Tordin, Lariss Pavilion, Feralas",
+          map = FERALAS, x = 76.9, y = 37.4, tmap = FERALAS, tx = 76.9, ty = 37.4,
+          targets = { "Pusillin" },
+          items = { { id = 18261, name = "Azj'Tordin's Book of Incantations", count = 1 } },
+          reminders = {
+              { on = "unit", name = "Pusillin", item = 18261, text = "Talk to Pusillin, then chase him. At the end he fights: kill him." },
+              { on = "kill", name = "Pusillin", item = 18261, text = "Loot Azj'Tordin's Book of Incantations and the Crescent Key from Pusillin." },
+          } },
+        { quest = 7489, title = "Lethtendris's Web",
+          tip = "Lethtendris (with her pet Pimgib) is in the room before Alzzin. Loot Lethtendris's Web.",
+          pickup = "Talo Thornhoof, Camp Mojache", turnin = "Talo Thornhoof, Camp Mojache",
+          map = FERALAS, x = 76.2, y = 43.8, tmap = FERALAS, tx = 76.2, ty = 43.8,
+          items = { { id = 18426, name = "Lethtendris's Web", count = 1 } },
+          reminders = {
+              { on = "kill", name = "Lethtendris", item = 18426, text = "Loot Lethtendris's Web." },
+          } },
+        { quest = 5526, title = "Shards of the Felvine",
+          tip = "After Alzzin the Wildshaper dies, click the Felvine near him for a Felvine Shard, then use the Reliquary of Purity to seal it (button in the guide).",
+          pickup = "Rabine Saturna, Nighthaven, Moonglade", turnin = "Rabine Saturna, Nighthaven, Moonglade",
+          map = MOONGLADE, x = 51.7, y = 45.1, tmap = MOONGLADE, tx = 51.7, ty = 45.1,
+          useItem = 18539,
+          items = { { id = 18540, name = "Sealed Reliquary of Purity", count = 1 } },
+          reminders = {
+              { on = "unit", name = "Alzzin the Wildshaper", item = 18540, needs = 18539, text = "After Alzzin: click the Felvine for a shard, then use the Reliquary of Purity on it." },
+              { on = "kill", name = "Alzzin the Wildshaper", item = 18540, needs = 18539, text = "Click the Felvine near Alzzin for a Felvine Shard, then use the Reliquary of Purity (button in the guide) to seal it." },
+          } },
+    },
+}

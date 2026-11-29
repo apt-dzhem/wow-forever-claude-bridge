@@ -1,0 +1,56 @@
+import FELWOOD, AZSHARA from "/maps"
+import type Guide from "/types"
+
+-- Timbermaw Hold from Unfriendly to Neutral, then the Ursolan quests it unlocks. Felpaw Village
+-- (northern Felwood) has the biggest Deadwood camp (about 42 spawns, levels 53-55) right next to
+-- Nafien and Kernda. Rep values (Wowhead Forever): Deadwood of the North 150, Feathers for
+-- Nafien 50 per 5 feathers (repeatable), Winterfall Ritual Totem 150 (needs Neutral). Every
+-- Deadwood kill also gives reputation.
+export const guide: Guide = {
+    id = "timbermaw-rep",
+    title = "Timbermaw Hold to Neutral",
+    subtitle = "Felpaw Village, then Ursolan",
+    minLevel = 50,
+    steps = {
+        { kind = "go", map = FELWOOD, x = 34.4, y = 54.0, radius = 20,
+          text = "Fly to Bloodvenom Post (Felwood)" },
+        { kind = "accept", quest = 8461, map = FELWOOD, x = 64.8, y = 8.1,
+          text = "Ride north to the top of Felwood: accept |cffffd100Deadwood of the North|r from Nafien",
+          note = "Nafien stands outside the Timbermaw Hold tunnel. He gives quests even at Unfriendly. Don't enter the tunnel yet." },
+        { kind = "complete", quest = 8461, map = FELWOOD, x = 60.5, y = 7.5, radius = 60,
+          targets = { "Deadwood Den Watcher", "Deadwood Avenger", "Deadwood Shaman" },
+          text = "Felpaw Village: kill Deadwood Den Watchers, Avengers and Shamans",
+          note = "Loot every Deadwood Headdress Feather. Chieftain Bloodmaw (62.7, 7.7) is a tougher named furbolg: pull him alone." },
+        { kind = "turnin", quest = 8461, map = FELWOOD, x = 64.8, y = 8.1,
+          text = "Turn in |cffffd100Deadwood of the North|r to Nafien (+150 rep)" },
+        { kind = "do", item = 21377, count = 5, itemName = "Deadwood Headdress Feather",
+          map = FELWOOD, x = 61.5, y = 8.5, radius = 60,
+          targets = { "Deadwood Den Watcher", "Deadwood Avenger", "Deadwood Shaman", "Deadwood Warrior" },
+          text = "Kill Deadwood for 5 Deadwood Headdress Feathers",
+          note = "Feathers for Nafien can't be accepted ahead: it's a hand-in, offered once you carry 5 feathers." },
+        { kind = "do", quest = 8467, map = FELWOOD, x = 64.8, y = 8.1,
+          text = "Hand 5 feathers to Nafien: |cffffd100Feathers for Nafien|r (+50 rep), then press Done" },
+        { kind = "do", map = FELWOOD, x = 61.5, y = 8.5, radius = 60,
+          targets = { "Deadwood Den Watcher", "Deadwood Avenger", "Deadwood Shaman", "Deadwood Warrior" },
+          text = "Keep killing Deadwood until Timbermaw Hold is Neutral",
+          note = "Hand Nafien 5 feathers each time you have them. Check the Reputation tab; press Done once it says Neutral." },
+        { kind = "turnin", quest = 8471, map = FELWOOD, x = 65.5, y = 3.5,
+          text = "Neutral: turn in |cffffd100Winterfall Ritual Totem|r to Kernda (+150 rep)",
+          note = "Just inside the tunnel mouth, past Nafien." },
+
+        -- Ursolan, now that the furbolgs talk to you
+        { kind = "accept", quest = 86752, map = AZSHARA, x = 42.0, y = 38.9,
+          text = "Azshara: accept |cffffd100Report to Rageroar|r from Ekkal (Ruins of Eldarath)",
+          note = "Starts the chain to Blackmaw Reclamation." },
+        { kind = "turnin", quest = 86752, map = AZSHARA, x = 42.4, y = 20.2,
+          text = "Ride north to Ursolan: turn in |cffffd100Report to Rageroar|r" },
+        { kind = "accept", quest = 86791, map = AZSHARA, x = 42.4, y = 20.2,
+          text = "Accept |cffffd100Missing Blackmaw Scouts|r from Gatekeeper Rageroar",
+          note = "It continues at Korsa outside Legashi Stronghold (63.0, 23.3)." },
+        { kind = "accept", quest = 92066, map = AZSHARA, x = 41.4, y = 20.0,
+          text = "Accept |cffffd100The Twin Bears|r from Lorekeeper Nok" },
+        { kind = "turnin", quest = 92070, map = AZSHARA, x = 43.4, y = 17.4,
+          text = "Have the Feathered Charm Necklace? Hand |cffffd100A Lost Memento|r to Unele",
+          note = "It drops from satyrs and imps in Blackmaw Hold; right-click it first to start the quest. Don't have it? Press Done." },
+    },
+}

@@ -1,0 +1,100 @@
+import FERALAS from "/maps"
+import type Guide from "/types"
+
+-- The Wild Leather Vest and Wild Leather Leggings patterns from Jangdor Swiftstrider in Camp
+-- Mojache, levelling Leatherworking to 226 on the Vest in between.
+--
+-- The patterns aren't sold anywhere: they're the rewards of Jangdor's quests, which want crafted
+-- pieces handed in. Forever's order (Crafter's Journal "chain" values, confirmed in game):
+--   Wild Leather Armor first, then Shoulders, Vest and Helmet (any order),
+--   and Boots and Leggings only once Armor, Shoulders, Vest and Helmet are all handed in.
+-- Jangdor offered the Vest at Leatherworking 205.
+--
+-- Every shopping and crafting step names the quest it's for, so it counts as done once that quest
+-- is handed in, even after the materials are used up.
+export const guide: Guide = {
+    id = "wild-leather",
+    title = "Wild Leather patterns",
+    subtitle = "Vest at 205, Vests to 226, then Leggings",
+    steps = {
+        -- ---------------------------------------------------------------- the Vest
+        { kind = "do", group = "shop", quest = 2856, item = 4304, count = 34, itemName = "Thick Leather",
+          text = "Have 34 Thick Leather (10 for Wild Leather Armor, 24 for the Vest pieces)" },
+        { kind = "do", group = "shop", quest = 2856, item = 8167, count = 40, itemName = "Turtle Scale",
+          text = "Buy 40 Turtle Scale on the AH (about 7s each)" },
+        { kind = "do", group = "shop", quest = 2856, item = 8343, count = 4, itemName = "Heavy Silken Thread",
+          text = "Buy 4 Heavy Silken Thread" },
+        { kind = "do", group = "shop", quest = 2856, item = 8153, count = 1, itemName = "Wildvine",
+          text = "Buy 1 Wildvine on the AH" },
+
+        { kind = "go", map = FERALAS, x = 74.4, y = 43.1,
+          text = "Go to Camp Mojache (Feralas): Hahrana Ironhide, the Master Leatherworker",
+          note = "She stands next to Jangdor, in the middle of the camp." },
+        { kind = "do", quest = 2856, map = FERALAS, x = 74.4, y = 43.1,
+          text = "Train Turtle Scale Breastplate from Hahrana, and buy Pattern: Turtle Scale Gloves from Jangdor (35s)",
+          note = "Gloves pattern stock is limited: if he's out, buy 2 Turtle Scale Gloves on the AH instead." },
+        { kind = "do", group = "craft", quest = 2856, item = 8189, count = 2, itemName = "Turtle Scale Breastplate",
+          text = "Craft 2 Turtle Scale Breastplates (6 Thick Leather, 12 Turtle Scale, 1 Heavy Silken Thread each)" },
+        { kind = "do", group = "craft", quest = 2856, item = 8187, count = 2, itemName = "Turtle Scale Gloves",
+          text = "Craft 2 Turtle Scale Gloves (6 Thick Leather, 8 Turtle Scale, 1 Heavy Silken Thread each)" },
+
+        { kind = "accept", quest = 2854, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Accept |cffffd100Wild Leather Armor|r from Jangdor Swiftstrider" },
+        { kind = "turnin", quest = 2854, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Hand in |cffffd100Wild Leather Armor|r: 10 Thick Leather" },
+        { kind = "accept", quest = 2856, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Accept |cffffd100Wild Leather Vest|r from Jangdor (offered from Leatherworking 205)" },
+        { kind = "turnin", quest = 2856, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Hand in |cffffd100Wild Leather Vest|r: 2 Breastplates, 2 Gloves, 1 Wildvine" },
+        { kind = "do", useItem = 8404,
+          text = "Learn Pattern: Wild Leather Vest (click the button)" },
+        { kind = "do",
+          text = "Craft Wild Leather Vests until Leatherworking 226",
+          note = "12 Thick Leather, 2 Wildvine and 1 Cured Thick Hide each. Skill-ups every craft until 220, then most crafts until 230." },
+
+        -- ---------------------------------------------------------------- Shoulders and Helmet
+        -- Forever unlocks the Leggings only after these two as well
+        { kind = "do", group = "shop2", quest = 2857, item = 4291, count = 14, itemName = "Silken Thread",
+          text = "Buy 14 Silken Thread (AH or a trade-supplies vendor, about 5s each)" },
+        { kind = "do", group = "shop2", quest = 2857, item = 8153, count = 2, itemName = "Wildvine",
+          text = "Have 2 Wildvine (Shoulders 1, Helmet 1)" },
+        { kind = "do", quest = 2857, map = FERALAS, x = 74.4, y = 43.1,
+          text = "Train Thick Armor Kit, Nightscape Tunic and Nightscape Headband from Hahrana (skip what you know)",
+          note = "Cheap trainer recipes: skill 175-180." },
+        { kind = "accept", quest = 2855, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Accept |cffffd100Wild Leather Shoulders|r from Jangdor" },
+        { kind = "accept", quest = 2857, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Accept |cffffd100Wild Leather Helmet|r from Jangdor" },
+        { kind = "do", group = "craft2", quest = 2855, item = 8173, count = 6, itemName = "Thick Armor Kit",
+          text = "Craft 6 Thick Armor Kits (5 Thick Leather, 1 Silken Thread each)" },
+        { kind = "do", group = "craft2", quest = 2857, item = 8175, count = 2, itemName = "Nightscape Tunic",
+          text = "Craft 2 Nightscape Tunics (7 Thick Leather, 2 Silken Thread each)" },
+        { kind = "do", group = "craft2", quest = 2857, item = 8176, count = 2, itemName = "Nightscape Headband",
+          text = "Craft 2 Nightscape Headbands (5 Thick Leather, 2 Silken Thread each)" },
+        { kind = "turnin", quest = 2855, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Hand in |cffffd100Wild Leather Shoulders|r: 6 Thick Armor Kits, 1 Wildvine" },
+        { kind = "turnin", quest = 2857, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Hand in |cffffd100Wild Leather Helmet|r: 2 Tunics, 2 Headbands, 1 Wildvine" },
+
+        -- ---------------------------------------------------------------- the Leggings
+        { kind = "do", group = "shop3", quest = 2859, item = 8167, count = 72, itemName = "Turtle Scale",
+          text = "Have 72 Turtle Scale for the Leggings pieces" },
+        { kind = "do", group = "shop3", quest = 2859, item = 8343, count = 4, itemName = "Heavy Silken Thread",
+          text = "Have 4 Heavy Silken Thread" },
+        { kind = "do", group = "shop3", quest = 2859, item = 8153, count = 2, itemName = "Wildvine",
+          text = "Have 2 Wildvine" },
+        { kind = "do", quest = 2859, map = FERALAS, x = 74.4, y = 43.1,
+          text = "Train Turtle Scale Helm and Turtle Scale Bracers from Hahrana (skip what you know)" },
+        { kind = "do", group = "craft3", quest = 2859, item = 8191, count = 2, itemName = "Turtle Scale Helm",
+          text = "Craft 2 Turtle Scale Helms (14 Thick Leather, 24 Turtle Scale, 1 Heavy Silken Thread each)" },
+        { kind = "do", group = "craft3", quest = 2859, item = 8198, count = 2, itemName = "Turtle Scale Bracers",
+          text = "Craft 2 Turtle Scale Bracers (8 Thick Leather, 12 Turtle Scale, 1 Heavy Silken Thread each)" },
+        { kind = "accept", quest = 2859, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Accept |cffffd100Wild Leather Leggings|r from Jangdor",
+          note = "He offers it once Armor, Vest, Shoulders and Helmet are all handed in." },
+        { kind = "turnin", quest = 2859, map = FERALAS, x = 74.4, y = 42.9,
+          text = "Hand in |cffffd100Wild Leather Leggings|r: 2 Helms, 2 Bracers, 2 Wildvine" },
+        { kind = "do", useItem = 8407,
+          text = "Learn Pattern: Wild Leather Leggings (click the button; needs Leatherworking 225)" },
+    },
+}

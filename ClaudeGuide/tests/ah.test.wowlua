@@ -1,0 +1,28 @@
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import fakeWorld from "./helpers"
+
+@test("a buy step shows Find on AH only while the Auction House is open, and searches the item")
+local function findOnAH()
+    fakeWorld()
+    local searched: any = nil
+    local g = _G :: any
+    g.Auctionator = { API = { v1 = { MultiSearchExact = function(caller: string, terms: any) searched = terms end } } }
+    app.select("scholo-prep", true)
+    app.jump(1)
+    mock.waitFrames(2)
+    local button = g.ClaudeGuideFrame.card.ahButton
+    expect(button).never.toBeShown()
+    mock.fireEvent("AUCTION_HOUSE_SHOW")
+    mock.waitFrames(2)
+    expect(button).toBeShown()
+    mock.click(button)
+    expect(mock.errors()).toEqual({})
+    expect(searched).never.toBe(nil)
+    expect(searched[1]).toBe(C_Item.GetItemNameByID(12359))
+    mock.fireEvent("AUCTION_HOUSE_CLOSED")
+    mock.waitFrames(2)
+    expect(button).never.toBeShown()
+    g.Auctionator = nil
+end

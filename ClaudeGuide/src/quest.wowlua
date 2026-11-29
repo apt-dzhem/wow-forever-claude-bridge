@@ -1,0 +1,42 @@
+-- Quest and bag state, read from the game.
+
+-- Handed in. A quest still in the log is never done: Forever flags some chain steps completed
+-- while they sit in the log (The Princess Saved? after The Royal Rescue), which skipped guides
+-- straight to the end.
+export function questDone(id: number): boolean
+    if C_QuestLog.IsOnQuest(id) == true then return false end
+    return C_QuestLog.IsQuestFlaggedCompleted(id) == true
+end
+
+export function onQuest(id: number): boolean
+    return C_QuestLog.IsOnQuest(id) == true
+end
+
+export function questComplete(id: number): boolean
+    return C_QuestLog.IsComplete(id) == true
+end
+
+export function objectives(id: number): QuestObjectiveInfo[]
+    return C_QuestLog.GetQuestObjectives(id) ?? {}
+end
+
+export function objDone(id: number, index: number): boolean
+    local o = objectives(id)[index]
+    return o ~= nil and o.finished == true
+end
+
+export function itemCount(id: number): number
+    return C_Item.GetItemCount(id) ?? 0
+end
+
+export function itemName(id: number, fallback: string?): string
+    return C_Item.GetItemNameByID(id) ?? fallback ?? `item {id}`
+end
+
+export function itemIcon(id: number): number | string
+    return C_Item.GetItemIconByID(id) ?? "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+export function questTitle(id: number, fallback: string?): string
+    return fallback ?? C_QuestLog.GetTitleForQuestID(id) ?? `quest {id}`
+end

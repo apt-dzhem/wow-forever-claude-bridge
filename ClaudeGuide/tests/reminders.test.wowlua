@@ -1,0 +1,185 @@
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import * as app from "/app"
+import remind, newVisit from "/reminders"
+import fakeWorld from "./helpers"
+import db from "/db"
+import * as zone from "/zone"
+import * as rooms from "/rooms"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local shouted: string[] = {}
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    shouted = {}
+    mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
+    app.select("maraudon", true)
+    newVisit()
+end
+
+local function heard(text: string): boolean
+    for _, m in ipairs(shouted) do
+        if string.find(m, text, 1, true) then return true end
+    end
+    return false
+end
+
+@test("every reminder fires for its trigger when its quest needs it")
+local function everyReminder()
+    for _, g in ipairs(guides) do
+        if g.goals then app.select(g.id, true) end
+        for _, goal in ipairs(g.goals ?? {}) do
+            for _, r in ipairs(goal.reminders ?? {}) do
+                w.onQuest = {}
+                w.complete = {}
+                w.bags = {}
+                if not r.missing then w.onQuest[goal.quest] = true end
+                if r.onlyReady then w.complete[goal.quest] = true end
+                if r.needs then w.bags[r.needs] = 1 end
+                newVisit()
+                shouted = {}
+                remind(r.on, r.name)
+                expect(heard(r.text)).toBe(true)
+            end
+        end
+    end
+    app.select("maraudon", true)
+end
+
+@test("Seed of Life: killing Princess reminds you to talk to Zaetar's Spirit")
+local function seedOfLife()
+    mock.fireEvent("ENCOUNTER_END", 429, "Princess Theradras", 1, 5, 1, {})
+    expect(heard("Zaetar's Spirit")).toBe(true)
+end
+
+@test("quiet once you have the item, and only once per visit")
+local function quiet()
+    w.onQuest[93404] = true
+    remind("unit", "Rotgrip")
+    expect(heard("small geyser")).toBe(true)
+    shouted = {}
+    remind("unit", "Rotgrip")
+    expect(#shouted).toBe(0)
+    newVisit()
+    w.bags[258296] = 1   -- Vial of Earth Song Water
+    remind("unit", "Rotgrip")
+    expect(heard("small geyser")).toBe(false)
+end
+
+@test("a hand-in reminder still fires when the quest is ready, others go quiet")
+local function readyReminders()
+    app.select("brd", true)
+    newVisit()
+    w.onQuest[4201] = true
+    w.complete[4201] = true      -- The Love Potion: all three items in the bags
+    remind("unit", "Mistress Nagmara")
+    expect(heard("Mistress Nagmara")).toBe(true)
+    shouted = {}
+    w.onQuest[4024] = true
+    w.complete[4024] = true      -- A Taste of Flame: essence already collected
+    remind("kill", "Bael'Gar")
+    expect(#shouted).toBe(0)
+end
+
+@test("inside a dungeon the checklist opens by instance and lists the room's quests first")
+local function roomFirst()
+    local w2 = fakeWorld()
+    mock.fake("IsInInstance", function() return true, "party" end)
+    mock.fake("GetInstanceInfo", function() return "Blackrock Depths", "party", 1, "Normal", 5, 0, false, 230 end)
+    mock.fake("GetRealZoneText", function() return "Blackrock Depths" end)
+    mock.fake("GetSubZoneText", function() return "The Grim Guzzler" end)
+    w2.onQuest[4136] = true
+    w2.onQuest[3907] = true
+    zone.checkZone()
+    expect(db.current).toBe("brd")
+    rooms.note()
+    local seen = (db.roomsSeen ?? {})["Blackrock Depths"] ?? {}
+    expect(seen[1]).toBe("The Grim Guzzler")
+    expect(rooms.isHere({ "The Grim Guzzler" })).toBe(true)
+    expect(rooms.currentRoom()).toBe("The Grim Guzzler")
+end
+
+local function inLbrs()
+    mock.fake("IsInInstance", function() return true, "party" end)
+    mock.fake("GetInstanceInfo", function() return "Blackrock Spire", "party", 1, "Normal", 5, 0, false, 229 end)
+    mock.fake("GetRealZoneText", function() return "Blackrock Spire" end)
+    app.select("lbrs", true)
+    newVisit()
+end
+
+@test("Halycon's Lair: says to cage a pup, keeps it on the checklist, and shows the cage and target buttons")
+local function pupRoom()
+    inLbrs()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1             -- Empty Worg Pup Cage
+    remind("zone", "Halycon's Lair")
+    expect(heard("Empty Worg Pup Cage")).toBe(true)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideUseItem).toBeVisible()
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    local banner = (_G.ClaudeGuideFrame :: any).bannerText:GetText() :: string
+    expect(string.find(banner, "Empty Worg Pup Cage", 1, true) ~= nil).toBe(true)
+end
+
+@test("pulling Mother Smolderweb reminds you to get Mother's Milk, even without seeing her nameplate")
+local function smolderwebPull()
+    inLbrs()
+    w.onQuest[4866] = true
+    mock.fireEvent("ENCOUNTER_START", 269, "Mother Smolderweb", 1, 5)
+    expect(heard("Mother's Milk")).toBe(true)
+end
+
+@test("after a boss, quests to hand in inside are called out before you leave", { timeout = 60 })
+local function handinsInside()
+    inLbrs()
+    w.onQuest[4867] = true
+    w.complete[4867] = true       -- Urok Doomhowl: Mojo looted
+    mock.fireEvent("ENCOUNTER_END", 267, "Overlord Wyrmthalak", 1, 5, 1, {})
+    mock.waitSeconds(21)
+    expect(heard("Before you leave")).toBe(true)
+    expect(heard("Urok Doomhowl to Warosh")).toBe(true)
+    local banner = (_G.ClaudeGuideFrame :: any).bannerText:GetText() :: string
+    expect(string.find(banner, "Hand in before you leave", 1, true) ~= nil).toBe(true)
+end
+
+@test("Warosh: seeing him before the Mojo doesn't use up the hand-in reminder")
+local function warosh()
+    inLbrs()
+    remind("unit", "Warosh")                    -- quest not taken yet
+    expect(heard("Take Urok Doomhowl")).toBe(true)
+    expect(heard("Hand in Urok Doomhowl")).toBe(false)
+    shouted = {}
+    w.onQuest[4867] = true
+    w.complete[4867] = true                     -- Mojo looted
+    remind("unit", "Warosh")
+    expect(heard("Hand in Urok Doomhowl")).toBe(true)
+end
+
+@test("looting the Mojo inside calls out the hand-in right away, even right after another nag")
+local function readyNow()
+    inLbrs()
+    w.onQuest[4981] = true
+    w.complete[4981] = true
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    expect(heard("Operative Bijou to Bijou")).toBe(true)
+    shouted = {}
+    w.onQuest[4867] = true
+    w.complete[4867] = true
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    expect(heard("Urok Doomhowl to Warosh")).toBe(true)
+    shouted = {}
+    mock.fireEvent("QUEST_LOG_UPDATE")          -- nothing new: quiet
+    expect(#shouted).toBe(0)
+end
+
+@test("no cage in the bags: Halycon's Lair says nothing about caging")
+local function noCage()
+    inLbrs()
+    w.onQuest[4729] = true
+    remind("zone", "Halycon's Lair")
+    expect(heard("Empty Worg Pup Cage")).toBe(false)
+end

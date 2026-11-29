@@ -1,0 +1,350 @@
+import MARK from "/ui/targetbtn"
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import remind, newVisit from "/reminders"
+import fakeWorld from "./helpers"
+import db from "/db"
+import * as window from "/ui/window"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local shouted: string[] = {}
+local inside = false
+local sub = ""
+
+local function where()
+    mock.fake("IsInInstance", function()
+        if inside then return true, "party" end
+        return false, "none"
+    end)
+    mock.fake("GetInstanceInfo", function()
+        if inside then return "Blackrock Spire", "party", 1, "Normal", 5, 0, false, 229 end
+        return "Eastern Kingdoms", "none", 0, "", 0, 0, false, 0
+    end)
+    mock.fake("GetRealZoneText", function() return inside and "Blackrock Spire" or "Burning Steppes" end)
+    mock.fake("GetSubZoneText", function() return sub end)
+    mock.fake("GetMinimapZoneText", function() return sub end)
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    shouted = {}
+    inside, sub = false, ""
+    where()
+    mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
+    db.compact = false
+    db.zoneGuide, db.zonePrev = nil, nil
+    app.select("lbrs-prep", true)
+    newVisit()
+end
+
+local function heard(text: string): boolean
+    for _, m in ipairs(shouted) do
+        if string.find(m, text, 1, true) then return true end
+    end
+    return false
+end
+
+local function count(text: string): number
+    local n = 0
+    for _, m in ipairs(shouted) do
+        if string.find(m, text, 1, true) then n += 1 end
+    end
+    return n
+end
+
+local function frame(): any
+    return _G.ClaudeGuideFrame :: any
+end
+
+local function banner(): string
+    local f = frame()
+    if not f.banner:IsShown() then return "" end
+    return f.bannerText:GetText() ?? ""
+end
+
+local function has(s: string, part: string): boolean
+    return string.find(s, part, 1, true) ~= nil
+end
+
+-- Firing PLAYER_ENTERING_WORLD from (tainted) test code makes Blizzard's arena frames error out
+-- in the emulator; keep the event to the addon's own (unnamed) dispatcher frame.
+local muted = false
+local function pew()
+    if not muted then
+        muted = true
+        local f = EnumerateFrames()
+        while f do
+            if f:GetName() and f:IsEventRegistered("PLAYER_ENTERING_WORLD") then f:UnregisterEvent("PLAYER_ENTERING_WORLD") end
+            f = EnumerateFrames(f)
+        end
+    end
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+end
+
+local function zoneIn(room: string)
+    inside, sub = true, room
+    pew()
+    mock.waitSeconds(2.5)
+    mock.waitFrames(2)
+end
+
+@test("review: zone-in by PLAYER_ENTERING_WORLD selects lbrs before the room reminder and shows banner + buttons")
+local function zoneInFlow()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    zoneIn("Halycon's Lair")
+    expect((db :: any).current).toBe("lbrs")
+    expect(heard("Empty Worg Pup Cage")).toBe(true)
+    expect(has(banner(), "Empty Worg Pup Cage")).toBe(true)
+    expect(_G.ClaudeGuideUseItem).toBeVisible()
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Bloodaxe Worg Pup\n" .. MARK)
+    expect(_G.ClaudeGuideUseItem:GetAttribute("item")).toBe("item:12262")
+end
+
+@test("review: zone-in with a ready inside hand-in nags and lists it; leaving drops it and restores the old guide")
+local function zoneInHandin()
+    w.onQuest[4867] = true
+    w.complete[4867] = true
+    zoneIn("Hordemar City")
+    expect((db :: any).current).toBe("lbrs")
+    expect(heard("Before you leave")).toBe(true)
+    expect(has(banner(), "Hand in before you leave")).toBe(true)
+    -- leave
+    inside, sub = false, ""
+    pew()
+    mock.waitSeconds(2.5)
+    mock.waitFrames(2)
+    expect((db :: any).current).toBe("lbrs-prep")
+    expect(has(banner(), "Hand in before you leave")).toBe(false)
+    expect(_G.ClaudeGuideUseItem).never.toBeVisible()
+end
+
+@test("review: leaving the instance when no guide was open before")
+local function leaveNoPrev()
+    db.current = nil
+    w.onQuest[4867] = true
+    w.complete[4867] = true
+    zoneIn("Hordemar City")
+    expect((db :: any).current).toBe("lbrs")
+    inside, sub = false, ""
+    pew()
+    mock.waitSeconds(2.5)
+    -- lbrs stays open (nothing to go back to); no hand-in lines outside
+    expect(has(banner(), "Hand in before you leave")).toBe(false)
+end
+
+@test("review: re-entering the room in the same visit stays quiet; a new visit shouts again")
+local function reenter()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    zoneIn("Halycon's Lair")
+    expect(count("Empty Worg Pup Cage")).toBe(1)
+    sub = "Hordemar City"
+    mock.fireEvent("ZONE_CHANGED")
+    mock.waitSeconds(1.5)
+    sub = "Halycon's Lair"
+    mock.fireEvent("ZONE_CHANGED")
+    mock.waitSeconds(1.5)
+    expect(count("Empty Worg Pup Cage")).toBe(1)
+    zoneIn("Halycon's Lair")
+    expect(count("Empty Worg Pup Cage")).toBe(2)
+end
+
+@test("review: once the Caged Worg Pup is in the bags, the room is quiet and the buttons go")
+local function caged()
+    w.onQuest[4729] = true
+    w.bags[12263] = 1
+    w.complete[4729] = true
+    zoneIn("Halycon's Lair")
+    expect(heard("Empty Worg Pup Cage")).toBe(false)
+    expect(has(banner(), "Empty Worg Pup Cage")).toBe(false)
+    expect(_G.ClaudeGuideUseItem).never.toBeVisible()
+    expect(_G.ClaudeGuideTarget).never.toBeVisible()
+end
+
+@test("review: Halycon's Lair without the Empty Worg Pup Cage in bags")
+local function noCage()
+    w.onQuest[4729] = true
+    zoneIn("Halycon's Lair")
+    -- spec: the reminder is for when the cage is in the bags
+    expect(heard("Empty Worg Pup Cage")).toBe(false)
+end
+
+@test("review: in combat the reminder still shouts and banners; buttons wait for combat to end")
+local function inCombat()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    inside, sub = true, "Halycon's Lair"
+    app.select("lbrs", true)
+    mock.waitFrames(2)
+    -- buttons out of combat already (target button shows whenever 4729 is active)
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    mock.player:enterCombat()
+    remind("zone", "Halycon's Lair")
+    expect(heard("Empty Worg Pup Cage")).toBe(true)
+    expect(has(banner(), "Empty Worg Pup Cage")).toBe(true)
+    mock.player:leaveCombat()
+    mock.waitFrames(3)
+    expect(_G.ClaudeGuideUseItem).toBeVisible()
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(#mock.refusals()).toBe(0)
+end
+
+@test("review: buttons shown first in combat (window opened mid-fight) appear after combat")
+local function openInCombat()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    mock.player:enterCombat()
+    inside, sub = true, "Halycon's Lair"
+    mock.fireEvent("ZONE_CHANGED_NEW_AREA")
+    mock.waitSeconds(1.5)
+    expect((db :: any).current).toBe("lbrs")
+    expect(_G.ClaudeGuideUseItem).never.toBeVisible()
+    mock.player:leaveCombat()
+    mock.waitFrames(3)
+    expect(_G.ClaudeGuideUseItem).toBeVisible()
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+end
+
+@test("review: Skitterweb Tunnels zone reminder, and quiet once objective 1 is done")
+local function skitter()
+    w.onQuest[4866] = true
+    w.objectives[4866] = { { text = "Mother's Milk", finished = false } }
+    zoneIn("Skitterweb Tunnels")
+    expect(heard("DON'T cleanse")).toBe(true)
+    w.objectives[4866] = { { text = "Mother's Milk", finished = true } }
+    newVisit()
+    shouted = {}
+    remind("zone", "Skitterweb Tunnels")
+    mock.fireEvent("ENCOUNTER_START", 269, "Mother Smolderweb", 1, 5)
+    expect(heard("Mother")).toBe(false)
+end
+
+@test("review: the banner's reminder lines expire after 180 s without any other event", { timeout = 400 })
+local function expiry()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    zoneIn("Halycon's Lair")
+    expect(has(banner(), "Empty Worg Pup Cage")).toBe(true)
+    mock.waitSeconds(185)
+    expect(has(banner(), "Empty Worg Pup Cage")).toBe(false)
+end
+
+@test("review: a goal turning ready inside shows in the banner after the quest log updates")
+local function readyInside()
+    zoneIn("Hordemar City")
+    expect(has(banner(), "Hand in before you leave")).toBe(false)
+    w.onQuest[4981] = true
+    w.complete[4981] = true
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    mock.waitSeconds(1)
+    expect(has(banner(), "Operative Bijou to Bijou, inside")).toBe(true)
+end
+
+@test("review: ENCOUNTER_END nag throttled to once per 60 s, again after", { timeout = 400 })
+local function throttle()
+    w.onQuest[4867] = true
+    w.complete[4867] = true
+    zoneIn("Hordemar City")
+    expect(count("Before you leave")).toBe(1)
+    mock.fireEvent("ENCOUNTER_END", 267, "Overlord Wyrmthalak", 1, 5, 1, {})
+    mock.waitSeconds(25)
+    expect(count("Before you leave")).toBe(1)
+    mock.waitSeconds(60)
+    mock.fireEvent("ENCOUNTER_END", 268, "War Master Voone", 1, 5, 1, {})
+    mock.waitSeconds(25)
+    expect(count("Before you leave")).toBe(2)
+    -- a wipe doesn't nag
+    mock.waitSeconds(61)
+    mock.fireEvent("ENCOUNTER_END", 268, "War Master Voone", 1, 5, 0, {})
+    mock.waitSeconds(25)
+    expect(count("Before you leave")).toBe(2)
+end
+
+@test("review: multiple alerts: newest first, at most 3, plus hand-ins")
+local function multi()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    w.onQuest[4866] = true
+    w.onQuest[4862] = true
+    w.onQuest[4903] = true
+    w.onQuest[4867] = true
+    w.complete[4867] = true
+    zoneIn("Halycon's Lair")
+    remind("zone", "Skitterweb Tunnels")      -- two (eggs, milk)
+    remind("kill", "Highlord Omokk")
+    local b = banner()
+    local n = 0
+    for _ in string.gmatch(b, "NOW") do n += 1 end
+    expect(n).toBe(3)
+    expect(has(b, "Inconspicuous Documents")).toBe(true)
+    expect(has(b, "Hand in before you leave")).toBe(true)
+end
+
+@test("review: window hidden during a reminder, shown again later")
+local function hiddenThenShown()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    inside, sub = true, "Halycon's Lair"
+    app.select("lbrs", true)
+    window.toggle(false)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideUseItem).never.toBeVisible()
+    expect(_G.ClaudeGuideTarget).never.toBeVisible()
+    remind("zone", "Halycon's Lair")
+    expect(heard("Empty Worg Pup Cage")).toBe(true)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideUseItem).never.toBeVisible()
+    window.toggle(true)
+    mock.waitFrames(2)
+    expect(has(banner(), "Empty Worg Pup Cage")).toBe(true)
+    expect(_G.ClaudeGuideUseItem).toBeVisible()
+end
+
+local function inside_(btn: any, f: any): boolean
+    return btn:GetRight() <= f:GetRight() + 0.5 and btn:GetLeft() >= f:GetLeft() - 0.5
+        and btn:GetBottom() >= f:GetBottom() - 0.5 and btn:GetTop() <= f:GetTop() + 0.5
+end
+
+@test("review: buttons stay inside the window (Halycon's Lair, full size)")
+local function geometryFull()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    zoneIn("Halycon's Lair")
+    expect(inside_(_G.ClaudeGuideUseItem, frame())).toBe(true)
+    expect(inside_(_G.ClaudeGuideTarget, frame())).toBe(true)
+end
+
+@test("review: buttons sit in the banner even when their card is scrolled out of view (compact)")
+local function geometryClipped()
+    -- every quest active so Kibler's card is far down the list
+    for _, q in ipairs({ 4742, 4981, 4982, 4983, 4903, 4862, 4866, 4867, 4729, 4724 }) do w.onQuest[q] = true end
+    db.compact = true
+    zoneIn("Hordemar City")
+    local f = frame()
+    local btn = _G.ClaudeGuideTarget :: any
+    expect(btn).toBeVisible()
+    expect(inside_(btn, f.banner)).toBe(true)
+    expect(has(banner(), "target Bloodaxe Worg Pup")).toBe(true)
+    db.compact = false
+end
+
+@test("review: scrolling the checklist leaves the buttons in the banner")
+local function scrolling()
+    w.onQuest[4729] = true
+    w.bags[12262] = 1
+    for _, q in ipairs({ 4742, 4981, 4982, 4983, 4903, 4862, 4866, 4867, 4724 }) do w.onQuest[q] = true end
+    zoneIn("Halycon's Lair")
+    local f = frame()
+    local btn = _G.ClaudeGuideUseItem :: any
+    local before = btn:GetTop()
+    f.gscroll:SetVerticalScroll(60)
+    mock.waitFrames(2)
+    expect(btn:GetTop()).toBe(before)
+    expect(inside_(btn, f.banner)).toBe(true)
+    expect(inside_(_G.ClaudeGuideTarget, f.banner)).toBe(true)
+end

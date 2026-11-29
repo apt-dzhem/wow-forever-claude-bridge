@@ -1,0 +1,90 @@
+-- The clickable quest item on a step card. It's a secure button, so it can use items.
+--
+-- It is parented to UIParent, not to the card: a secure child makes its parents protected, and
+-- the guide window would then be refused every Show/Hide/resize during combat (the game blocks
+-- the action and blames ClaudeGuide). Instead it sits over the card at screen coordinates,
+-- placed out of combat; in combat it stays where it is until the fight ends.
+import outOfCombat from "wowlua:combat"
+import after from "wowlua:timer"
+import itemCount, itemIcon from "/quest"
+import BTN_BG, Flat from "./style"
+
+export class UseItemButton extends Button
+    itemID: number? = nil
+    icon: Texture
+    count: FontString
+
+    constructor()
+        super("ClaudeGuideUseItem", UIParent, "SecureActionButtonTemplate")
+        self:SetSize(26, 26)
+        self:SetFrameStrata("HIGH")
+        local look = Flat.new(self)
+        look:color(BTN_BG, { 1, 0.82, 0, 0.9 })
+        self:RegisterForClicks("AnyUp", "AnyDown")
+        self:SetAttribute("type", "item")
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetPoint("TOPLEFT", 2, -2)
+        self.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        self.count = self:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+        self.count:SetPoint("BOTTOMRIGHT", -1, 1)
+        self:Hide()
+    end
+
+    @script("OnEnter")
+    function tip()
+        if not self.itemID then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetItemByID(self.itemID)
+        GameTooltip:AddLine("Click to use", 0.4, 1, 0.45)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+
+    -- shows the item to the right of `anchor` (or, with `inside`, in its top-right corner that
+    -- many pixels in from the right edge), or hides the button without one
+    @outOfCombat
+    function setItem(id: number?, anchor: Frame?, inside: number?)
+        self.itemID = id
+        if not (id and anchor and anchor:IsVisible()) then
+            self:Hide()
+            return
+        end
+        self:SetAttribute("item", `item:{id}`)
+        self.icon:SetTexture(itemIcon(id))
+        local n = itemCount(id)
+        self.count:SetText(n > 1 and tostring(n) or "")
+        self.icon:SetDesaturated(n == 0)
+        -- the card's layout settles a frame later: place the button then, at screen coordinates
+        after(0, function() self:place(anchor, inside) end)
+    end
+
+    @outOfCombat
+    function place(anchor: Frame, inside: number?)
+        local right, top, bottom = anchor:GetRight(), anchor:GetTop(), anchor:GetBottom()
+        if not (self.itemID and right and top and bottom and anchor:IsVisible()) then
+            self:Hide()
+            return
+        end
+        local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        if inside then
+            self:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", (right - inside) * scale, (top - 6) * scale)
+        else
+            self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (right + 8) * scale, (top + bottom) / 2 * scale)
+        end
+        self:Show()
+    end
+end
+
+local button: UseItemButton? = nil
+
+-- the one use-item button, made on first use
+export function useButton(): UseItemButton
+    button ??= UseItemButton.new()
+    return button
+end

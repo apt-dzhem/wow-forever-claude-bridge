@@ -1,0 +1,58 @@
+-- /cg (and /cb guide, through the ClaudeGuide global).
+import db from "/db"
+import type AutoQuestMode from "/db"
+import guides from "/guides/index"
+import * as app from "/app"
+import * as window from "/ui/window"
+import guideProgress, retired from "/progress"
+import slash from "wowlua:slash"
+import print from "wowlua:log"
+
+local NEXT_MODE: { [AutoQuestMode]: AutoQuestMode } = { guide = "all", all = "off", off = "guide" }
+local MODE_TEXT = { guide = "on for this guide's quests", all = "on for every quest", off = "off" }
+
+export function run(msg: string)
+    msg = string.match(msg, "^%s*(.-)%s*$") ?? ""
+    local cmd = string.lower(msg)
+    if cmd == "" then return window.toggle() end
+    if cmd == "list" then
+        for i, g in ipairs(guides) do
+            if retired(g) then continue end
+            local done, total = guideProgress(g)
+            print(`{i}. |cffffd100{g.title}|r ({g.id}), {done}/{total}`)
+        end
+        return
+    end
+    if cmd == "next" then return app.step(1) end
+    if cmd == "back" then return app.step(-1) end
+    if cmd == "reset" then return app.reset() end
+    if cmd == "pin" then return app.pinCurrent() end
+    if cmd == "route" then return app.routeCurrent() end
+    if cmd == "arrow" then
+        db.arrow = not db.arrow
+        return print(`floating arrow {db.arrow and "on" or "off"}.`)
+    end
+    if cmd == "lock" then
+        db.arrowLocked = not db.arrowLocked
+        return print(`arrow {db.arrowLocked and "locked" or "unlocked"}.`)
+    end
+    if cmd == "auto" then
+        db.autoQuest = NEXT_MODE[db.autoQuest] ?? "guide"
+        return print(`auto accept/turn-in {MODE_TEXT[db.autoQuest]}. Hold Shift while talking to skip it.`)
+    end
+    if cmd == "help" then
+        return print("/cg toggles. /cg list, /cg <id or number>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg arrow, /cg lock, /cg auto, /cg reset.")
+    end
+    app.select(msg)
+end
+
+@slash("/cg", "/claudeguide")
+local function command(msg: string)
+    run(msg)
+end
+
+-- ClaudeBridge's /cb guide calls this.
+@global("ClaudeGuide")
+export const api = {
+    Slash = function(msg: string) run(msg) end,
+}

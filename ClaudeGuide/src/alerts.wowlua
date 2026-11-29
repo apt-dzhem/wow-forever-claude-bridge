@@ -1,0 +1,77 @@
+-- The last thing a reminder told you to do: the checklist keeps it on top for a while, so a
+-- raid-warning flash in the middle of a pull isn't the only place it shows.
+import db from "/db"
+import type Goal, Guide from "/types"
+import guides from "/guides/index"
+import goalState, isChecklist from "/progress"
+import questTitle from "/quest"
+
+export interface Alert
+    title: string
+    text: string
+    at: number
+end
+
+export const KEEP = 180   -- seconds an alert stays on the checklist
+const MAX = 3
+
+local recent: Alert[] = {}
+
+export function setAlert(title: string, text: string)
+    for i = #recent, 1, -1 do
+        -- one line per quest: the newest instruction replaces the older one
+        if recent[i].title == title then table.remove(recent, i) end
+    end
+    table.insert(recent, 1, { title = title, text = text, at = GetTime() })
+    while #recent > MAX do table.remove(recent) end
+end
+
+-- newest first, only the ones still fresh
+export function currentAlerts(): Alert[]
+    local out: Alert[] = {}
+    for _, a in ipairs(recent) do
+        if GetTime() - a.at <= KEEP then out[#out + 1] = a end
+    end
+    return out
+end
+
+export function clearAlerts()
+    recent = {}
+end
+
+-- the open checklist, the one this zone opened, and any for the instance you're in (even when
+-- you switched to another guide inside)
+export function activeChecklists(): Guide[]
+    local out: Guide[] = {}
+    local inInstance = IsInInstance()
+    local instanceID: number? = nil
+    if inInstance then instanceID = select(8, GetInstanceInfo()) end
+    for _, g in ipairs(guides) do
+        if isChecklist(g) and (g.id == db.current or g.id == db.zoneGuide
+            or (instanceID ~= nil and g.instanceID == instanceID)) then
+            out[#out + 1] = g
+        end
+    end
+    return out
+end
+
+-- handed in to someone inside the dungeon
+export function turnsInInside(goal: Goal): boolean
+    if goal.turninInside then return true end
+    local t = goal.turnin
+    return t ~= nil and string.find(string.lower(t), "inside", 1, true) ~= nil
+end
+
+-- "Urok Doomhowl to Warosh, inside", for every ready quest you still have to hand in in here
+export function insideHandins(): string[]
+    local out: string[] = {}
+    for _, g in ipairs(activeChecklists()) do
+        for _, goal in ipairs(g.goals ?? {}) do
+            if turnsInInside(goal) and goalState(goal) == "ready" then
+                out[#out + 1] = `{questTitle(goal.quest, goal.title)} to {goal.turnin ?? "the quest giver"}`
+            end
+        end
+    end
+    return out
+end
+
