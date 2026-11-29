@@ -48,6 +48,11 @@ end
 -- so you can tell what a step costs and what it's worth. `optional = true` marks a low-value
 -- step: while lean mode is on (the default; /cg lean toggles it) it's skipped exactly like a step
 -- whose classes or onlyIf don't fit.
+--
+-- `sync = true` marks a quest the whole party has to accept or start at the same moment (escorts,
+-- timed events): auto accept/turn-in never touches it, in any mode, and the card says to wait for
+-- everyone. Quests in the log the client tags as escorts, or whose objectives escort or protect
+-- someone, count as sync too.
 export interface Step
     kind: StepKind
     text: string
@@ -73,6 +78,7 @@ export interface Step
     kills?: number      -- expected kills for this step, shown on the card as "~N kills"
     drop?: number       -- drop chance (%) of the step's item objective, shown on the card as "@N%"
     optional?: boolean  -- a low-value step: skipped while lean mode is on (/cg lean)
+    sync?: boolean      -- the party accepts/starts it together: never auto accepted or handed in
 end
 
 -- A place in a checklist's zone for one quest. Done once objective `obj` or `item` is;
@@ -138,6 +144,7 @@ export interface Goal
     kills?: number
     drop?: number
     optional?: boolean  -- as on a Step: left out while lean mode is on
+    sync?: boolean      -- as on a Step: never auto accepted or handed in
 end
 
 export interface Guide

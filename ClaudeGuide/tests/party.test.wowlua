@@ -1,0 +1,111 @@
+-- The party layer: sync quests (Step.sync).
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db from "/db"
+import * as app from "/app"
+import wanted from "/autoquest"
+import clientSync from "/sync"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local G: any = _G
+local w: FakeWorld
+local questID = 0
+
+-- adds a test guide (ids start with "party-") and opens it
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function card(): any
+    return G.ClaudeGuideFrame.card
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    db.compact = false
+    db.lean = true
+    db.autoQuest = "guide"
+    questID = 0
+    mock.fake("IsShiftKeyDown", function() return false end)
+    mock.fake("IsInInstance", function() return false, "none" end)
+    mock.fake("GetQuestID", function() return questID end)
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 6) == "party-" then table.remove(guides, i) end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- sync quests
+-- ---------------------------------------------------------------------------
+
+local function syncGuide(): Guide
+    return { id = "party-sync", title = "Sync test", steps = {
+        { kind = "accept", quest = 801, text = "Accept the escort together", sync = true },
+        { kind = "turnin", quest = 801, text = "Hand the escort in" },
+        { kind = "accept", quest = 802, text = "Accept a plain quest" },
+    } }
+end
+
+@test("sync quests are never auto accepted or handed in, in any mode")
+local function syncNeverAuto()
+    local accept = mock.fake("AcceptQuest", function() end)
+    open(syncGuide())
+    expect(wanted(801, true)).toBe(false)
+    expect(wanted(801, false)).toBe(false)
+    expect(wanted(802, true)).toBe(true)
+    questID = 801
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).never.toHaveBeenCalled()
+    db.autoQuest = "all"
+    expect(wanted(801, true)).toBe(false)
+    expect(wanted(802, true)).toBe(true)
+end
+
+@test("escorts the client recognises are sync too: an escort tag, or an event objective")
+local function syncDetected()
+    db.autoQuest = "all"
+    w.onQuest[803], w.onQuest[804] = true, true
+    w.objectives[803] = { { text = "Escort the caravan to safety", finished = false, type = "event" } }
+    w.objectives[804] = { { text = "Wolves slain: 0/8", finished = false, type = "monster" } }
+    expect(clientSync(803)).toBe(true)
+    expect(wanted(803, false)).toBe(false)
+    expect(clientSync(804)).toBe(false)
+    expect(wanted(804, false)).toBe(true)
+    mock.fake("C_QuestLog.GetQuestTagInfo", function(id: number)
+        if id == 805 then return { tagID = 84, tagName = "Escort" } end
+        return nil
+    end)
+    expect(clientSync(805)).toBe(true)
+    expect(wanted(805, true)).toBe(false)
+end
+
+@test("the card says to start a sync quest together")
+local function syncCard()
+    open(syncGuide())
+    expect(card().sync).toBeShown()
+    expect(card().sync:GetText()).toContain("Party sync")
+    app.step(1)
+    expect(card().sync).toBeShown()           -- the same quest: hand it in yourself
+    app.step(1)
+    expect(card().sync).never.toBeShown()
+end
+
+@test("a sync checklist goal says so on its card")
+local function syncGoal()
+    open({ id = "party-list", title = "Sync checklist", mode = "checklist", goals = {
+        { quest = 806, title = "Escort goal", sync = true },
+    } })
+    expect(G.ClaudeGuideFrame.cards[1].body:GetText()).toContain("Party sync")
+    expect(wanted(806, true)).toBe(false)
+end

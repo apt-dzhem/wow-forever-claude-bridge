@@ -15,6 +15,7 @@ import useButton from "./useitem"
 import targetButton from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
+import stepSync, SYNC_TEXT from "/sync"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 
@@ -211,6 +212,8 @@ class GoalCard extends Button
         end
         local effort = st ~= "done" and effortText(goal) or nil
         if effort then lines[#lines + 1] = `|cffb0b8c8{effort}|r` end
+        local g = app.current()
+        if st ~= "done" and g and stepSync(g, goal) then lines[#lines + 1] = `|cffff9933{SYNC_TEXT}|r` end
         if st ~= "done" and goal.tip then lines[#lines + 1] = `|cff8890a0{goal.tip}|r` end
 
         local h = 30
@@ -339,6 +342,7 @@ class StepCard extends Frame
     kind: FontString
     text: FontString
     effort: FontString
+    sync: FontString
     note: FontString
     objs: FontString
     loc: FontString
@@ -368,6 +372,9 @@ class StepCard extends Frame
         self.text:SetPoint("TOPLEFT", 12, -32)
         self.effort = self:wrapped("GameFontNormalSmall")
         self.effort:SetTextColor(0.69, 0.72, 0.78)
+        self.sync = self:wrapped("GameFontNormalSmall")
+        self.sync:SetTextColor(1, 0.6, 0.2)
+        self.sync:SetText(SYNC_TEXT)
         self.note = self:wrapped("GameFontDisableSmall")
         self.objs = self:wrapped("GameFontHighlightSmall")
         self.objs:SetSpacing(2)
@@ -430,6 +437,14 @@ class StepCard extends Frame
             else
                 self.effort:Hide()
             end
+            if stepSync(g, s) then
+                self.sync:ClearAllPoints()
+                self.sync:SetPoint("TOPLEFT", 12, -(y + 4))
+                self.sync:Show()
+                y += 4 + self.sync:GetStringHeight()
+            else
+                self.sync:Hide()
+            end
             if s.note then
                 self.note:ClearAllPoints()
                 self.note:SetPoint("TOPLEFT", 12, -(y + 4))
@@ -486,6 +501,7 @@ class StepCard extends Frame
             self.text:SetText("Guide complete. Pick another one under Guides.")
             y += self.text:GetStringHeight()
             self.effort:Hide()
+            self.sync:Hide()
             self.note:Hide()
             self.objs:Hide()
             self.arrow:Hide()

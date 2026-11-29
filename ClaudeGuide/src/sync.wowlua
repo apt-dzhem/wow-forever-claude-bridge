@@ -1,0 +1,64 @@
+-- Quests the whole party has to accept or start at the same moment: escorts, timed events, arena
+-- fights. Auto-quest never accepts or hands them in (in any mode), and the card says to wait for
+-- everyone. A guide marks them with Step.sync / Goal.sync; on top of that the client can tell for
+-- a quest in the log: an escort tag, or an "event" objective that escorts, protects, accompanies
+-- or defends someone.
+import type Guide, Step, Goal from "/types"
+import objectives from "/quest"
+
+-- QuestInfo's "Escort" tag. Forever's QuestTag enum doesn't list it (its UI shows quest types as
+-- text only), so the tag's name is checked too.
+const ESCORT_TAG = 84
+const EVENT_WORDS = { "escort", "protect", "accompany", "defend" }
+
+local function plain(s: any): string?
+    if type(s) ~= "string" or issecretvalue(s) then return nil end
+    return string.lower(s)
+end
+
+-- the client says so (only known for quests in the log)
+export function clientSync(questID: number): boolean
+    local tag = C_QuestLog.GetQuestTagInfo(questID)
+    if tag and (tag.tagID == ESCORT_TAG or plain(tag.tagName) == "escort") then return true end
+    for _, o in ipairs(objectives(questID)) do
+        local text = o.type == "event" and plain(o.text) or nil
+        if text then
+            for _, w in ipairs(EVENT_WORDS) do
+                if string.find(text, w, 1, true) then return true end
+            end
+        end
+    end
+    return false
+end
+
+local syncSets: { [Guide]: { [number]: boolean } } = setmetatable({}, { __mode = "k" })
+
+-- a step or goal of the guide marks the quest sync
+export function guideSync(g: Guide?, questID: number): boolean
+    if not g then return false end
+    local set = syncSets[g]
+    if not set then
+        set = {}
+        for _, s in ipairs(g.steps ?? {}) do
+            if s.sync and s.quest then set[s.quest] = true end
+        end
+        for _, goal in ipairs(g.goals ?? {}) do
+            if goal.sync then set[goal.quest] = true end
+        end
+        syncSets[g] = set
+    end
+    return set[questID] == true
+end
+
+export function isSync(g: Guide?, questID: number): boolean
+    return guideSync(g, questID) or clientSync(questID)
+end
+
+-- for the card: the step (or goal) is marked sync, or its quest is
+export function stepSync(g: Guide, s: Step | Goal): boolean
+    if s.sync then return true end
+    local q = s.quest
+    return q ~= nil and isSync(g, q)
+end
+
+export const SYNC_TEXT = "Party sync: accept/start together, wait until everyone is ready"
