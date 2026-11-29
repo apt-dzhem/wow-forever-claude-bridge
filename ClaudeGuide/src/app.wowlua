@@ -274,7 +274,7 @@ export function shareCurrent()
 end
 
 export function pinCurrent()
-    local t = target(current()) :: any
+    local t = target(current())
     pin(t, t and t.text)
 end
 

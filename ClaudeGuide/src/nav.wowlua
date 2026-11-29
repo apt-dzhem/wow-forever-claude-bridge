@@ -490,15 +490,30 @@ local function goalTarget(goal: Goal, turnin: boolean): Target?
     return t
 end
 
--- A steps guide points at the current step: its cave's entrance first (Step.cave), then its next
--- checkpoint (Step.via; in a cave, the way on inside), then its spot (the nearest of its possible
--- spots not checked yet, Step.spots). A checklist points at the
--- nearest spot of a quest in progress, then a turn-in, then a pickup.
-export function target(g: Guide?): (Step | Target)?
+local stepTargets: { [Step]: Target } = setmetatable({}, { __mode = "k" })
+
+-- a step's own place as a target (no place for a step without one), reached within its radius
+local function stepTarget(s: Step): Target
+    local t = stepTargets[s]
+    if not t then
+        t = { map = s.map, x = s.x, y = s.y, radius = s.radius ?? 12, kind = s.kind, text = s.text, step = s }
+        stepTargets[s] = t
+    end
+    return t
+end
+
+-- What the arrow points at. A steps guide points at step `ei` (the step on the card, effective(g)
+-- by default): its cave's entrance first (Step.cave), then its next checkpoint (Step.via; in a
+-- cave, the way on inside), then its spot (the nearest of its possible spots not checked yet,
+-- Step.spots), its mobs' nearest spawn point, or its own place. A checklist points at the nearest
+-- spot of a quest in progress, then a turn-in, then a pickup. nil when there's nothing to do.
+export function target(g: Guide?, ei: number?): Target?
     if not g then return nil end
     if not isChecklist(g) then
-        local ei = effective(g)
-        return cavePoint(g, ei) ?? viaPoint(g, ei) ?? spotPoint(g, ei) ?? mobPoint(g, ei) ?? (g.steps ?? {})[ei]
+        local i = ei ?? effective(g)
+        local s = (g.steps ?? {})[i]
+        if not s then return nil end
+        return cavePoint(g, i) ?? viaPoint(g, i) ?? spotPoint(g, i) ?? mobPoint(g, i) ?? stepTarget(s)
     end
     local spot = nearestSpot(g)
     if spot then return spot end
@@ -510,6 +525,21 @@ export function target(g: Guide?): (Step | Target)?
         if st == "missing" and goal.map and not pickup then pickup = goal end
     end
     return pickup and goalTarget(pickup, false)
+end
+
+-- The card's location line: what the arrow is after at step `s` (`t`: a mob's spawn points, one of
+-- its possible spots, its cave's entrance, a checkpoint), or the step's own place.
+export function targetLabel(t: Target?, s: Step): string
+    if t and t.isMob then
+        return string.format("|cffffd100Searching %s|r  %.1f, %.1f  |cff8890a0%d/%d|r", t.label, t.x, t.y, t.checked, t.total)
+    elseif t and t.isSpot then
+        return string.format("|cffffd100Spot %d/%d|r  %s", t.n, t.total, t.label ?? string.format("%.1f, %.1f", t.x, t.y))
+    elseif t and t.isCave then
+        return string.format("|cffffd100%s|r  %.1f, %.1f", t.label, t.x, t.y)
+    elseif t and t.isVia then
+        return `|cffffd100Checkpoint {t.n}/{t.total}|r  {t.label ?? string.format("%.1f, %.1f", t.x, t.y)}`
+    end
+    return string.format("%s  %.1f, %.1f", mapName(s.map :: number), s.x :: number, s.y :: number)
 end
 
 -- Posts a map-pin link in chat; clicking it lets Blizzard place the pin itself.

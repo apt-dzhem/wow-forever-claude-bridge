@@ -218,14 +218,16 @@ export interface Guide
     goals?: Goal[]
 end
 
--- What the arrow points at.
+-- What the arrow points at: a place, or for a step without one just what to do (its text).
 export interface Target
-    map: number
-    x: number
-    y: number
+    map?: number
+    x?: number
+    y?: number
     text: string
-    kind: string
-    radius: number
+    kind: string        -- the step's kind for its own place ("go" finishes on arrival), else
+                        -- "via", "mob", or a checklist's "accept"/"turnin"
+    radius: number      -- yards that count as there
+    step?: Step         -- the step whose own place this is
     isVia?: boolean
     isCave?: boolean    -- a cave's entrance (Step.cave)
     isSpot?: boolean    -- one of a step's possible spots (Step.spots)
