@@ -1180,6 +1180,7 @@ class GuideWindow extends Frame
     wantScroll: number? = nil   -- the list offset that waits for the client's scroll range (scrollTo)
     scrollUntil: number = 0     -- how long it waits (GetTime)
     scrollTimer: boolean = false
+    dragging: boolean = false
 
     constructor()
         super("ClaudeGuideFrame", UIParent)
@@ -1306,6 +1307,9 @@ class GuideWindow extends Frame
 
     @script("OnDragStart")
     function dragStart()
+        -- the secure buttons over it can't move in combat: the window stays put too
+        if InCombatLockdown() then return end
+        self.dragging = true
         self:StartMoving()
         -- the secure buttons sit at screen coordinates: carry them along every frame of the drag
         follower:SetScript("OnUpdate", function()
@@ -1327,6 +1331,8 @@ class GuideWindow extends Frame
 
     @script("OnDragStop")
     function dragStop()
+        if not self.dragging then return end
+        self.dragging = false
         follower:SetScript("OnUpdate", nil)
         self:StopMovingOrSizing()
         self:pinTop()

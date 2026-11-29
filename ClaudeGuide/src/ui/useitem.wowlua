@@ -9,6 +9,7 @@ import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import itemCount, itemIcon from "/quest"
 import BTN_BG, Flat from "./style"
+import rectOf, fadeIfMoved from "./overlay"
 
 export class UseItemButton extends Button
     itemID: number? = nil
@@ -16,6 +17,7 @@ export class UseItemButton extends Button
     count: FontString
     anchor: Frame? = nil
     inside: number? = nil
+    placedAt: number[]? = nil   -- the anchor's rectangle when it was placed (fadeIfMoved)
 
     constructor()
         super("ClaudeGuideUseItem", UIParent, "SecureActionButtonTemplate")
@@ -49,9 +51,21 @@ export class UseItemButton extends Button
     end
 
     -- shows the item to the right of `anchor` (or, with `inside`, in its top-right corner that
-    -- many pixels in from the right edge), or hides the button without one
-    @outOfCombat
+    -- many pixels in from the right edge), or hides the button without one. In combat it can't
+    -- change: a button for another item or spot fades out until the fight is over.
     function setItem(id: number?, anchor: Frame?, inside: number?)
+        if InCombatLockdown() then
+            if id ~= self.itemID or anchor ~= self.anchor or inside ~= self.inside then
+                self:SetAlpha(0)
+            else
+                fadeIfMoved(self, self.anchor, self.placedAt)
+            end
+        end
+        self:applyItem(id, anchor, inside)
+    end
+
+    @outOfCombat
+    function applyItem(id: number?, anchor: Frame?, inside: number?)
         self.itemID = id
         self.anchor, self.inside = anchor, inside
         if not (id and anchor and anchor:IsVisible()) then
@@ -85,16 +99,15 @@ export class UseItemButton extends Button
         self:SetFrameLevel(anchor:GetFrameLevel() + 10)
         self:SetAlpha(1)
         self:Show()
+        self.placedAt = rectOf(anchor)
     end
 
-    -- keeps up with the window while it's dragged; fades out in combat, where it can't move
+    -- keeps up with the window while it's dragged; in combat, where it can't move, it fades out
+    -- and is placed again once the fight is over
     function follow()
         if not (self.itemID and self.anchor and self:IsShown()) then return end
-        if InCombatLockdown() then
-            self:SetAlpha(0)
-        else
-            self:place(self.anchor, self.inside)
-        end
+        if InCombatLockdown() then self:SetAlpha(0) end
+        self:place(self.anchor, self.inside)
     end
 end
 
