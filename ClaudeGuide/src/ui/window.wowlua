@@ -1,6 +1,6 @@
 -- The guide window: a card for the current step, the step list, or a checklist's quest cards.
 import db from "/db"
-import type Guide, Step, Goal from "/types"
+import type Guide, Step, Goal, StepPart from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
 import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT, CROSS from "/progress"
@@ -9,7 +9,7 @@ import type Folder from "/folders"
 import type GoalState from "/progress"
 import effective, groupLeft, target, mapName, pin, activeSteps, heading from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
-import onQuest, objectives, itemCount, itemName, questTitle from "/quest"
+import onQuest, objectives, itemCount, itemName, questTitle, questComplete from "/quest"
 import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
 
@@ -17,7 +17,7 @@ import useButton from "./useitem"
 import targetButton, placeChips, chipWidth, measurer, followChips, CHIP_HEIGHT from "./targetbtn"
 import type ChipSpot from "./targetbtn"
 import isHere from "/rooms"
-import applies from "/conditions"
+import applies, classFits from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
 import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
@@ -29,6 +29,7 @@ local follower = CreateFrame("Frame")
 
 const W = 340
 const PAD = 10
+const NEXT_W = 76   -- the header's Next guide button
 const ROW_H = 20
 const LIST_H = 200
 const GOALS_MAX_H = 430
@@ -503,12 +504,65 @@ end
 interface LineSpec
     text: string
     link?: string
+    quest?: number      -- a click opens it in the quest log
 end
 
 interface LineRow
     frame: Frame
     a: FontString       -- the whole line, or the part before the link
     b: FontString       -- the part after the link
+    hl: Texture         -- hover highlight on a line that opens its quest
+    quest?: number
+end
+
+-- The hand-in of this visit an accept waits for (its onlyIf.done names a turn-in part of the step)
+local function waitsFor(s: Step, part: StepPart): number?
+    if part.kind ~= "accept" then return nil end
+    for _, d in ipairs(part.onlyIf and part.onlyIf.done or {}) do
+        for _, other in ipairs(s.parts ?? {}) do
+            if other.kind == "turnin" and other.quest == d and not partDone(other) then return d end
+        end
+    end
+    return nil
+end
+
+-- Every part that's for this character is listed, so "Turn in 3" shows all 3: done, to do, skipped
+-- by lean mode, a hand-in you haven't finished, an accept offered after a hand-in here. Not: a part
+-- for another class, or one whose onlyIf rules it out otherwise (a catch-up you don't need).
+local function partShown(s: Step, part: StepPart): boolean
+    if part.classes and not classFits(part.classes) then return false end
+    if partDone(part) or applies(part, true) then return true end
+    if part.kind == "turnin" then return onQuest(part.quest) end
+    return waitsFor(s, part) ~= nil
+end
+
+-- One hand-in or accept at the NPC, and why it can't be done now when it can't.
+local function partLine(s: Step, part: StepPart): string
+    if partDone(part) then return `{CHECK}|cff8890a0{part.text}|r` end
+    local q = part.quest
+    local why: string? = nil
+    if part.kind == "turnin" then
+        if not onQuest(q) then
+            why = "not in your quest log"
+        elseif not questComplete(q) then
+            local left: string[] = {}
+            for _, o in ipairs(objectives(q)) do
+                if not o.finished and (o.numRequired ?? 0) > 0 then
+                    left[#left + 1] = `{o.numFulfilled ?? 0}/{o.numRequired}`
+                end
+            end
+            why = #left > 0 and `not finished: {table.concat(left, ", ")}` or "not finished"
+        end
+    else
+        local d = waitsFor(s, part)
+        if d then why = `after {questTitle(d)}` end
+    end
+    local opt = (part.optional and db.lean) and "optional" or nil
+    if why then
+        return `{WAIT}|cffb0b8c8{part.text}|r  |cff8890a0({opt and opt .. ", " or ""}{why})|r`
+    end
+    local xp = part.xp and `  |cff8890a0{part.xp} XP|r` or ""
+    return `{WAIT}{part.text}{xp}{opt and `  |cff8890a0({opt})|r` or ""}`
 end
 
 -- the step's quest objectives (the step's own highlighted) and its bag count, as lines; a step
@@ -516,20 +570,19 @@ end
 local function objectiveSpecs(s: Step): LineSpec[]
     local out: LineSpec[] = {}
     for _, part in ipairs(s.parts ?? {}) do
-        if applies(part) then
-            local xp = part.xp and `  |cff8890a0{part.xp} XP|r` or ""
-            out[#out + 1] = { text = partDone(part) and `{CHECK}|cff8890a0{part.text}|r` or `{WAIT}{part.text}{xp}` }
+        if partShown(s, part) then
+            out[#out + 1] = { text = partLine(s, part), quest = part.quest }
         end
     end
     if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
         for i, o in ipairs(objectives(s.quest)) do
             local text = o.text ?? ""
             if o.finished then
-                out[#out + 1] = { text = `{CHECK}|cff8890a0{text}|r` }
+                out[#out + 1] = { text = `{CHECK}|cff8890a0{text}|r`, quest = s.quest }
             elseif s.obj == i then
-                out[#out + 1] = { text = `{WAIT}|cffffffff{text}|r` }
+                out[#out + 1] = { text = `{WAIT}|cffffffff{text}|r`, quest = s.quest }
             else
-                out[#out + 1] = { text = WAIT .. text }
+                out[#out + 1] = { text = WAIT .. text, quest = s.quest }
             end
         end
     end
@@ -845,10 +898,36 @@ class StepCard extends Frame
                 local b = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
                 a:SetJustifyH("LEFT")
                 b:SetJustifyH("LEFT")
-                r = { frame = f, a = a, b = b }
+                local hl = f:CreateTexture(nil, "BACKGROUND")
+                hl:SetPoint("TOPLEFT", -3, 1)
+                hl:SetPoint("BOTTOMRIGHT", 3, -1)
+                hl:SetColorTexture(1, 1, 1, 0.07)
+                hl:Hide()
+                local made: LineRow = { frame = f, a = a, b = b, hl = hl }
+                -- a line of a quest in the log opens it in the quest log
+                f:SetScript("OnMouseUp", function(_, button: string)
+                    if button == "LeftButton" and made.quest then openQuest(made.quest) end
+                end)
+                f:SetScript("OnEnter", function()
+                    if not made.quest then return end
+                    hl:Show()
+                    GameTooltip:SetOwner(f, "ANCHOR_RIGHT")
+                    GameTooltip:AddLine(questTitle(made.quest), 1, 0.82, 0)
+                    GameTooltip:AddLine("Click to open it in the quest log", 0.8, 0.8, 0.8)
+                    GameTooltip:Show()
+                end)
+                f:SetScript("OnLeave", function()
+                    hl:Hide()
+                    GameTooltip:Hide()
+                end)
+                r = made
                 self.lineRows[k] = r
             end
             local row = r :: LineRow
+            -- only quests in the log open (and never under a link: its target chip takes the click)
+            row.quest = (spec.quest and not spec.link and onQuest(spec.quest)) and spec.quest or nil
+            row.frame:EnableMouse(row.quest ~= nil)
+            if not row.quest then row.hl:Hide() end
             local gap = (k == 1 or k == firstTogether) and 6 or 0
             row.frame:ClearAllPoints()
             row.frame:SetPoint("TOPLEFT", 12, -(y + gap))
@@ -1065,6 +1144,7 @@ class GuideWindow extends Frame
     fold: FlatButton
     nextGuideButton: FlatButton
     menu: GuideMenu
+    barBg: Texture
     bar: Texture
     card: StepCard
     activePanel: Frame
@@ -1126,9 +1206,10 @@ class GuideWindow extends Frame
         menuButton:SetPoint("RIGHT", self.fold, "LEFT", -4, 0)
         self.menu = GuideMenu.new(self)
         menuButton:SetScript("OnClick", function() self.menu:toggle() end)
-        -- the next guide in the open one's folder (Duo 45-60: the next part of the route)
-        self.nextGuideButton = FlatButton.new(self, "Next >", 48, 20)
-        self.nextGuideButton:SetPoint("RIGHT", menuButton, "LEFT", -4, 0)
+        -- the next guide in the open one's folder (Duo 45-60: the next part of the route): under the
+        -- header's buttons, at the end of the progress bar, so the title keeps its whole width
+        self.nextGuideButton = FlatButton.new(self, "Next guide >", NEXT_W, 15)
+        self.nextGuideButton:SetPoint("TOPRIGHT", -PAD + 2, -32)
         self.nextGuideButton:SetScript("OnClick", function() app.goNext() end)
         self.nextGuideButton:HookScript("OnEnter", function()
             local g, nxt = app.current(), app.nextGuide()
@@ -1142,13 +1223,13 @@ class GuideWindow extends Frame
         self.nextGuideButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
         self.nextGuideButton:Hide()
 
-        local barBg = self:CreateTexture(nil, "ARTWORK")
-        barBg:SetPoint("TOPLEFT", PAD, -40)
-        barBg:SetPoint("TOPRIGHT", -PAD, -40)
-        barBg:SetHeight(3)
-        barBg:SetColorTexture(1, 1, 1, 0.08)
+        self.barBg = self:CreateTexture(nil, "ARTWORK")
+        self.barBg:SetPoint("TOPLEFT", PAD, -40)
+        self.barBg:SetPoint("TOPRIGHT", -PAD, -40)
+        self.barBg:SetHeight(3)
+        self.barBg:SetColorTexture(1, 1, 1, 0.08)
         self.bar = self:CreateTexture(nil, "OVERLAY")
-        self.bar:SetPoint("TOPLEFT", barBg, "TOPLEFT")
+        self.bar:SetPoint("TOPLEFT", self.barBg, "TOPLEFT")
         self.bar:SetHeight(3)
         self.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
 
@@ -1456,8 +1537,9 @@ class GuideWindow extends Frame
         self.fold.label:SetText(db.compact and "+" or "-")
         local hasNext = g ~= nil and app.nextGuide() ~= nil
         self.nextGuideButton:SetShown(hasNext)
-        -- the title stops before the header's buttons
-        self.title:SetPoint("RIGHT", hasNext and -168 or -116, 0)
+        -- the progress bar stops before Next guide
+        local barW = W - 2 * PAD - (hasNext and NEXT_W + 4 or 0)
+        self.barBg:SetPoint("TOPRIGHT", -PAD - (hasNext and NEXT_W + 4 or 0), -40)
         if not g then
             self.title:SetText("ClaudeGuide")
             self.sub:SetText("No guide selected. Click Guides.")
@@ -1474,7 +1556,7 @@ class GuideWindow extends Frame
         end
         local done, total = guideProgress(g)
         self.title:SetText(g.title)
-        self.bar:SetWidth(math.max(0.001, (W - 2 * PAD) * done / math.max(total, 1)))
+        self.bar:SetWidth(math.max(0.001, barW * done / math.max(total, 1)))
         if isChecklist(g) then self:renderChecklist(g) else self:renderSteps(g) end
     end
 end

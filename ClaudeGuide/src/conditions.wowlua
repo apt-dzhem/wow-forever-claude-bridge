@@ -76,14 +76,15 @@ export function classFits(classes: string[]): boolean
     return false
 end
 
--- True for a step or goal without `classes`, `onlyIf` and `optional`.
-export function applies(x: Gated): boolean
-    if x.optional and db.lean then return false end
+-- True for a step or goal without `classes`, `onlyIf` and `optional`. `anyway`: as if lean mode
+-- were off (a complete quest is worth handing in even when lean skips its step).
+export function applies(x: Gated, anyway: boolean?): boolean
+    if x.optional and db.lean and not anyway then return false end
     if x.classes and not classFits(x.classes) then return false end
     if x.onlyIf and not holds(x.onlyIf) then return false end
     if x.parts then
         for _, p in ipairs(x.parts) do
-            if applies(p) then return true end
+            if applies(p, anyway) then return true end
         end
         return false
     end
