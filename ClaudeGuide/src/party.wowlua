@@ -106,6 +106,20 @@ export function pushQuest(q: number)
     push(index)
 end
 
+-- Opens quest `q` in the quest log (the world map's quest details on this client).
+export function openQuest(q: number)
+    local G: any = _G
+    if G.QuestMapFrame_OpenToQuestDetails then
+        G.QuestMapFrame_OpenToQuestDetails(q)
+        return
+    end
+    local index = C_QuestLog.GetLogIndexForQuestID(q)
+    if index and G.QuestLog_OpenToQuest then
+        ShowUIPanel(G.QuestLogFrame)
+        G.QuestLog_OpenToQuest(index, true)
+    end
+end
+
 -- ---------------------------------------------------------------------------
 -- Party progress
 -- ---------------------------------------------------------------------------

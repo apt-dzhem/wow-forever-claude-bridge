@@ -18,7 +18,7 @@ import targetButton, setChips, followChips, CHIP_HEIGHT from "./targetbtn"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
-import canPush, pushQuest, partyStatus from "/party"
+import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
 
@@ -437,9 +437,10 @@ class StepCard extends Frame
     chipCaption: FontString
     chipNames: string[]?
     partyText: FontString
-    shareButton: FlatButton
-    pushButton: FlatButton
-    pushQuest: number?
+    chatButton: FlatButton      -- the step to party chat
+    shareButton: FlatButton     -- push the quest to the party, or open it in the quest log
+    shareQuest: number?
+    sharePush: boolean = false
     nextButton: FlatButton
 
     constructor(parent: Frame)
@@ -490,18 +491,30 @@ class StepCard extends Frame
         self.ahButton:SetScript("OnClick", function()
             if self.ahItem then ah.search(self.ahItem) end
         end)
-        -- the party row (only in a group): each member and the step's quest, Share to chat, and
-        -- Share quest while someone lacks it and you can push it
+        -- the party row: in a group each member and the step's quest, and Chat (the step to party
+        -- chat); with the step's quest in your log, Share: pushed to the party while someone lacks it
+        -- and it can be pushed, else opened in your quest log
         self.partyText = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         self.partyText:SetWidth(TEXT_W - 140)
         self.partyText:SetJustifyH("LEFT")
         self.partyText:SetWordWrap(true)
+        self.chatButton = FlatButton.new(self, "Chat", 48, 20)
+        self.chatButton:SetScript("OnClick", function() app.shareCurrent() end)
         self.shareButton = FlatButton.new(self, "Share", 52, 20)
-        self.shareButton:SetScript("OnClick", function() app.shareCurrent() end)
-        self.pushButton = FlatButton.new(self, "Share quest", 80, 20)
-        self.pushButton:SetScript("OnClick", function()
-            if self.pushQuest then pushQuest(self.pushQuest) end
+        self.shareButton:SetScript("OnClick", function()
+            local q = self.shareQuest
+            if not q then return end
+            if self.sharePush then pushQuest(q) else openQuest(q) end
         end)
+        self.shareButton:HookScript("OnEnter", function()
+            local q = self.shareQuest
+            if not q then return end
+            GameTooltip:SetOwner(self.shareButton, "ANCHOR_TOP")
+            GameTooltip:AddLine(self.sharePush and `Share {questTitle(q)} with the party`
+                or `Open {questTitle(q)} in your quest log`)
+            GameTooltip:Show()
+        end)
+        self.shareButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
         self.nextButton = FlatButton.new(self, "Done >", 72)
         self.back:SetScript("OnClick", function() app.step(-1) end)
         self.pinButton:SetScript("OnClick", function() app.pinCurrent() end)
@@ -516,11 +529,14 @@ class StepCard extends Frame
         return fs
     end
 
-    -- in a group: who has the step's quest (and how far, for members running ClaudeGuide), Share,
-    -- and Share quest while someone lacks it and it can be pushed. Returns the row's height.
+    -- in a group: who has the step's quest (and how far, for members running ClaudeGuide) and Chat;
+    -- with the quest in your log, Share (push it while someone lacks it, else open it in the quest
+    -- log). Returns the row's height.
     function partyRow(s: Step, y: number): number
         local grouped = IsInGroup()
-        self.shareButton:SetShown(grouped)
+        local q = (s.quest and onQuest(s.quest)) and s.quest or nil
+        self.chatButton:SetShown(grouped)
+        self.shareButton:SetShown(q ~= nil)
         local parts: string[] = {}
         local someoneMissing = false
         if grouped then
@@ -530,14 +546,18 @@ class StepCard extends Frame
                 if m.missing then someoneMissing = true end
             end
         end
-        self.pushQuest = (someoneMissing and canPush(s.quest)) and s.quest or nil
-        self.pushButton:SetShown(self.pushQuest ~= nil)
+        self.shareQuest = q
+        self.sharePush = q ~= nil and someoneMissing and canPush(q)
         self.partyText:SetShown(#parts > 0)
-        if not grouped then return 0 end
+        if not grouped and not q then return 0 end
+        self.chatButton:ClearAllPoints()
+        self.chatButton:SetPoint("TOPRIGHT", -12, -(y + 8))
         self.shareButton:ClearAllPoints()
-        self.shareButton:SetPoint("TOPRIGHT", -12, -(y + 8))
-        self.pushButton:ClearAllPoints()
-        self.pushButton:SetPoint("RIGHT", self.shareButton, "LEFT", -6, 0)
+        if grouped then
+            self.shareButton:SetPoint("RIGHT", self.chatButton, "LEFT", -6, 0)
+        else
+            self.shareButton:SetPoint("TOPRIGHT", -12, -(y + 8))
+        end
         if #parts == 0 then return 8 + 20 end
         self.partyText:ClearAllPoints()
         self.partyText:SetPoint("TOPLEFT", 12, -(y + 12))
@@ -676,8 +696,9 @@ class StepCard extends Frame
             self.routeButton:Hide()
             self.ahItem = nil
             self.partyText:Hide()
+            self.chatButton:Hide()
             self.shareButton:Hide()
-            self.pushButton:Hide()
+            self.shareQuest = nil
         end
         y += 10
         self.back:ClearAllPoints()
