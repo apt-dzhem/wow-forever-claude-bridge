@@ -5,6 +5,7 @@ import guides from "/guides/index"
 import * as app from "/app"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
+import * as welcome from "/ui/welcome"
 import onLogin, onLoad from "wowlua:lifecycle"
 import event from "wowlua:events"
 import after from "wowlua:timer"
@@ -43,6 +44,7 @@ local function start()
         window.toggle(true)
         app.advance()
     end
+    welcome.firstRun()   -- a first login: what ClaudeGuide does and the addons that go with it
 end
 
 -- If the game ever blocks something and blames ClaudeGuide, say exactly what and keep it in the

@@ -28,6 +28,7 @@ import after from "wowlua:timer"
 import event from "wowlua:events"
 import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 import stepQuest, isDungeon from "/questinfo"
+import * as welcome from "./welcome"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
@@ -452,6 +453,7 @@ class GuideMenu extends Frame
         if g and not isChecklist(g) then
             add("|cffff7070Reset this guide's progress|r", function() app.reset() end, 0)
         end
+        add("|cff59c7ffWelcome & addons|r", function() welcome.show() end, 0)
         self:SetSize(306, 16 + n * 20)
     end
 
