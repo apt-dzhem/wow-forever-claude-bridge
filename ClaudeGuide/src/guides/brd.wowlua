@@ -16,13 +16,13 @@ export const guide: Guide = {
           reminders = {
               { on = "unit", name = "High Interrogator Gerstahn", ready = true, text = "Loot the Prison Cell Key from Gerstahn: it opens Gor'shak's and Kharan's cells." },
           } },
-        { quest = 3982, rooms = { "Detention Block" }, title = "What Is Going On?", startsInside = true,
+        { quest = 3982, rooms = { "Detention Block" }, title = "What Is Going On?", startsInside = true, sync = true,
           tip = "Defend Gor'shak. Then take his next quest and talk to Kharan Mighthammer in a cell nearby.",
           pickup = "Commander Gor'shak, inside", turnin = "Commander Gor'shak, inside",
           reminders = {
               { on = "unit", name = "Commander Gor'shak", missing = true, text = "Take What Is Going On? from Gor'shak and defend him." },
           } },
-        { quest = 4001, rooms = { "Detention Block" }, title = "What Is Going On? (Kharan)", startsInside = true,
+        { quest = 4001, rooms = { "Detention Block" }, title = "What Is Going On? (Kharan)", startsInside = true, sync = true,
           tip = "Hear Kharan Mighthammer's whole story, then go to Thrall.",
           pickup = "Commander Gor'shak, inside", turnin = "Thrall, Orgrimmar",
           tmap = ORGRIMMAR, tx = 31.7, ty = 37.8,

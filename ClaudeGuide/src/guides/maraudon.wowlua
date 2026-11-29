@@ -51,7 +51,7 @@ export const guide: Guide = {
               { on = "kill", name = "Lord Vyletongue", obj = 1, text = "Loot the Celebrian Diamond from Lord Vyletongue." },
               { on = "kill", name = "Celebras the Cursed", ready = true, text = "Talk to Celebras the Redeemed to hand in Legends of Maraudon. Wait for the whole group." },
           } },
-        { quest = 7046, title = "The Scepter of Celebras",
+        { quest = 7046, title = "The Scepter of Celebras", sync = true,
           tip = "After Legends of Maraudon: wait out Celebras's ritual, then talk to him for the Scepter (shortcut to the waterfall).",
           pickup = "Celebras the Redeemed, inside Maraudon", turnin = "Celebras the Redeemed, inside Maraudon",
           startsInside = true,
