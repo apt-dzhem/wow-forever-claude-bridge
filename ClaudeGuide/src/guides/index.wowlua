@@ -1,0 +1,52 @@
+-- Every guide, in the order /cg list shows them. Add a new guide as its own file in this folder
+-- and list it here; a guide id the player hasn't seen yet opens by itself after /reload.
+import type Guide from "/types"
+import guide as rotAndRegret from "./rot_and_regret"
+import guide as maraudon from "./maraudon"
+import guide as feralasPrereqs from "./feralas_prereqs"
+import guide as wildLeather from "./wild_leather"
+import guide as brdPrep from "./brd_prep"
+import guide as brd from "./brd"
+import guide as brdHandin from "./brd_handin"
+import guide as blackmawPrep from "./blackmaw_prep"
+import guide as blackmaw from "./blackmaw"
+import guide as timbermawRep from "./timbermaw_rep"
+import guide as blackmawHandin from "./blackmaw_handin"
+import guide as lbrsPrep from "./lbrs_prep"
+import guide as stPrep from "./st_prep"
+import guide as lbrs from "./lbrs"
+import guide as dmePrep from "./dme_prep"
+import guide as dme from "./dme"
+import guide as scholoPrep from "./scholo_prep"
+import guide as scholoChains from "./scholo_chains"
+import guide as dyingGod from "./dying_god"
+
+export const guides: Guide[] = {
+    rotAndRegret,
+    maraudon,
+    feralasPrereqs,
+    wildLeather,
+    brdPrep,
+    brd,
+    brdHandin,
+    blackmawPrep,
+    blackmaw,
+    timbermawRep,
+    blackmawHandin,
+    lbrsPrep,
+    stPrep,
+    lbrs,
+    dmePrep,
+    dme,
+    scholoPrep,
+    scholoChains,
+    dyingGod,
+}
+
+export function findGuide(key: string?): Guide?
+    if not key then return nil end
+    for i, g in ipairs(guides) do
+        if g.id == key or tostring(i) == key then return g end
+    end
+    return nil
+end

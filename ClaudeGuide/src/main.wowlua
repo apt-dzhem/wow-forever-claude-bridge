@@ -1,0 +1,92 @@
+-- Startup and quest events.
+import db, isLoaded from "/db"
+import type BlockedAction from "/db"
+import guides from "/guides/index"
+import * as app from "/app"
+import * as window from "/ui/window"
+import * as arrow from "/ui/arrow"
+import onLogin, onLoad from "wowlua:lifecycle"
+import event from "wowlua:events"
+import after from "wowlua:timer"
+import print from "wowlua:log"
+import _ from "/tick"
+import _ from "/autoquest"
+import _ from "/zone"
+import _ from "/commands"
+import _ from "/levelup"
+
+@onLogin
+local function start()
+    arrow.create()
+    -- a guide Claude added since last time opens by itself (a checklist waits for its zone)
+    local newest = nil
+    for _, g in ipairs(guides) do
+        if not db.seen[g.id] then
+            db.seen[g.id] = true
+            -- a guide for another level range is only announced (a 1-20 guide on a level 51)
+            local lvl = UnitLevel("player")
+            local inRange = lvl >= (g.minLevel ?? 0) and lvl <= (g.maxLevel ?? 999)
+            if not inRange then
+                print(`new guide: |cffffd100{g.title}|r (levels {g.minLevel ?? 1}-{g.maxLevel ?? 60}): /cg {g.id}`)
+            elseif g.autoZone then
+                print(`new guide: |cffffd100{g.title}|r, opens by itself in {g.autoZone}.`)
+            else
+                newest = g
+            end
+        end
+    end
+    if newest then
+        print(`new guide: |cffffd100{newest.title}|r.`)
+        app.select(newest.id, true)
+    elseif db.shown then
+        window.toggle(true)
+        app.advance()
+    end
+end
+
+-- If the game ever blocks something and blames ClaudeGuide, say exactly what and keep it in the
+-- saved variables for Claude. It can happen before the saved data has loaded (while the addon's
+-- files run), so early ones wait in a queue.
+local early: BlockedAction[] = {}
+
+local function record(entry: BlockedAction)
+    local log = db.blocked
+    log[#log + 1] = entry
+    while #log > 10 do table.remove(log, 1) end
+end
+
+@event("ADDON_ACTION_FORBIDDEN", "ADDON_ACTION_BLOCKED")
+local function blocked(e: "ADDON_ACTION_FORBIDDEN" | "ADDON_ACTION_BLOCKED", addon: string, func: string)
+    if addon ~= "ClaudeGuide" then return end
+    local entry: BlockedAction = {
+        event = e, func = tostring(func), time = date("%H:%M:%S"), zone = GetRealZoneText() ?? "",
+        combat = InCombatLockdown(), stack = debugstack(2, 12, 0) ?? "",
+    }
+    if isLoaded() then
+        record(entry)
+        print(`|cffff6060the game blocked {entry.func} ({e}). Please tell Claude.|r`)
+    else
+        early[#early + 1] = entry
+    end
+end
+
+@onLoad
+local function flushEarly()
+    for _, entry in ipairs(early) do record(entry) end
+    if #early > 0 then print(`|cffff6060the game blocked {early[1].func} while loading. Please tell Claude.|r`) end
+    early = {}
+end
+
+-- quest, bag and zone changes come in bursts: settle, then move the guide on once (a new zone can
+-- make travel steps pointless)
+local pending = false
+
+@event("QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED_NEW_AREA")
+local function questChanged(_e: "QUEST_ACCEPTED" | "QUEST_TURNED_IN" | "QUEST_REMOVED" | "QUEST_LOG_UPDATE" | "BAG_UPDATE_DELAYED" | "PLAYER_REGEN_ENABLED" | "ZONE_CHANGED_NEW_AREA", ...: any)
+    if not db.current or pending then return end
+    pending = true
+    after(0.5, function()
+        pending = false
+        app.advance()
+    end)
+end

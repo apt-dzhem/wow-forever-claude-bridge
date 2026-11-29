@@ -1,0 +1,36 @@
+import MARK from "/ui/targetbtn"
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import fakeWorld from "./helpers"
+
+@test("a checklist quest in progress that names mobs shows the target button beside its card")
+local function pupButton()
+    local w = fakeWorld()
+    w.onQuest[4729] = true
+    app.select("lbrs", true)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Bloodaxe Worg Pup\n" .. MARK)
+    w.complete[4729] = true                 -- caged: ready to hand in, the button goes
+    app.select("lbrs", true)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTarget).never.toBeVisible()
+end
+
+@test("a quest-giver step has a button that targets and marks the NPC")
+local function npcButton()
+    fakeWorld()
+    app.select("dme-prep", true)
+    app.jump(1)
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideTarget).toBeVisible()
+    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe("/targetexact Warcaller Gorlach\n" .. MARK)
+    mock.click(_G.ClaudeGuideTarget)
+    expect(mock.errors()).toEqual({})
+    -- the cross comes from Blizzard's secure raidtarget action, not a tainted /run line
+    expect(_G.ClaudeGuideMark:GetAttribute("type")).toBe("raidtarget")
+    expect(_G.ClaudeGuideMark:GetAttribute("action")).toBe("set")
+    expect(_G.ClaudeGuideMark:GetAttribute("marker")).toBe(7)
+    expect(string.find(_G.ClaudeGuideTarget:GetAttribute("macrotext"), "/run", 1, true)).toBe(nil)
+end

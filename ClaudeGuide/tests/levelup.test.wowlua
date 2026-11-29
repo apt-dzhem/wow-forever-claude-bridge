@@ -1,0 +1,17 @@
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import due, check from "/levelup"
+import fakeWorld from "./helpers"
+
+@test("the Warlord's Command reminder fires from level 55 until the quest is picked up")
+local function warlord()
+    local w = fakeWorld()
+    mock.fake("UnitLevel", function() return 54 end)
+    expect(#due()).toBe(0)
+    mock.fake("UnitLevel", function() return 55 end)
+    expect(#due()).toBe(1)
+    check()
+    expect(mock.errors()).toEqual({})
+    w.onQuest[4903] = true
+    expect(#due()).toBe(0)
+end

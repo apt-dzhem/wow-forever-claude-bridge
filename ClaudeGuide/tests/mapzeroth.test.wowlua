@@ -1,0 +1,95 @@
+import test, expect, beforeEach from "wowlua:test"
+import guides from "/guides/index"
+import db from "/db"
+import * as app from "/app"
+import effective from "/nav"
+import stepDone, handedOver from "/progress"
+import fakeWorld from "./helpers"
+
+local routed: any[]
+local asked: any[]
+local G: any = _G
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    db.progress = {}
+    routed, asked = {}, {}
+    G.MapzerothAPI = {
+        RouteTo = function(points: any, name: any, options: any)
+            routed[#routed + 1] = { points = points, name = name, options = options }
+            return true
+        end,
+        TimeTo = function(points: any)
+            asked[#asked + 1] = points
+            local out = {}
+            for i, p in ipairs(points) do out[i] = p.x < 0.5 and 900 or 60 end   -- east is quicker
+            return out
+        end,
+    }
+end
+
+@test("with Mapzeroth, travel steps are skipped and the trip to the next stop starts by itself")
+local function travelHandedOver()
+    app.select("blackmaw-handin", true)
+    app.reset()
+    expect(db.progress["blackmaw-handin"].cur).toBe(2)       -- past the zeppelin: the Knight of Mourning
+    expect(#routed).toBe(1)                                  -- another zone: routed by itself
+    local p = routed[1].points
+    expect(p.mapID).toBe(1420)
+    expect(math.abs(p.x - 0.176) < 0.001).toBe(true)
+    expect(routed[1].options.start).toBe(true)
+    app.render()
+    expect(#routed).toBe(1)                                  -- once per step
+    app.routeCurrent()
+    expect(#routed).toBe(2)                                  -- the Route button asks again
+    G.MapzerothAPI = nil
+end
+
+@test("with Mapzeroth, a last travel step (the dungeon door) is kept")
+local function lastTravelKept()
+    app.select("lbrs-prep", true)
+    local g = app.current() :: any
+    local n = #g.steps
+    expect(stepDone(g, n)).toBe(false)
+    G.MapzerothAPI = nil
+end
+
+@test("an any-order group picks the stop with the shortest travel time")
+local function groupByTime()
+    table.insert(guides, { id = "test-mz", title = "Mapzeroth test", steps = {
+        { kind = "do", item = 1, count = 1, group = "g", map = 1446, x = 20, y = 50, text = "west" },
+        { kind = "do", item = 2, count = 1, group = "g", map = 1446, x = 80, y = 50, text = "east" },
+    } })
+    app.select("test-mz", true)
+    local g = app.current() :: any
+    expect(effective(g)).toBe(2)
+    effective(g)
+    expect(#asked).toBe(1)                                   -- cached: one route search
+    table.remove(guides)
+    G.MapzerothAPI = nil
+end
+
+@test("without Mapzeroth nothing routes and groups fall back to distance")
+local function withoutMapzeroth()
+    G.MapzerothAPI = nil
+    app.select("blackmaw-handin", true)
+    app.routeCurrent()
+    expect(#routed).toBe(0)
+end
+
+@test("with Mapzeroth, the trip to a dungeon keeps only its door")
+local function dungeonDoorKept()
+    app.select("lbrs-prep", true)
+    local g = app.current() :: any
+    -- Gadgetzan -> Stonard -> Sunken Temple's door, then a step inside with no place
+    local door = 0
+    for i, s in ipairs(g.steps) do
+        if s.text:find("Sunken Temple: dive") then door = i end
+    end
+    expect(door > 2).toBe(true)
+    expect(handedOver(g, door - 2)).toBe(true)     -- fly to Orgrimmar...
+    expect(handedOver(g, door - 1)).toBe(true)     -- fly to Stonard
+    expect(handedOver(g, door)).toBe(false)        -- the door stays
+    G.MapzerothAPI = nil
+end

@@ -1,0 +1,58 @@
+import ORGRIMMAR, DUROTAR, STRANGLETHORN, BADLANDS, BURNING_STEPPES from "/maps"
+import type Guide from "/types"
+
+-- After a full Blackrock Depths run, starting from Orgrimmar: every hand-in in one loop.
+-- Kargath first (three NPCs within a few yards, plus Lotwil a short ride east), then one flight to
+-- Flame Crest (two NPCs side by side) and a ride east to Cyrus. KILL ON SIGHT: High Ranking Dark
+-- Iron Officials only goes in at 10/10 officers; otherwise it waits for the next run.
+export const guide: Guide = {
+    id = "brd-handin",
+    title = "Blackrock Depths: hand everything in",
+    subtitle = "Orgrimmar, Kargath, Lotwil, Flame Crest, Cyrus",
+    minLevel = 52,
+    steps = {
+        { kind = "turnin", quest = 4004, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          text = "Turn in |cffffd100The Princess Saved?|r to Thrall",
+          note = "Grommash Hold. Skips itself if it's already handed in." },
+
+        -- Orgrimmar to Kargath
+        { kind = "go", map = DUROTAR, x = 50.7, y = 12.9, radius = 12,
+          text = "Take the zeppelin to Grom'gol (Stranglethorn)",
+          note = "The tower just outside Orgrimmar's north gate. Snurk Bucksquick's platform goes to Grom'gol; Frezza's goes to Undercity." },
+        { kind = "go", map = STRANGLETHORN, x = 32.5, y = 29.4, radius = 15,
+          text = "Fly to Kargath from Thysta at Grom'gol" },
+
+        -- Kargath: three NPCs a few yards apart
+        { kind = "turnin", quest = 3907, map = BADLANDS, x = 3.3, y = 48.3,
+          text = "Turn in |cffffd100Disharmony of Fire|r to Thunderheart" },
+        { kind = "turnin", quest = 7201, map = BADLANDS, x = 2.9, y = 47.8,
+          text = "Turn in |cffffd100The Last Element|r to Vivian Lagrave" },
+        { kind = "accept", quest = 98325, map = BADLANDS, x = 5.8, y = 47.5,
+          text = "Accept |cffffd100Blood and Thunder|r from Warlord Goretooth",
+          note = "New in Forever: Warlord's Command comes after it." },
+        { kind = "turnin", quest = 98325, map = BADLANDS, x = 5.8, y = 47.5,
+          text = "Click through all of Goretooth's dialogue, then turn in |cffffd100Blood and Thunder|r",
+          note = "He puts Warlord Goretooth's Command (a note) in your bags." },
+        { kind = "accept", quest = 4903, useItem = 12563,
+          text = "Use |cffffd100Warlord Goretooth's Command|r from your bags to start |cffffd100Warlord's Command|r",
+          note = "Goretooth doesn't offer it himself. Not in your bags? Check the bank: he won't give a second one." },
+        { kind = "turnin", quest = 4082, map = BADLANDS, x = 5.8, y = 47.5,
+          text = "Only at 10/10 officers: turn in |cffffd100KILL ON SIGHT|r to Goretooth",
+          note = "You're at 7/10: press Next. It goes in after the next BRD run." },
+        { kind = "turnin", quest = 4063, map = BADLANDS, x = 25.9, y = 44.9,
+          text = "Ride east: turn in |cffffd100The Rise of the Machines|r to Lotwil Veriatus",
+          note = "A small camp on the road east of Kargath, about two minutes' ride." },
+
+        -- Burning Steppes
+        { kind = "go", map = BADLANDS, x = 4.0, y = 44.8, radius = 20,
+          text = "Ride back to Kargath and fly to Flame Crest (Burning Steppes)" },
+        { kind = "turnin", quest = 4136, map = BURNING_STEPPES, x = 66.1, y = 21.9,
+          text = "Turn in |cffffd100Ribbly Screwspigot|r to Yuka Screwspigot" },
+        { kind = "turnin", quest = 4123, map = BURNING_STEPPES, x = 65.1, y = 23.9,
+          text = "Turn in |cffffd100The Heart of the Mountain|r to Maxwort Uberglint",
+          note = "Right next to Yuka." },
+        { kind = "turnin", quest = 4024, map = BURNING_STEPPES, x = 95.1, y = 31.6,
+          text = "Ride east: turn in |cffffd100A Taste of Flame|r to Cyrus Therepentous",
+          note = "At the far east edge of the zone." },
+    },
+}

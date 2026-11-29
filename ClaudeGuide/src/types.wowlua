@@ -1,0 +1,129 @@
+-- The shapes of guides. Guides live in src/guides/ and are checked against these types when
+-- the addon builds, so a typo in a guide is a build error instead of a broken step in game.
+
+export type StepKind = "go" | "accept" | "complete" | "turnin" | "do"
+
+-- A checkpoint walked before a step's spot, to route around terrain.
+export interface Via
+    x: number
+    y: number
+    map?: number        -- defaults to the step's map
+    text?: string
+    radius?: number     -- yards, default 15
+end
+
+-- One step of a steps guide. How it finishes on its own:
+--   accept    the quest is in the log
+--   turnin    the quest is handed in
+--   complete  all objectives done, or just objective `obj`
+--   go        you arrive within `radius` yards (default 12), or its `obj` is done
+--   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
+--             reaches `level`
+-- A "do" step with none of those needs the Done button.
+export interface Step
+    kind: StepKind
+    text: string
+    note?: string
+    quest?: number
+    obj?: number
+    item?: number
+    count?: number
+    itemName?: string
+    level?: number      -- done once the character is this level (grinding, trainer timing)
+    useItem?: number    -- a clickable button that uses this item
+    buy?: boolean       -- an Auction House purchase of `item`: Find on AH searches it while the AH is open
+    targets?: string[]  -- a clickable button that targets the first of these mobs in range
+    group?: string      -- neighbouring steps with one group: any order, nearest first
+    map?: number
+    x?: number
+    y?: number
+    radius?: number
+    via?: Via[]
+end
+
+-- A place in a checklist's zone for one quest. Done once objective `obj` or `item` is;
+-- `needs` holds it back until you have that item.
+export interface Spot
+    x: number
+    y: number
+    map?: number
+    text?: string
+    obj?: number
+    item?: number
+    count?: number
+    needs?: number
+    radius?: number
+end
+
+export type ReminderTrigger = "unit" | "kill" | "zone"
+
+-- An alert when you see or target a unit, kill it, or enter a subzone.
+export interface Reminder
+    on: ReminderTrigger
+    name: string
+    text: string
+    item?: number       -- quiet once you have it
+    obj?: number        -- quiet once that objective is done
+    needs?: number      -- only once you have this item
+    missing?: boolean   -- only while the quest isn't in the log (quests that start inside)
+    ready?: boolean     -- still fires when the quest is ready to hand in (hand-in reminders)
+    onlyReady?: boolean -- fires only when the quest is ready to hand in
+    active?: boolean    -- fires only while the quest is in the log and not yet ready
+end
+
+export interface BagCheck
+    id: number
+    name: string
+    count?: number
+end
+
+-- One quest of a checklist.
+export interface Goal
+    quest: number
+    title: string
+    tip?: string
+    pickup?: string
+    turnin?: string
+    map?: number        -- pickup spot
+    x?: number
+    y?: number
+    tmap?: number       -- turn-in spot
+    tx?: number
+    ty?: number
+    startsInside?: boolean
+    spots?: Spot[]
+    reminders?: Reminder[]
+    items?: BagCheck[]
+    targets?: string[]  -- mobs a target button picks while the quest is in progress
+    useItem?: number    -- an item button while the quest is in progress
+    turninInside?: boolean -- handed in inside the dungeon (also: a turnin text saying "inside")
+    rooms?: string[]    -- dungeon rooms (subzone names) where it happens: sorted first while you're there
+end
+
+export interface Guide
+    id: string
+    title: string
+    subtitle?: string
+    mode?: "steps" | "checklist"
+    autoZone?: string   -- a checklist opens when you enter this zone, subzone or instance
+    instanceID?: number -- ...or this instance (GetInstanceInfo's 8th value), whatever its name
+    minLevel?: number   -- a new guide only opens by itself on characters in this level range
+    maxLevel?: number
+    oneTime?: boolean   -- gone from the lists (and closed) once every step is done
+    steps?: Step[]
+    goals?: Goal[]
+end
+
+-- What the arrow points at.
+export interface Target
+    map: number
+    x: number
+    y: number
+    text: string
+    kind: string
+    radius: number
+    isVia?: boolean
+    n?: number
+    total?: number
+    label?: string
+end

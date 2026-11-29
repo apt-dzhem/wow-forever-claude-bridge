@@ -1,0 +1,13 @@
+{
+  "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
+  "workspace": {
+    "members": [
+      "ClaudeGuide",
+      "MobSpawns"
+    ],
+    "default-members": [
+      "ClaudeGuide",
+      "MobSpawns"
+    ]
+  }
+}

@@ -1,0 +1,83 @@
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import mark, clear, marked from "/spawns"
+import * as route from "/route"
+import db from "/db"
+
+-- a flat world: 1% of the map = 10 yards, one continent
+local pos = { x = 0, y = 0 }
+local now = 1000
+
+local function fakeWorld()
+    local hbd: any = {}
+    function hbd:AddWorldMapIconMap() end
+    function hbd:AddMinimapIconMap() end
+    function hbd:RemoveAllWorldMapIcons() end
+    function hbd:RemoveAllMinimapIcons() end
+    local npcs: any = {
+        -- three spawns along a line, 100, 500 and 900 yards from the edge
+        [1] = { name = "Slayer", spawns = { [4] = { { 50, 0 }, { 90, 0 }, { 10, 0 } } } },
+    }
+    rawset(_G, "NpcDB", {
+        Get = function(id: number, key: string) return npcs[id] and npcs[id][key] end,
+        IdsByName = function(name: string) return name == "Slayer" and { 1 } or nil end,
+    })
+    rawset(_G, "ItemDB", nil)
+    rawset(_G, "LibQuestieDB", { Support = { Get = function()
+        return { private = { areaIdToUiMapId = "return { [4] = 1419 }" } }
+    end } })
+    rawset(_G, "LibStub", function() return hbd end)
+    mock.fake("C_Map.GetBestMapForUnit", function() return 1419 end)
+    mock.fake("C_Map.GetPlayerMapPosition", function()
+        return { GetXY = function() return pos.x / 100, pos.y / 100 end }
+    end)
+    mock.fake("C_Map.GetWorldPosFromMapPos", function(_map: number, v: any)
+        return 0, { x = v.x * 1000, y = v.y * 1000 }
+    end)
+    mock.fake("GetPlayerFacing", function() return 0 end)
+    mock.fake("GetTime", function() return now end)
+end
+
+local function at(x: number)
+    pos.x = x
+    route.tick()
+end
+
+@test("leads to the nearest spawn, checks spawns you pass, and comes back after the timer")
+local function farmRoute()
+    fakeWorld()
+    clear()
+    db.farm = true
+    db.timer = 180
+    mark("Slayer", nil)
+    at(0)
+    expect((route.target() :: any).x).toBe(10)      -- nearest first
+    at(9)                                           -- reached it
+    expect((route.target() :: any).x).toBe(50)
+    at(30)                                          -- halfway: keeps heading to 50
+    expect((route.target() :: any).x).toBe(50)
+    at(50)
+    expect((route.target() :: any).x).toBe(90)
+    at(90)
+    expect(route.target()).toBe(nil)               -- all checked: waiting for respawns
+    now += 181
+    at(90)
+    -- everything is back; you're standing on 90, so it's checked again at once: on to 50
+    expect((route.target() :: any).x).toBe(50)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("skip moves on to the next spawn")
+local function skipping()
+    fakeWorld()
+    now += 1000
+    clear()
+    db.farm = true
+    mark("Slayer", nil)
+    at(0)
+    expect((route.target() :: any).x).toBe(10)
+    route.skip()
+    route.tick()
+    expect((route.target() :: any).x).toBe(50)
+    expect(#marked).toBe(1)
+end

@@ -1,0 +1,146 @@
+-- The farm route: the arrow leads to the nearest marked spawn you haven't checked lately.
+-- Passing within VISIT yards of a spawn checks it; it then waits db.timer seconds (the respawn)
+-- before the arrow sends you back. When everything is waiting, the arrow points at the spawn
+-- that comes back first.
+import db from "/db"
+import marked, restyle from "/spawns"
+import type Spawn from "/spawns"
+import * as arrow from "/arrow"
+import every from "wowlua:timer"
+import print from "wowlua:log"
+
+local VISIT = 30                    -- yards: close enough to see whether the mob is there
+
+local current: Spawn? = nil
+
+local function worldOf(s: Spawn): (number?, number?, number?)
+    if s.wc == nil then
+        local cont, pos = C_Map.GetWorldPosFromMapPos(s.map, CreateVector2D(s.x / 100, s.y / 100))
+        if cont and pos then
+            s.wc, s.wx, s.wy = cont, pos.x, pos.y
+        else
+            s.wc = -1
+        end
+    end
+    if s.wc == -1 then return nil, nil, nil end
+    return s.wc, s.wx, s.wy
+end
+
+local function playerWorld(): (number?, number?, number?)
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then return nil, nil, nil end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return nil, nil, nil end
+    local x, y = pos:GetXY()
+    local cont, w = C_Map.GetWorldPosFromMapPos(map, CreateVector2D(x, y))
+    if not (cont and w) then return nil, nil, nil end
+    return cont, w.x, w.y
+end
+
+local function ready(s: Spawn, now: number): boolean
+    return s.seen == nil or now - (s.seen :: number) >= db.timer
+end
+
+-- the spawn the arrow leads to
+export function target(): Spawn?
+    return current
+end
+
+export function skip()
+    local s = current
+    if s then
+        s.seen = GetTime()
+        current = nil
+    end
+end
+
+export function reset()
+    current = nil
+    for _, m in ipairs(marked) do
+        for _, s in ipairs(m.spawns) do s.seen = nil end
+    end
+end
+
+local function fmtTime(sec: number): string
+    sec = math.max(0, math.ceil(sec))
+    return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+end
+
+export function tick()
+    if not db.farm or #marked == 0 then
+        current = nil
+        arrow.hide()
+        return
+    end
+    local now = GetTime()
+    local pc, px, py = playerWorld()
+    if not (pc and px and py) then
+        arrow.rest("no position here")
+        return
+    end
+    -- check off every spawn you're passing, and find the nearest one that's ready
+    local best: Spawn? = nil
+    local bestD = math.huge
+    local soonest: Spawn? = nil
+    local soonestAt = math.huge
+    local anyHere = false
+    local stillMarked = false           -- the current target may belong to a mark since replaced
+    for _, m in ipairs(marked) do
+        for _, s in ipairs(m.spawns) do
+            local c, x, y = worldOf(s)
+            if s == current then stillMarked = true end
+            if c == pc and x and y then
+                anyHere = true
+                local d = math.sqrt((x - px) ^ 2 + (y - py) ^ 2)
+                s.dist = d
+                if d <= VISIT and ready(s, now) then
+                    s.seen = now
+                    if current == s then current = nil end
+                end
+                if ready(s, now) then
+                    if d < bestD then best, bestD = s, d end
+                else
+                    local back = (s.seen :: number) + db.timer
+                    if back < soonestAt then soonest, soonestAt = s, back end
+                end
+            else
+                s.dist = nil
+            end
+        end
+    end
+    -- stay on the spawn you're heading to until it's checked
+    local cur = current
+    if not (cur and stillMarked and cur.dist and ready(cur, now)) then
+        current = best
+    end
+    restyle(now, db.timer, current)
+    if not anyHere then
+        arrow.rest("marked spawns are on another continent")
+        return
+    end
+    local goal = current ?? soonest
+    if not goal then return arrow.hide() end
+    local _, tx, ty = worldOf(goal)
+    local north, west = (tx :: number) - px, (ty :: number) - py
+    local facing = GetPlayerFacing()
+    local rot = facing and (math.atan2(west, north) - facing) or nil
+    local label = goal.label ?? ""
+    if current then
+        arrow.point(rot, goal.dist ?? 0, label, false)
+    else
+        arrow.point(rot, goal.dist ?? 0, `all checked: {label} back in {fmtTime(soonestAt - now)}`, true)
+    end
+end
+
+export function toggle()
+    db.farm = not db.farm
+    print(`farm arrow {db.farm and "on" or "off"}.`)
+end
+
+export function setTimer(sec: number)
+    db.timer = sec
+    print(`checked spawns wait {fmtTime(sec)} before the arrow goes back.`)
+end
+
+arrow.setOnSkip(skip)
+every(0.05, tick)

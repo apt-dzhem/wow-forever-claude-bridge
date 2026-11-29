@@ -1,0 +1,50 @@
+{
+  "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
+  "package": {
+    "name": "mob-spawns",
+    "version": "0.1.0",
+    "description": "Target a mob and mark every spawn of it on the world map and minimap.",
+    "authors": [
+      "apt-dzhem"
+    ],
+    "license": "MIT",
+    "wowlua": "^0.13"
+  },
+  "addon": {
+    "name": "MobSpawns",
+    "title": "MobSpawns",
+    "notes": "Target a mob, click Spawns (or /spawns): marks its spawns on the map and an arrow leads you through them.",
+    "saved-variables": [
+      "MobSpawnsDB"
+    ]
+  },
+  "addon-dependencies": {
+    "required": [
+      "QuestieDB"
+    ],
+    "optional": [
+      "Questie",
+      "RXPGuides"
+    ]
+  },
+  "flavors": {
+    "camelot": {}
+  },
+  "check": {
+    "mode": "basic",
+    "globals": [
+      "LibStub",
+      "NpcDB",
+      "ItemDB",
+      "LibQuestieDB"
+    ]
+  },
+  "test": {
+    "blizzard-ui": true
+  },
+  "build": {
+    "assets": [
+      "media/*.tga"
+    ]
+  }
+}

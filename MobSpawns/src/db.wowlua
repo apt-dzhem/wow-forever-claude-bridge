@@ -1,0 +1,21 @@
+-- Saved settings (MobSpawnsDB).
+import * as saved from "wowlua:saved"
+
+export interface Point
+    point: string
+    rel: string
+    x: number
+    y: number
+end
+
+export interface Settings
+    pos?: Point          -- the Spawns button
+    arrowPos?: Point
+    farm: boolean        -- arrow leads through the marked spawns
+    timer: number        -- seconds a checked spawn waits before the arrow goes back to it
+end
+
+export local db = saved.bind("MobSpawnsDB", {
+    version = 2,
+    defaults = { farm = true, timer = 180 } :: Settings,
+})

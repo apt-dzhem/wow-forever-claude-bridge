@@ -1,0 +1,96 @@
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import mark, clear, marked, pinCount from "/spawns"
+import markTarget from "/main"
+
+-- QuestieDB and HereBeDragons-Pins stand-ins
+local function fakeAddons(): any
+    local hbd = { world = 0, mini = 0 }
+    function hbd:AddWorldMapIconMap() self.world += 1 end
+    function hbd:AddMinimapIconMap() self.mini += 1 end
+    function hbd:RemoveAllWorldMapIcons() self.world = 0 end
+    function hbd:RemoveAllMinimapIcons() self.mini = 0 end
+    local npcs: any = {
+        [5982] = { name = "Black Slayer", spawns = { [4] = { { 50.1, 40.2 }, { 51.0, 41.5 } } } },
+        [9999] = { name = "Black Slayer", spawns = { [4] = { { 60.0, 30.0 } } } },
+        [7000] = { name = "Deep Thing", spawns = { [2100] = { { -1, -1 } } } },
+    }
+    rawset(_G, "NpcDB", {
+        Get = function(id: number, key: string) return npcs[id] and npcs[id][key] end,
+        IdsByName = function(name: string)
+            local out = {}
+            for id, n in pairs(npcs) do if n.name == name then table.insert(out, id) end end
+            table.sort(out)
+            return #out > 0 and out or nil
+        end,
+    })
+    local items: any = { [8396] = { name = "Vulture Gizzard", npcDrops = { 5982, 5983 } } }
+    npcs[5983] = { name = "Bonepicker", spawns = { [4] = { { 53.6, 39.1 } } } }
+    rawset(_G, "ItemDB", {
+        Get = function(id: number, key: string) return items[id] and items[id][key] end,
+        IdsByName = function(name: string) return name == "Vulture Gizzard" and { 8396 } or nil end,
+    })
+    rawset(_G, "LibQuestieDB", { Support = { Get = function()
+        -- the real QuestieDB stores these as Lua source text
+        return { private = { areaIdToUiMapId = "return { [4] = 1419 }",
+                             areaIdToUiMapIdOverride = "return { [0] = 0 }" } }
+    end } })
+    rawset(_G, "LibStub", function() return hbd end)
+    return hbd
+end
+
+@test("marks every spawn of every NPC with that name on the map and minimap")
+local function marksAll()
+    local hbd = fakeAddons()
+    clear()
+    expect(mark("Black Slayer", 5982)).toBe(true)
+    expect(hbd.world).toBe(3)
+    expect(hbd.mini).toBe(3)
+    expect(marked[1].spawns[1].map).toBe(1419)
+    clear()
+    expect(hbd.world).toBe(0)
+    expect(pinCount()).toBe(0)
+end
+
+@test("a mob only found in a dungeon is reported, not pinned")
+local function inside()
+    local hbd = fakeAddons()
+    clear()
+    expect(mark("Deep Thing", nil)).toBe(true)
+    expect(hbd.world).toBe(0)
+    expect(#marked[1].inside).toBe(1)
+end
+
+@test("an unknown mob marks nothing")
+local function unknown()
+    fakeAddons()
+    clear()
+    expect(mark("Nobody", nil)).toBe(false)
+    expect(#marked).toBe(0)
+end
+
+@test("the target's name and NPC id are used")
+local function target()
+    local hbd = fakeAddons()
+    clear()
+    mock.fake("UnitExists", function() return true end)
+    mock.fake("UnitIsPlayer", function() return false end)
+    mock.fake("UnitName", function() return "Black Slayer" end)
+    mock.fake("UnitGUID", function() return "Creature-0-1-2-3-5982-0000AB" end)
+    expect(markTarget()).toBe(true)
+    expect(hbd.world).toBe(3)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("an item name marks every mob that drops it, by name or link")
+local function itemDrops()
+    local hbd = fakeAddons()
+    clear()
+    expect(mark("Vulture Gizzard", nil)).toBe(true)
+    expect(hbd.world).toBe(3)                     -- 2 Black Slayer (5982) + 1 Bonepicker
+    expect(marked[1].spawns[1].label).toBe("Black Slayer")
+    clear()
+    mock.slash("/spawns |cffffffff|Hitem:8396::::::::50:::::|h[Vulture Gizzard]|h|r")
+    expect(hbd.world).toBe(3)
+    expect(mock.errors()).toEqual({})
+end

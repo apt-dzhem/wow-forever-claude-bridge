@@ -1,0 +1,130 @@
+import ORGRIMMAR, AZSHARA, UNGORO, MULGORE, THUNDER_BLUFF, BADLANDS, SEARING_GORGE, BURNING_STEPPES from "/maps"
+import type Guide from "/types"
+
+-- Everything a Horde character needs before one full Blackrock Depths run: old turn-ins, every
+-- prerequisite chain, the Love Potion materials, and the short prison visit that opens The Royal
+-- Rescue. Operation: Death to Angerforge is left out: it needs the second KILL ON SIGHT handed in
+-- first, so it can only be done on a later run.
+export const guide: Guide = {
+    id = "brd-prep",
+    title = "Blackrock Depths: get every quest",
+    subtitle = "Turn-ins, prerequisites, then one full run",
+    minLevel = 52,
+    steps = {
+        -- Orgrimmar
+        { kind = "do", quest = 4201, obj = 1, map = ORGRIMMAR, x = 55.6, y = 62.6, radius = 25,
+          text = "Buy 4 Gromsblood at the auction house",
+          note = "For |cffffd100The Love Potion|r. About 25s each." },
+        { kind = "turnin", quest = 91531, map = ORGRIMMAR, x = 75.2, y = 34.2,
+          text = "Turn in |cffffd100Revenge Exacted|r to Belgrom Rockmaul",
+          note = "Valley of Honor." },
+
+        -- The Love Potion: Azshara, then Un'Goro
+        { kind = "go", map = ORGRIMMAR, x = 45.1, y = 63.9,
+          text = "Fly to Valormok (Azshara) from Doras" },
+        { kind = "complete", quest = 4201, obj = 2, map = AZSHARA, x = 52.8, y = 81.5, radius = 80,
+          targets = { "Cliff Walker", "Cliff Breaker", "Cliff Thunderer" },
+          text = "Kill cliff giants on the south coast for 10 Giant Silver Veins",
+          note = "Cliff Walkers, Breakers and Thunderers all drop them. About 45 giants roam the south peninsula; there is only one near Valormok." },
+        { kind = "complete", quest = 4201, obj = 3, map = UNGORO, x = 31.0, y = 50.0, radius = 40, useItem = 11412,
+          text = "Fly to Un'Goro and fill Nagmara's Vial at Golakka Hot Springs",
+          note = "Approximate spot: the steaming pools in the west of the crater, north of Terror Run. Stand in the water and use the vial." },
+
+        -- Old turn-ins on the way back
+        { kind = "turnin", quest = 3518, map = THUNDER_BLUFF, x = 69.8, y = 30.9,
+          text = "Fly to Thunder Bluff: turn in |cffffd100Delivery to Magatha Grimtotem|r",
+          note = "Elder Rise." },
+        { kind = "turnin", quest = 97197, map = MULGORE, x = 33.4, y = 22.5,
+          text = "Turn in |cffffd100Fragment of the Firelands|r to Alaana Stormwalker",
+          note = "Skywatcher Plateau, north-west of Thunder Bluff, where the skycutter lands." },
+
+        -- Kargath, first visit
+        { kind = "go", map = BADLANDS, x = 4.0, y = 44.8, radius = 40,
+          text = "Travel to Kargath (Badlands)",
+          note = "Orgrimmar zeppelin to Grom'gol, then fly to Kargath." },
+        { kind = "turnin", quest = 4081, map = BADLANDS, x = 5.8, y = 47.5,
+          text = "Turn in |cffffd100KILL ON SIGHT: Dark Iron Dwarves|r to Warlord Goretooth" },
+        { kind = "accept", quest = 4082, map = BADLANDS, x = 4.0, y = 46.8,
+          text = "Accept |cffffd100KILL ON SIGHT: High Ranking Dark Iron Officials|r from the poster" },
+        { kind = "turnin", quest = 4134, map = BADLANDS, x = 2.9, y = 47.8,
+          text = "Turn in |cffffd100Lost Thunderbrew Recipe|r to Shadowmage Vivian Lagrave" },
+        { kind = "accept", quest = 3906, map = BADLANDS, x = 3.3, y = 48.3,
+          text = "Accept |cffffd100Disharmony of Flame|r from Thunderheart",
+          note = "It unlocks three more quests here." },
+        { kind = "accept", quest = 4061, map = BADLANDS, x = 3.0, y = 47.8,
+          text = "Accept |cffffd100The Rise of the Machines|r from Hierophant Theodora Mulvadania" },
+
+        -- Blackrock Mountain
+        { kind = "go", map = SEARING_GORGE, x = 34.8, y = 84.5, radius = 40,
+          text = "Fly to Thorium Point, ride south into Blackrock Mountain",
+          note = "Approximate spot: the mountain's north gate." },
+        { kind = "accept", quest = 3801, map = BURNING_STEPPES, x = 28.8, y = 28.4,
+          text = "Die, then as a ghost accept |cffffd100Dark Iron Legacy|r from Franclorn Forgewright",
+          note = "He stands on his tomb on the rock in the middle of the lava, where the chains go down to the dungeon. Jump in the lava next to it. Only ghosts can see him." },
+        { kind = "turnin", quest = 3801, map = BURNING_STEPPES, x = 28.8, y = 28.4,
+          text = "Still dead: turn in |cffffd100Dark Iron Legacy|r to Franclorn" },
+        { kind = "accept", quest = 3802, map = BURNING_STEPPES, x = 28.8, y = 28.4,
+          text = "Still dead: accept the next |cffffd100Dark Iron Legacy|r, then resurrect" },
+        { kind = "complete", quest = 3906, targets = { "Overmaster Pyron" },
+          text = "Kill Overmaster Pyron in the quarry",
+          note = "A level 52 elite fire elemental. Take the chain down, go through the Grinding Quarry towards the dungeon portal: he patrols in front of it. Outside the instance." },
+
+        -- Burning Steppes
+        { kind = "complete", quest = 4061, item = 11266, count = 10, itemName = "Fractured Elemental Shard",
+          map = BURNING_STEPPES, x = 61.7, y = 37.8, radius = 80,
+          targets = { "War Reaver", "Greater Obsidian Elemental" },
+          text = "Leave by the south gate: kill War Reavers for 10 Fractured Elemental Shards",
+          note = "Nearly all 20 War Reavers are here, just south-west of Flame Crest. Greater Obsidian Elementals drop them too, but there are few." },
+        { kind = "accept", quest = 4024, map = BURNING_STEPPES, x = 94.8, y = 31.6,
+          text = "Accept |cffffd100A Taste of Flame|r from Cyrus Therepentous",
+          note = "In the cave at the far east edge. He gives you the Altered Black Dragonflight Molt: keep it for Bael'Gar." },
+        { kind = "go", map = BURNING_STEPPES, x = 65.6, y = 24.2,
+          text = "Fly to Kargath from Flame Crest" },
+
+        -- Kargath, second visit
+        { kind = "turnin", quest = 3906, map = BADLANDS, x = 3.3, y = 48.3,
+          text = "Turn in |cffffd100Disharmony of Flame|r to Thunderheart" },
+        { kind = "accept", quest = 3907, map = BADLANDS, x = 3.3, y = 48.3,
+          text = "Accept |cffffd100Disharmony of Fire|r from Thunderheart" },
+        { kind = "accept", quest = 7201, map = BADLANDS, x = 2.9, y = 47.8,
+          text = "Accept |cffffd100The Last Element|r from Vivian Lagrave" },
+        { kind = "turnin", quest = 4061, map = BADLANDS, x = 3.0, y = 47.8,
+          text = "Turn in |cffffd100The Rise of the Machines|r to Theodora" },
+        { kind = "accept", quest = 4062, map = BADLANDS, x = 3.0, y = 47.8,
+          text = "Accept the next |cffffd100The Rise of the Machines|r from Theodora" },
+        { kind = "accept", quest = 3981, map = BADLANDS, x = 6.0, y = 47.7,
+          text = "Accept |cffffd100Commander Gor'shak|r from Galamav the Marksman",
+          note = "Up in the tower with Goretooth." },
+        { kind = "turnin", quest = 4062, map = BADLANDS, x = 25.8, y = 45.0,
+          text = "Ride east: give the shard sample to Lotwil Veriatus" },
+        { kind = "accept", quest = 4063, map = BADLANDS, x = 25.8, y = 45.0,
+          text = "Accept the last |cffffd100The Rise of the Machines|r from Lotwil" },
+
+        -- The prison visit that opens The Royal Rescue
+        { kind = "turnin", quest = 3981, targets = { "High Interrogator Gerstahn" },
+          text = "Short Blackrock Depths visit: kill High Interrogator Gerstahn, open Gor'shak's cell",
+          note = "Detention Block, right at the start. Gerstahn drops the Prison Cell Key. Two or three players are enough." },
+        { kind = "accept", quest = 3982,
+          text = "Accept |cffffd100What Is Going On?|r from Commander Gor'shak" },
+        { kind = "complete", quest = 3982,
+          text = "Defend Gor'shak against the waves of dwarves" },
+        { kind = "turnin", quest = 3982,
+          text = "Turn in |cffffd100What Is Going On?|r to Gor'shak" },
+        { kind = "accept", quest = 4001,
+          text = "Accept the next |cffffd100What Is Going On?|r from Gor'shak" },
+        { kind = "complete", quest = 4001,
+          text = "Open Kharan Mighthammer's cell nearby and hear his whole story",
+          note = "Same Prison Cell Key. Click through all of his dialogue." },
+        { kind = "turnin", quest = 4001, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          text = "Hearthstone to Orgrimmar: turn in |cffffd100What Is Going On?|r to Thrall" },
+        { kind = "accept", quest = 4002, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          text = "Accept |cffffd100The Eastern Kingdoms|r from Thrall" },
+        { kind = "turnin", quest = 4002, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          text = "Listen to Thrall, then turn in |cffffd100The Eastern Kingdoms|r" },
+        { kind = "accept", quest = 4003, map = ORGRIMMAR, x = 31.7, y = 37.8,
+          text = "Accept |cffffd100The Royal Rescue|r from Thrall" },
+        { kind = "do",
+          text = "Ready. Go back to Blackrock Depths for the full run",
+          note = "The dungeon checklist opens by itself inside. Operation: Death to Angerforge needs another run after this one." },
+    },
+}

@@ -1,0 +1,119 @@
+-- The floating arrow: drag it anywhere, right-click opens the guide.
+import db from "/db"
+import mapName from "/nav"
+import ARROW_TEX, EYES_TEX from "./style"
+import * as window from "./window"
+
+const AW = 64
+
+class GuideArrow extends Button
+    body: Texture
+    eyes: Texture
+    dist: FontString
+    label: FontString
+
+    constructor()
+        super("ClaudeGuideArrow", UIParent)
+        self:SetSize(150, AW + 46)
+        self:SetFrameStrata("MEDIUM")
+        self:SetClampedToScreen(true)
+        self:SetMovable(true)
+        self:EnableMouse(true)
+        self:RegisterForDrag("LeftButton")
+        self:RegisterForClicks("RightButtonUp")
+        local pos = db.arrowPos
+        if pos then
+            self:SetPoint(pos.point :: FramePoint, UIParent, pos.rel :: FramePoint, pos.x, pos.y)
+        else
+            self:SetPoint("TOP", UIParent, "TOP", 0, -110)
+        end
+        self.body = self:CreateTexture(nil, "ARTWORK")
+        self.body:SetTexture(ARROW_TEX)
+        self.body:SetSize(AW, AW)
+        self.body:SetPoint("TOP", 0, 0)
+        self.eyes = self:CreateTexture(nil, "OVERLAY")
+        self.eyes:SetTexture(EYES_TEX)
+        self.eyes:SetAllPoints(self.body)
+        self.dist = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        self.dist:SetPoint("TOP", self.body, "BOTTOM", 0, 0)
+        self.dist:SetTextColor(1, 1, 1)
+        self.dist:SetShadowOffset(1, -1)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.label:SetPoint("TOP", self.dist, "BOTTOM", 0, -2)
+        self.label:SetWidth(170)
+        self.label:SetMaxLines(2)
+        self.label:SetShadowOffset(1, -1)
+        self:Hide()
+    end
+
+    @script("OnDragStart")
+    function dragStart()
+        if not db.arrowLocked then self:StartMoving() end
+    end
+
+    @script("OnDragStop")
+    function dragStop()
+        self:StopMovingOrSizing()
+        local point, _, rel, x, y = self:GetPoint()
+        db.arrowPos = { point = point, rel = rel, x = x, y = y }
+    end
+
+    @script("OnClick")
+    function clicked()
+        window.toggle()
+    end
+
+    @script("OnEnter")
+    function tip()
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("ClaudeGuide arrow")
+        GameTooltip:AddLine("Drag to move. Right-click opens the guide.", 0.8, 0.8, 0.8)
+        GameTooltip:AddLine("/cg arrow hides it, /cg lock locks it.", 0.6, 0.6, 0.65)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+local arrow: GuideArrow? = nil
+
+export function create()
+    arrow ??= GuideArrow.new()
+end
+
+-- Points at a spot on `map`. Without a direction (no position, a step without a spot) it rests grey
+-- and shows what to do instead.
+export function show(map: number?, text: string?, dist: number?, rot: number?, close: boolean,
+                     r: number, g: number, b: number)
+    if not arrow then return end
+    local want = db.arrow and text ~= nil
+    arrow:SetShown(want)
+    if not want then return end
+    arrow.label:SetText(text ?? "")
+    if not (map and dist) then
+        arrow.body:SetVertexColor(0.6, 0.62, 0.68)
+        arrow.body:SetRotation(0)
+        arrow.eyes:SetRotation(0)
+        arrow.body:SetSize(AW, AW)
+        arrow:SetAlpha(0.85)
+        if not map then
+            arrow.dist:SetText("|cffb0b8c8no waypoint|r")
+        elseif IsInInstance() then
+            arrow.dist:SetText("|cffb0b8c8in a dungeon|r")
+        else
+            arrow.dist:SetText(`|cffb0b8c8{mapName(map)}|r`)
+        end
+        return
+    end
+    arrow.body:SetVertexColor(r, g, b)
+    arrow.body:SetRotation(rot ?? 0)
+    arrow.eyes:SetRotation(rot ?? 0)
+    -- a happy bounce once you're there
+    local size = close and AW * (1 + 0.07 * math.sin(GetTime() * 7)) or AW
+    arrow.body:SetSize(size, size)
+    arrow:SetAlpha(1)
+    arrow.dist:SetText(close and "|cff66ff73You're here!|r" or string.format("%d yd", dist))
+end

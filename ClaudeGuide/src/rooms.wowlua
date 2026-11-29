@@ -1,0 +1,46 @@
+-- Inside dungeons the game gives addons no position, but it does name the room you're in (the
+-- subzone text). This tracks it: the checklist puts the room's quests first, and every room seen
+-- is logged per instance (db.roomsSeen) so new dungeons' room names can be learned from a run.
+import db from "/db"
+
+export function inInstance(): boolean
+    local inside, kind = IsInInstance()
+    return inside == true and (kind == "party" or kind == "raid")
+end
+
+-- the room you're in, inside an instance
+export function currentRoom(): string?
+    if not inInstance() then return nil end
+    local sub = GetSubZoneText()
+    if type(sub) ~= "string" or issecretvalue(sub) or sub == "" then
+        local mini = GetMinimapZoneText()
+        if type(mini) ~= "string" or issecretvalue(mini) then return nil end
+        sub = mini
+    end
+    local name = GetInstanceInfo()
+    if sub == "" or sub == name then return nil end
+    return sub
+end
+
+export function isHere(rooms: string[]?): boolean
+    local here = currentRoom()
+    if not (here and rooms) then return false end
+    for _, r in ipairs(rooms) do
+        if r == here then return true end
+    end
+    return false
+end
+
+-- remembers the room, once per instance
+export function note()
+    local room = currentRoom()
+    local name = GetInstanceInfo()
+    if not (room and type(name) == "string" and name ~= "") then return end
+    db.roomsSeen ??= {}
+    local list = db.roomsSeen[name] ?? {}
+    for _, r in ipairs(list) do
+        if r == room then return end
+    end
+    list[#list + 1] = room
+    db.roomsSeen[name] = list
+end

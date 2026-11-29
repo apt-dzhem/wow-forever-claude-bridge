@@ -1,0 +1,36 @@
+-- Shared test setup: a fake quest log, bags and position, so tests decide the game state.
+import * as mock from "wowlua:mock"
+
+export interface FakeWorld
+    onQuest: { [number]: boolean }
+    done: { [number]: boolean }
+    complete: { [number]: boolean }
+    objectives: { [number]: { { text: string, finished: boolean } } }
+    bags: { [number]: number }
+    map: number
+    x: number
+    y: number
+    facing: number
+end
+
+-- Fakes the quest log, bags and the player's position (world coordinates = map % * 10).
+export function fakeWorld(): FakeWorld
+    local w: FakeWorld = {
+        onQuest = {}, done = {}, complete = {}, objectives = {}, bags = {},
+        map = 2652, x = 0.5, y = 0.5, facing = 0,
+    }
+    mock.fake("C_QuestLog.IsOnQuest", function(id: number) return w.onQuest[id] == true end)
+    mock.fake("C_QuestLog.IsQuestFlaggedCompleted", function(id: number) return w.done[id] == true end)
+    mock.fake("C_QuestLog.IsComplete", function(id: number) return w.complete[id] == true end)
+    mock.fake("C_QuestLog.GetQuestObjectives", function(id: number) return w.objectives[id] or {} end)
+    mock.fake("C_Item.GetItemCount", function(id: number) return w.bags[id] or 0 end)
+    mock.fake("C_Map.GetBestMapForUnit", function() return w.map end)
+    mock.fake("C_Map.GetPlayerMapPosition", function()
+        return { GetXY = function() return w.x, w.y end }
+    end)
+    mock.fake("C_Map.GetWorldPosFromMapPos", function(_map: number, pos: any)
+        return 1, { x = pos.x * 1000, y = pos.y * 1000 }
+    end)
+    mock.fake("GetPlayerFacing", function() return w.facing end)
+    return w
+end

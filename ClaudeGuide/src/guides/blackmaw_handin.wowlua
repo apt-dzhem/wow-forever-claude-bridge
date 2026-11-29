@@ -1,0 +1,48 @@
+import ORGRIMMAR, DUROTAR, TIRISFAL, AZSHARA, THUNDER_BLUFF, MULGORE from "/maps"
+import type Guide from "/types"
+
+-- Blackmaw Hold hand-ins in one loop from Orgrimmar: Tirisfal (the paladin sword), Azshara
+-- (Timbermaw givers), Thunder Bluff and Mulgore. Spots: Forever Dungeon Journal.
+export const guide: Guide = {
+    id = "blackmaw-handin",
+    title = "Blackmaw Hold: hand in",
+    subtitle = "Tirisfal, Azshara, Thunder Bluff",
+    minLevel = 52,
+    steps = {
+        -- Tirisfal: the Knight of Mourning
+        { kind = "go", map = DUROTAR, x = 50.8, y = 13.5, radius = 12,
+          text = "Take the zeppelin to Undercity (Frezza's platform)",
+          note = "The tower outside Orgrimmar's north gate." },
+        { kind = "turnin", quest = 99187, map = TIRISFAL, x = 17.6, y = 67.4,
+          text = "Ride far west: turn in |cffffd100The Reliquary of Tyr|r to the Knight of Mourning",
+          note = "Reward: Sword of Mourning. 13,550 XP." },
+        { kind = "go", map = TIRISFAL, x = 60.7, y = 58.9, radius = 15,
+          text = "Back to the zeppelin tower: zeppelin to Orgrimmar (Zapetta)" },
+
+        -- Azshara
+        { kind = "go", map = ORGRIMMAR, x = 45.1, y = 63.9,
+          text = "Fly to Valormok (Azshara) from Doras" },
+        { kind = "turnin", quest = 92069, map = AZSHARA, x = 42.4, y = 42.7,
+          text = "Ride east: turn in |cffffd100Claws That Rend, Tusks that Gore|r to Ogtinc" },
+        { kind = "do", quest = 97327, map = AZSHARA, x = 42.0, y = 38.9,
+          text = "|cffffd100Blackmaw Pouches|r is 3/5: skip Ekkal for now",
+          note = "Hand it in after your next Blackmaw run. Press Next." },
+        { kind = "turnin", quest = 92066, map = AZSHARA, x = 41.4, y = 20.0,
+          text = "Ride north to Ursolan: turn in |cffffd100The Twin Bears|r to Lorekeeper Nok" },
+        { kind = "turnin", quest = 92070, map = AZSHARA, x = 43.4, y = 17.4,
+          text = "Turn in |cffffd100A Lost Memento|r to Unele" },
+        { kind = "turnin", quest = 86791, map = AZSHARA, x = 63.0, y = 23.3,
+          text = "Ride east: turn in |cffffd100Missing Blackmaw Scouts|r to Korsa",
+          note = "Outside Legashi Stronghold. Her chain leads to Blackmaw Reclamation." },
+        { kind = "go", map = AZSHARA, x = 22.0, y = 49.6,
+          text = "Back to Valormok: fly to Thunder Bluff from Kroum" },
+
+        -- Thunder Bluff and Mulgore
+        { kind = "turnin", quest = 92343, map = THUNDER_BLUFF, x = 75.6, y = 31.0,
+          text = "Turn in |cffffd100Get to the Roots of It|r to Nara Wildmane",
+          note = "Elder Rise, the east bluff." },
+        { kind = "turnin", quest = 97198, map = MULGORE, x = 33.4, y = 22.5,
+          text = "Elevator down, ride to Skywatcher Plateau: turn in |cffffd100Blackmaw Magic|r to Muln Earthfury" },
+        { kind = "do", text = "Done. Hearth to Orgrimmar." },
+    },
+}

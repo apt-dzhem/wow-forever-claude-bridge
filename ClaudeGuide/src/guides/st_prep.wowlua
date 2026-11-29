@@ -1,0 +1,86 @@
+import SWAMP_OF_SORROWS, HINTERLANDS, TANARIS, UNGORO, BARRENS from "/maps"
+import type Guide from "/types"
+
+-- Sunken Temple (Temple of Atal'Hakkar), Horde: every chain taken to the end so all its quests are
+-- in the log. Only the places to be; Mapzeroth plans the travel between them.
+--   Fel'Zerul: Pool of Tears -> The Atal'ai Exile -> (Hinterlands) Return to Fel'Zerul -> The Temple
+--   of Atal'Hakkar. Jammal'an the Prophet from the Atal'ai Exile on the same stop.
+--   Marvon: The Stone Circle (in the log) -> Into the Depths, Secret of the Circle.
+--   Larion: Larion and Muigin -> Marvon's Workshop -> (Ratchet) Zapper Fuel.
+--   The God Hakkar is already in the log; The Essence of Eranikus starts inside.
+-- Spots: ForeverQuest data; Bloodpetal spots are their densest spawn clusters.
+export const guide: Guide = {
+    id = "st-prep",
+    title = "Sunken Temple: get every quest",
+    subtitle = "Stonard, Hinterlands, Tanaris, Un'Goro, Ratchet",
+    minLevel = 45,
+    steps = {
+        -- Stonard
+        { kind = "accept", quest = 1424, map = SWAMP_OF_SORROWS, x = 47.9, y = 54.8,
+          text = "Accept |cffffd100Pool of Tears|r from Fel'zerul (Stonard)" },
+        { kind = "do", quest = 1424, item = 6175, count = 10, map = SWAMP_OF_SORROWS, x = 61.5, y = 57.9,
+          text = "Pool of Tears: collect 10 |cffffd100Atal'ai Artifacts|r",
+          note = "Small objects underwater all over the pool, around the temple ruins." },
+        { kind = "turnin", quest = 1424, map = SWAMP_OF_SORROWS, x = 47.9, y = 54.8,
+          text = "Turn in |cffffd100Pool of Tears|r to Fel'zerul" },
+        { kind = "accept", quest = 1429, map = SWAMP_OF_SORROWS, x = 47.9, y = 54.8,
+          text = "Accept |cffffd100The Atal'ai Exile|r from Fel'zerul" },
+
+        -- The Hinterlands
+        { kind = "turnin", quest = 1429, map = HINTERLANDS, x = 33.8, y = 75.2,
+          text = "Turn in |cffffd100The Atal'ai Exile|r to the Atal'ai Exile",
+          note = "South-west Hinterlands, a lone troll by the road." },
+        { kind = "accept", quest = 1444, map = HINTERLANDS, x = 33.8, y = 75.2,
+          text = "Accept |cffffd100Return to Fel'Zerul|r" },
+        { kind = "accept", quest = 1446, map = HINTERLANDS, x = 33.8, y = 75.2,
+          text = "Accept |cffffd100Jammal'an the Prophet|r" },
+
+        -- Stonard again
+        { kind = "turnin", quest = 1444, map = SWAMP_OF_SORROWS, x = 47.9, y = 54.8,
+          text = "Turn in |cffffd100Return to Fel'Zerul|r" },
+        { kind = "accept", quest = 1445, map = SWAMP_OF_SORROWS, x = 47.9, y = 54.8,
+          text = "Accept |cffffd100The Temple of Atal'Hakkar|r from Fel'zerul",
+          note = "20 Fetishes of Hakkar, from the trolls inside." },
+
+        -- Tanaris
+        { kind = "turnin", quest = 3444, map = TANARIS, x = 52.7, y = 45.9,
+          text = "Turn in |cffffd100The Stone Circle|r to Marvon Rivetseeker",
+          note = "Marvon's camp, south of Gadgetzan." },
+        { kind = "accept", quest = 3446, map = TANARIS, x = 52.7, y = 45.9,
+          text = "Accept |cffffd100Into the Depths|r from Marvon" },
+        { kind = "accept", quest = 3447, map = TANARIS, x = 52.7, y = 45.9,
+          text = "Accept |cffffd100Secret of the Circle|r from Marvon" },
+
+        -- Un'Goro Crater
+        { kind = "accept", quest = 4145, map = UNGORO, x = 45.5, y = 8.7,
+          text = "Accept |cffffd100Larion and Muigin|r from Larion (Marshal's Refuge)" },
+        { kind = "complete", quest = 4145, obj = 1, group = "bloodpetal", map = UNGORO, x = 67.2, y = 29.9, radius = 60,
+          targets = { "Bloodpetal Lasher", "Bloodpetal Thresher" },
+          text = "Kill 5 |cffffd100Bloodpetal Lashers|r", note = "Lashers and Threshers share this spot." },
+        { kind = "complete", quest = 4145, obj = 4, group = "bloodpetal", map = UNGORO, x = 67.8, y = 30.4, radius = 60,
+          targets = { "Bloodpetal Thresher", "Bloodpetal Lasher" },
+          text = "Kill 5 |cffffd100Bloodpetal Threshers|r" },
+        { kind = "complete", quest = 4145, obj = 3, group = "bloodpetal", map = UNGORO, x = 50.1, y = 65.2, radius = 60,
+          targets = { "Bloodpetal Flayer" },
+          text = "Kill 5 |cffffd100Bloodpetal Flayers|r" },
+        { kind = "complete", quest = 4145, obj = 2, group = "bloodpetal", map = UNGORO, x = 35.9, y = 38.8, radius = 60,
+          targets = { "Bloodpetal Trapper" },
+          text = "Kill 5 |cffffd100Bloodpetal Trappers|r" },
+        { kind = "turnin", quest = 4145, map = UNGORO, x = 45.5, y = 8.7,
+          text = "Turn in |cffffd100Larion and Muigin|r to Larion" },
+        { kind = "accept", quest = 4147, map = UNGORO, x = 45.5, y = 8.7,
+          text = "Accept |cffffd100Marvon's Workshop|r from Larion" },
+
+        -- Ratchet
+        { kind = "turnin", quest = 4147, map = BARRENS, x = 62.5, y = 38.7,
+          text = "Turn in |cffffd100Marvon's Workshop|r to Liv Rizzlefix (Ratchet)" },
+        { kind = "accept", quest = 4146, map = BARRENS, x = 62.5, y = 38.7,
+          text = "Accept |cffffd100Zapper Fuel|r from Liv Rizzlefix",
+          note = "5 Atal'ai Haze from the temple's worms, lurkers and oozes." },
+
+        -- The dungeon
+        { kind = "go", map = SWAMP_OF_SORROWS, x = 69.5, y = 53.5, radius = 20,
+          text = "Sunken Temple: dive into the Pool of Tears, follow the stairs down to the door",
+          note = "All 7 quests: Temple of Atal'Hakkar, Jammal'an, Into the Depths, Secret of the Circle, Zapper Fuel, The God Hakkar (have it), The Essence of Eranikus (starts inside)." },
+    },
+}

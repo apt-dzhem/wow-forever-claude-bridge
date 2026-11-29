@@ -1,0 +1,211 @@
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import db, upgrade from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import target, effective from "/nav"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+end
+
+@test("every guide opens and renders every step without errors")
+local function rendersAll()
+    for _, g in ipairs(guides) do
+        app.select(g.id, true)
+        for i = 1, #(g.steps ?? {}) do
+            app.jump(i)
+            tick()
+        end
+        app.step(1)
+        app.step(-1)
+    end
+    expect(mock.errors()).toEqual({})
+end
+
+@test("/cg toggles the window and /cg <id> opens a guide")
+local function slashCommands()
+    mock.slash("/cg rot-and-regret")
+    expect(ClaudeGuideFrame).toBeShown()
+    expect(db.current).toBe("rot-and-regret")
+    mock.slash("/cg")
+    expect(ClaudeGuideFrame).never.toBeShown()
+end
+
+@test("accepting and finishing objectives moves the guide on")
+local function advancesFromQuestState()
+    app.select("rot-and-regret", true)
+    local g = app.current() :: any
+    expect(progress(g).cur).toBe(1)
+    w.onQuest[92914] = true
+    w.objectives[92914] = {
+        { text = "Western pylon found", finished = true },
+        { text = "Eastern pylon found", finished = false },
+        { text = "Temple pylon found", finished = false },
+    }
+    app.advance()
+    expect(progress(g).cur).toBe(2)
+    w.objectives[92914][2].finished = true
+    app.advance()
+    expect(progress(g).cur).toBe(3)
+end
+
+@test("turning in a later quest skips the steps before it")
+local function skipsAhead()
+    app.select("rot-and-regret", true)
+    local g = app.current() :: any
+    w.done[92914] = true
+    app.advance()
+    expect(progress(g).cur).toBe(5)  -- the next step is accepting Fragments of the Pylons
+end
+
+@test("an any-order group shows the nearest unfinished step")
+local function nearestOfGroup()
+    app.select("rot-and-regret", true)
+    local g = app.current() :: any
+    w.onQuest[96018] = true
+    w.bags[255667] = 12  -- Coalesced Mana Crystals
+    w.objectives[96018] = {
+        { text = "Mana Sieve", finished = true },
+        { text = "Western pylon repaired", finished = false },
+        { text = "Eastern pylon repaired", finished = false },
+    }
+    app.jump(11)
+    app.advance()
+    w.x, w.y = 0.72, 0.24          -- next to the eastern pylon
+    expect(g.steps[effective(g)].text).toContain("Eastern")
+    w.x, w.y = 0.44, 0.35          -- walked to the western one
+    expect(g.steps[effective(g)].text).toContain("Western")
+    w.objectives[96018][2].finished = true
+    app.advance()
+    expect(g.steps[effective(g)].text).toContain("Eastern")
+end
+
+@test("checkpoints are walked in order, and reaching the spot skips the rest")
+local function checkpoints()
+    table.insert(guides, {
+        id = "test-route", title = "Test route",
+        steps = {
+            { kind = "go", map = 2652, x = 90, y = 90, text = "Final spot",
+              via = { { x = 20, y = 20, text = "Road fork" }, { x = 50, y = 50 } } },
+            { kind = "do", text = "after" },
+        },
+    })
+    app.select("test-route", true)
+    local g = app.current() :: any
+    w.x, w.y = 0.1, 0.1
+    expect((target(g) :: any).text).toBe("Checkpoint 1/2: Road fork")
+    w.x, w.y = 0.2, 0.2
+    tick()
+    expect((target(g) :: any).text).toBe("Checkpoint 2/2: Final spot")
+    w.x, w.y = 0.9, 0.9
+    tick()                         -- jumps past the last checkpoint
+    tick()                         -- arrives: the go step is done
+    expect(progress(g).cur).toBe(2)
+    table.remove(guides)
+end
+
+@test("the Maraudon checklist points at the Nameless Prophet, then the Khans")
+local function checklistSpots()
+    app.select("maraudon", true)
+    local g = app.current() :: any
+    w.onQuest[7067] = true
+    w.map, w.x, w.y = 1443, 0.29, 0.60
+    expect((target(g) :: any).text).toContain("Nameless Prophet")
+    w.bags[17757] = 1   -- Amulet of Spirits
+    expect((target(g) :: any).text).toContain("Kolk")
+    w.bags[17761] = 1   -- Gem of the First Khan
+    expect((target(g) :: any).text).toContain("Gelk")
+end
+
+@test("progress and positions saved by the old plain-Lua version are upgraded")
+local function upgradesOldData()
+    local old: any = {
+        autoQuest = "guide", current = "maraudon", arrow = true, shown = true,
+        arrowPos = { "TOP", "TOP", -437.7, -211.0 },
+        pos = { "LEFT", "LEFT", 424.5, 163.7 },
+        seen = { maraudon = true, ["rot-and-regret"] = true },
+        progress = { ["rot-and-regret"] = { cur = 25, done = { [2] = true, [3] = true } } },
+    }
+    upgrade(old)
+    expect(old.pos.point).toBe("LEFT")
+    expect(old.pos.x).toBe(424.5)
+    expect(old.arrowPos.rel).toBe("TOP")
+    expect(old.progress["rot-and-regret"].cur).toBe(25)
+    expect(old.progress["rot-and-regret"].via).toEqual({})
+    upgrade(old)  -- running again changes nothing
+    expect(old.pos.y).toBe(163.7)
+end
+
+@test("never calls the map pin setters, which taint Blizzard's code; Pin posts a link instead")
+local function noTaintingPins()
+    local setPin = mock.fake("C_Map.SetUserWaypoint", function() end)
+    local track = mock.fake("C_SuperTrack.SetSuperTrackedUserWaypoint", function() end)
+    for _, g in ipairs(guides) do
+        app.select(g.id, true)
+        for i = 1, #(g.steps ?? {}) do
+            app.jump(i)
+            tick()
+        end
+    end
+    app.select("rot-and-regret", true)
+    app.jump(1)
+    app.pinCurrent()
+    expect(setPin).never.toHaveBeenCalled()
+    expect(track).never.toHaveBeenCalled()
+    local printed = mock.printed()
+    expect(printed[#printed]).toContain("|Hworldmap:2652:4360:3420|h")
+end
+
+@test("skipping ahead never skips crafting or shopping steps whose items aren't in the bags")
+local function keepsItemSteps()
+    app.select("wild-leather", true)
+    local g = app.current() :: any
+    w.bags[4304] = 652        -- Thick Leather
+    w.bags[8172] = 20         -- Cured Thick Hide
+    w.done[2854] = true       -- Wild Leather Armor handed in
+    app.advance()
+    expect(g.steps[progress(g).cur].itemName).toBe("Turtle Scale")
+end
+
+@test("wild leather: with Armor and Vest done and Shoulders and Helmet accepted, the guide resumes right")
+local function wildLeatherResume()
+    app.select("wild-leather", true)
+    local g = app.current() :: any
+    app.reset()
+    w.done[2854], w.done[2856] = true, true
+    w.onQuest[2855], w.onQuest[2857] = true, true
+    w.bags[4304], w.bags[8167], w.bags[8172] = 414, 72, 12
+    app.advance()
+    expect(g.steps[progress(g).cur].text).toContain("Learn Pattern: Wild Leather Vest")
+    app.step(1)   -- learned
+    app.step(1)   -- vests crafted to 226
+    expect(g.steps[progress(g).cur].itemName).toBe("Silken Thread")
+    w.bags[4291] = 14
+    w.bags[8153] = 4
+    app.advance()
+    expect(g.steps[progress(g).cur].text).toContain("Train Thick Armor Kit")
+end
+
+@test("a level step is done once the character reaches that level")
+local function levelSteps()
+    table.insert(guides, { id = "test-level", title = "Level test",
+        steps = { { kind = "do", level = 5, text = "Grind to 5" }, { kind = "do", text = "after" } } })
+    app.select("test-level", true)
+    local g = app.current() :: any
+    mock.fake("UnitLevel", function() return 4 end)
+    app.advance()
+    expect(progress(g).cur).toBe(1)
+    mock.fake("UnitLevel", function() return 5 end)
+    app.advance()
+    expect(progress(g).cur).toBe(2)
+    table.remove(guides)
+end

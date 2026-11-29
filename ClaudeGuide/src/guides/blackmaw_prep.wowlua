@@ -1,0 +1,64 @@
+import ORGRIMMAR, DUROTAR, TIRISFAL, AZSHARA, THUNDER_BLUFF, MULGORE from "/maps"
+import type Guide from "/types"
+
+-- Every Horde quest for Blackmaw Hold (Azshara), picked up in one loop from Orgrimmar, plus the
+-- Forsaken paladin class quest (The Reliquary of Tyr, Sword of Mourning). Quest data: Forever
+-- Dungeon Journal (Wowhead Forever IDs and spots). Ursolan's quests need Timbermaw Hold Neutral.
+export const guide: Guide = {
+    id = "blackmaw-prep",
+    title = "Blackmaw Hold: get every quest",
+    subtitle = "Tirisfal, Azshara, Thunder Bluff, Ursolan",
+    minLevel = 52,
+    steps = {
+        -- Forsaken paladin: the Knight of Mourning
+        { kind = "go", map = DUROTAR, x = 50.8, y = 13.5, radius = 12,
+          text = "Take the zeppelin to Undercity (Frezza's platform)",
+          note = "The tower outside Orgrimmar's north gate." },
+        { kind = "accept", quest = 93030, map = TIRISFAL, x = 17.6, y = 67.4,
+          text = "Ride west through Tirisfal: accept |cffffd100The Knight of Mourning|r",
+          note = "Forsaken paladin class quest. Far west of Tirisfal, a long ride from the zeppelin tower." },
+        { kind = "turnin", quest = 93030, map = TIRISFAL, x = 17.6, y = 67.4,
+          text = "Listen to his tale, then turn in |cffffd100The Knight of Mourning|r" },
+        { kind = "accept", quest = 99187, map = TIRISFAL, x = 17.6, y = 67.4,
+          text = "Accept |cffffd100The Reliquary of Tyr|r",
+          note = "Reward: Sword of Mourning (2H, 3.40 speed, +22 Strength, +18 spell damage, +1% crit)." },
+        { kind = "go", map = TIRISFAL, x = 60.7, y = 58.9, radius = 15,
+          text = "Back to the zeppelin tower: zeppelin to Orgrimmar (Zapetta)" },
+
+        -- Azshara, Valormok
+        { kind = "go", map = ORGRIMMAR, x = 45.1, y = 63.9,
+          text = "Fly to Valormok (Azshara) from Doras" },
+        { kind = "accept", quest = 92346, map = AZSHARA, x = 22.6, y = 51.4,
+          text = "Accept |cffffd100Beneath Nordrassil|r from Jediga",
+          note = "Next to the Valormok flight master." },
+
+        -- Thunder Bluff and Mulgore
+        { kind = "go", map = AZSHARA, x = 22.0, y = 49.6,
+          text = "Fly to Thunder Bluff from Kroum" },
+        { kind = "turnin", quest = 92346, map = THUNDER_BLUFF, x = 75.6, y = 31.0,
+          text = "Turn in |cffffd100Beneath Nordrassil|r to Nara Wildmane",
+          note = "Elder Rise, the east bluff." },
+        { kind = "accept", quest = 92343, map = THUNDER_BLUFF, x = 75.6, y = 31.0,
+          text = "Accept |cffffd100Get to the Roots of It|r from Nara" },
+        { kind = "accept", quest = 97198, map = MULGORE, x = 33.4, y = 22.5,
+          text = "Take the elevator down, ride to Skywatcher Plateau: accept |cffffd100Blackmaw Magic|r from Muln Earthfury",
+          note = "North-west of Thunder Bluff, where the skycutter lands." },
+        { kind = "go", map = THUNDER_BLUFF, x = 47.0, y = 49.8,
+          text = "Back up to Thunder Bluff: fly to Valormok from Tal" },
+
+        -- Azshara: Timbermaw quest givers, then the dungeon
+        { kind = "accept", quest = 92069, map = AZSHARA, x = 42.4, y = 42.7,
+          text = "Ride east: accept |cffffd100Claws That Rend, Tusks that Gore|r from Ogtinc" },
+        { kind = "accept", quest = 97327, map = AZSHARA, x = 42.0, y = 38.9,
+          text = "Accept |cffffd100Blackmaw Pouches|r from Ekkal (Ruins of Eldarath)" },
+        { kind = "accept", quest = 92066, map = AZSHARA, x = 41.4, y = 20.0,
+          text = "Ride north to Ursolan: accept |cffffd100The Twin Bears|r from Lorekeeper Nok",
+          note = "Needs Timbermaw Hold Neutral. Unfriendly? Press Next: kill Winterfall or Deadwood furbolgs, then come back." },
+        { kind = "accept", quest = 92065, map = AZSHARA, x = 42.4, y = 20.2,
+          text = "Try |cffffd100Blackmaw Reclamation|r from Gatekeeper Rageroar",
+          note = "Players report it comes after another chain (Blackmaw Counter-Offensive). Not offered? Press Next." },
+        { kind = "go", map = AZSHARA, x = 38.6, y = 33.2, radius = 20,
+          text = "Blackmaw Hold entrance: follow the long tunnel to the portal",
+          note = "The old furbolg gate in northern Azshara; the portal is at the tunnel's far end, under Darkwhisper Gorge." },
+    },
+}

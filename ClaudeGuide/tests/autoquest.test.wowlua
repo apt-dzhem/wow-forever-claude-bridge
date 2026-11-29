@@ -1,0 +1,179 @@
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import db from "/db"
+import * as app from "/app"
+import fakeWorld from "./helpers"
+import stepDone from "/progress"
+import findGuide from "/guides/index"
+
+const GUIDE_QUEST = 92914   -- Strange Pylons, in the Rot and Regret guide
+const OTHER_QUEST = 999999
+
+local accept: any
+local complete: any
+local reward: any
+local selectAvailable: any
+local questID = GUIDE_QUEST
+local choices = 0
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    db.autoQuest = "guide"
+    app.select("rot-and-regret", true)
+    questID = GUIDE_QUEST
+    choices = 0
+    accept = mock.fake("AcceptQuest", function() end)
+    complete = mock.fake("CompleteQuest", function() end)
+    reward = mock.fake("GetQuestReward", function() end)
+    selectAvailable = mock.fake("C_GossipInfo.SelectAvailableQuest", function() end)
+    mock.fake("C_GossipInfo.GetAvailableQuests", function()
+        return { { questID = questID, title = "Test quest", questLevel = 45, isTrivial = false, frequency = 0,
+                   repeatable = false, isComplete = false, isLegendary = false, isIgnored = false, isImportant = false,
+                   isMeta = false } }
+    end)
+    mock.fake("C_GossipInfo.GetActiveQuests", function() return {} end)
+    mock.fake("GetQuestID", function() return questID end)
+    mock.fake("IsQuestCompletable", function() return true end)
+    mock.fake("GetNumQuestChoices", function() return choices end)
+    mock.fake("IsShiftKeyDown", function() return false end)
+    mock.fake("IsInGroup", function() return false end)
+    mock.fake("IsInInstance", function() return false, "none" end)
+end
+
+@test("picks, accepts and hands in the guide's quest")
+local function guideQuest()
+    mock.fireEvent("GOSSIP_SHOW", 0)
+    expect(selectAvailable).toHaveBeenCalledWith(GUIDE_QUEST)
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).toHaveBeenCalled()
+    choices = 1
+    mock.fireEvent("QUEST_PROGRESS")
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(complete).toHaveBeenCalled()
+    expect(reward).toHaveBeenCalledWith(1)
+end
+
+@test("leaves quests outside the guide alone")
+local function otherQuest()
+    questID = OTHER_QUEST
+    mock.fireEvent("GOSSIP_SHOW", 0)
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(selectAvailable).never.toHaveBeenCalled()
+    expect(accept).never.toHaveBeenCalled()
+end
+
+@test("Shift skips it")
+local function shift()
+    mock.fake("IsShiftKeyDown", function() return true end)
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(accept).never.toHaveBeenCalled()
+end
+
+@test("never picks a reward out of several")
+local function rewardChoice()
+    choices = 3
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(reward).never.toHaveBeenCalled()
+end
+
+@test("does nothing inside a dungeon")
+local function dungeon()
+    mock.fake("IsInInstance", function() return true, "party" end)
+    choices = 1
+    mock.fireEvent("QUEST_DETAIL", nil)
+    mock.fireEvent("QUEST_PROGRESS")
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(accept).never.toHaveBeenCalled()
+    expect(complete).never.toHaveBeenCalled()
+    expect(reward).never.toHaveBeenCalled()
+end
+
+@test("in a group outside it hands in but never accepts")
+local function group()
+    mock.fake("IsInGroup", function() return true end)
+    mock.fireEvent("GOSSIP_SHOW", 0)
+    mock.fireEvent("QUEST_DETAIL", nil)
+    expect(selectAvailable).never.toHaveBeenCalled()
+    expect(accept).never.toHaveBeenCalled()
+    mock.fireEvent("QUEST_PROGRESS")
+    expect(complete).toHaveBeenCalled()
+end
+
+@test("a quest the game flags completed while it's still in the log isn't done")
+local function flaggedButInLog()
+    local w = fakeWorld()
+    w.onQuest[4004] = true       -- The Princess Saved?, still to hand in
+    w.done[4004] = true          -- ...but the game already flags it completed
+    app.select("brd-handin", true)
+    app.reset()
+    app.advance()
+    expect(stepDone(findGuide("brd-handin") :: any, 1)).toBe(false)
+    expect(db.progress["brd-handin"].cur).toBe(1)
+end
+
+@test("travel to a place with nothing left to do there is skipped")
+local function travelSkipped()
+    local w = fakeWorld()
+    w.map = 1454                 -- in Orgrimmar
+    w.done[99187] = true         -- the Tirisfal hand-in is already done
+    app.select("blackmaw-handin", true)
+    app.reset()
+    app.advance()
+    local g = findGuide("blackmaw-handin") :: any
+    expect(stepDone(g, 1)).toBe(true)    -- zeppelin to Undercity: nothing left there
+    expect(stepDone(g, 3)).toBe(true)    -- back to the Tirisfal tower: already in Orgrimmar
+    expect(stepDone(g, 4)).toBe(false)   -- fly to Valormok: still to do
+    expect(db.progress["blackmaw-handin"].cur).toBe(4)
+end
+
+@test("travel stays while its destination still has work, and you're not there")
+local function travelKept()
+    local w = fakeWorld()
+    w.map = 1454
+    app.select("blackmaw-handin", true)
+    app.reset()
+    app.advance()
+    expect(stepDone(findGuide("blackmaw-handin") :: any, 1)).toBe(false)
+    expect(db.progress["blackmaw-handin"].cur).toBe(1)
+end
+
+@test("a flight stays when its stop is done but the next stop is a ride away in the same zone")
+local function flightKeptForRide()
+    local w = fakeWorld()
+    w.map = 1454                 -- in Orgrimmar
+    w.done[99187] = true         -- Tirisfal done
+    w.done[92069] = true         -- Ogtinc (Azshara) done; Nok (Azshara, a ride north) still to do
+    app.select("blackmaw-handin", true)
+    app.reset()
+    app.advance()
+    local g = findGuide("blackmaw-handin") :: any
+    expect(stepDone(g, 4)).toBe(false)   -- fly to Valormok: still the way to Azshara
+    expect(db.progress["blackmaw-handin"].cur).toBe(4)
+end
+
+@test("a hand-in from another chain later in the guide doesn't tick earlier quest steps")
+local function otherChainNoJump()
+    local w = fakeWorld()
+    w.done[3444] = true          -- The Stone Circle, handed in long ago
+    app.select("st-prep", true)
+    app.reset()
+    app.advance()
+    local g = findGuide("st-prep") :: any
+    expect(stepDone(g, 1)).toBe(false)   -- Pool of Tears isn't in the log
+    expect(db.progress["st-prep"].cur).toBe(1)
+end
+
+@test("a one-time guide closes and leaves the lists once it's finished")
+local function oneTime()
+    local w = fakeWorld()
+    app.select("dme-prep", true)
+    expect(app.current() ~= nil).toBe(true)
+    for _, q in ipairs({ 7492, 7489, 7441, 5527, 5526 }) do w.done[q] = true end
+    app.advance()
+    for _ = 1, 20 do
+        if not app.current() then break end
+        app.step(1)
+    end
+    expect(app.current()).toBe(nil)
+end

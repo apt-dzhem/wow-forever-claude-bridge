@@ -1,0 +1,120 @@
+import DUROTAR, ORGRIMMAR, UNDERCITY, STRANGLETHORN, BADLANDS, SEARING_GORGE, BURNING_STEPPES, TANARIS, HINTERLANDS, SWAMP_OF_SORROWS, EASTERN_PLAGUELANDS from "/maps"
+import type Guide from "/types"
+
+-- Lower Blackrock Spire, Horde: every quest chain taken to the end, so every LBRS quest is in the
+-- log on arrival. Seal of Ascension, Urok Doomhowl and Bijou's Belongings start inside.
+-- The Final Tablets needs the whole Mosh'aru chain: The Ancient Egg (Jintha'Alor),
+-- The God Hakkar (a Sunken Temple run), The Lost Tablets of Mosh'aru (Zul'Mashar, EPL).
+-- Spots: ForeverQuest's data, Forever Dungeon Journal (egg cave path, ST entrance).
+export const guide: Guide = {
+    id = "lbrs-prep",
+    title = "LBRS: get every quest",
+    subtitle = "Kargath, the Mosh'aru chain (Sunken Temple, EPL), Flame Crest",
+    minLevel = 55,
+    steps = {
+        -- Flame Crest (already done if you have them)
+        { kind = "accept", quest = 4729, map = BURNING_STEPPES, x = 65.9, y = 21.9,
+          text = "Accept |cffffd100Kibler's Exotic Pets|r from Kibler (Flame Crest)" },
+        { kind = "accept", quest = 4862, map = BURNING_STEPPES, x = 65.9, y = 21.9,
+          text = "Accept |cffffd100En-Ay-Es-Tee-Why|r from Kibler" },
+        { kind = "accept", quest = 4866, map = BURNING_STEPPES, x = 65.0, y = 23.8,
+          text = "Accept |cffffd100Mother's Milk|r from Ragged John" },
+
+        -- Kargath: Operative Bijou
+        { kind = "go", map = SEARING_GORGE, x = 34.8, y = 30.9, radius = 15,
+          text = "Leave Blackrock Mountain by the north gate: fly to Kargath from Grisha at Thorium Point" },
+        { kind = "accept", quest = 4981, map = BADLANDS, x = 5.9, y = 47.6,
+          text = "Accept |cffffd100Operative Bijou|r from Lexlort",
+          note = "Unlocks Bijou's Belongings inside LBRS." },
+
+        -- Tanaris: The Ancient Egg
+        { kind = "go", map = BADLANDS, x = 4.0, y = 44.8, radius = 15,
+          text = "Fly to Grom'gol, take the zeppelin to Orgrimmar",
+          note = "Hearth to Orgrimmar instead if it's ready." },
+        { kind = "go", map = ORGRIMMAR, x = 45.1, y = 63.9,
+          text = "Fly to Gadgetzan (Tanaris) from Doras" },
+        { kind = "accept", quest = 4787, map = TANARIS, x = 67.0, y = 22.4,
+          text = "Ride east to Steamwheedle Port: accept |cffffd100The Ancient Egg|r from Yeh'kinya" },
+        { kind = "turnin", quest = 97530, map = TANARIS, x = 67.1, y = 23.8,
+          text = "While here: turn in |cffffd100Dunemaul Dues|r to Security Chief Bilgewhizzle" },
+
+        -- The Hinterlands: the egg at the top of Jintha'Alor
+        { kind = "go", map = TANARIS, x = 51.6, y = 25.4, radius = 15,
+          text = "Back to Gadgetzan: fly to Orgrimmar" },
+        { kind = "go", map = DUROTAR, x = 50.8, y = 13.5, radius = 12,
+          text = "Zeppelin to Undercity (Frezza's platform)" },
+        { kind = "go", map = UNDERCITY, x = 63.3, y = 48.6, radius = 15,
+          text = "Fly to Revantusk Village (The Hinterlands) from Michael Garrett" },
+        { kind = "complete", quest = 4787, map = HINTERLANDS, x = 57.6, y = 86.8,
+          text = "Climb to the top of Jintha'Alor, then take the |cffffd100Ancient Egg|r from the cave behind the altar",
+          note = "The trolls are level 46-50. The cave mouth is behind the altar at the very top; follow the cave to its end.",
+          via = {
+              { x = 58.5, y = 79.4, text = "Cave mouth, behind the altar at the top", radius = 8 },
+              { x = 57.7, y = 81.6, text = "Follow the cave down", radius = 6 },
+              { x = 55.0, y = 83.5, text = "Follow the cave west", radius = 6 },
+              { x = 56.0, y = 84.7, text = "Round to the egg's room", radius = 6 },
+          } },
+
+        -- Tanaris: The God Hakkar
+        { kind = "go", map = HINTERLANDS, x = 81.7, y = 81.8, radius = 15,
+          text = "Back to Revantusk: fly to Undercity, zeppelin to Orgrimmar, fly to Gadgetzan",
+          note = "Or hearth to Orgrimmar if it's ready." },
+        { kind = "turnin", quest = 4787, map = TANARIS, x = 67.0, y = 22.4,
+          text = "Steamwheedle Port: turn in |cffffd100The Ancient Egg|r to Yeh'kinya" },
+        { kind = "accept", quest = 3528, map = TANARIS, x = 67.0, y = 22.4,
+          text = "Accept |cffffd100The God Hakkar|r from Yeh'kinya",
+          note = "He gives you the Egg of Hakkar. Keep it for Sunken Temple." },
+
+        -- Sunken Temple: fill the egg
+        { kind = "go", map = TANARIS, x = 51.6, y = 25.4, radius = 15,
+          text = "Gadgetzan: fly to Orgrimmar, zeppelin to Grom'gol" },
+        { kind = "go", map = STRANGLETHORN, x = 32.5, y = 29.4, radius = 15,
+          text = "Fly to Stonard (Swamp of Sorrows) from Thysta" },
+        { kind = "go", map = SWAMP_OF_SORROWS, x = 69.5, y = 53.5, radius = 20,
+          text = "Sunken Temple: dive into the Pool of Tears, follow the stairs down to the door",
+          note = "Bring a group: the Avatar of Hakkar fight needs one. Your friend's level 60 mage works." },
+        { kind = "do", quest = 3528, item = 10662, count = 1, useItem = 10465,
+          text = "Inside, at the central altar on the bottom floor: use the |cffffd100Egg of Hakkar|r",
+          note = "Kill the Hakkari Bloodkeepers, use their Hakkari Blood on the four Eternal Flames, then kill the Avatar of Hakkar. The egg fills." },
+
+        -- Tanaris: The Lost Tablets of Mosh'aru
+        { kind = "go", map = SWAMP_OF_SORROWS, x = 46.1, y = 54.8, radius = 15,
+          text = "Stonard: fly to Grom'gol, zeppelin to Orgrimmar, fly to Gadgetzan",
+          note = "Or hearth to Orgrimmar if it's ready." },
+        { kind = "turnin", quest = 3528, map = TANARIS, x = 67.0, y = 22.4,
+          text = "Steamwheedle Port: turn in |cffffd100The God Hakkar|r to Yeh'kinya" },
+        { kind = "accept", quest = 5065, map = TANARIS, x = 66.9, y = 24.0,
+          text = "Accept |cffffd100The Lost Tablets of Mosh'aru|r from Prospector Ironboot" },
+
+        -- Eastern Plaguelands: Zul'Mashar
+        { kind = "go", map = TANARIS, x = 51.6, y = 25.4, radius = 15,
+          text = "Gadgetzan: fly to Orgrimmar, zeppelin to Undercity (Frezza's platform)" },
+        { kind = "go", map = EASTERN_PLAGUELANDS, x = 80.2, y = 57.0, radius = 20,
+          text = "Undercity: fly to Light's Hope Chapel (Eastern Plaguelands)",
+          note = "No flight there yet? Fly to the Bulwark and ride east through Western Plaguelands." },
+        { kind = "do", quest = 5065, item = 12411, count = 1, group = "tablets",
+          map = EASTERN_PLAGUELANDS, x = 72.3, y = 12.9,
+          text = "Zul'Mashar: loot the |cffffd100Third Mosh'aru Tablet|r",
+          note = "The troll ruins in the far north." },
+        { kind = "do", quest = 5065, item = 12412, count = 1, group = "tablets",
+          map = EASTERN_PLAGUELANDS, x = 72.7, y = 15.6,
+          text = "Zul'Mashar: loot the |cffffd100Fourth Mosh'aru Tablet|r" },
+
+        -- Tanaris: The Final Tablets
+        { kind = "go", map = EASTERN_PLAGUELANDS, x = 80.2, y = 57.0, radius = 15,
+          text = "Light's Hope: fly to Undercity, zeppelin to Orgrimmar, fly to Gadgetzan",
+          note = "Or hearth to Orgrimmar if it's ready." },
+        { kind = "turnin", quest = 5065, map = TANARIS, x = 66.9, y = 24.0,
+          text = "Steamwheedle Port: turn in |cffffd100The Lost Tablets of Mosh'aru|r to Prospector Ironboot" },
+        { kind = "accept", quest = 4788, map = TANARIS, x = 66.9, y = 24.0,
+          text = "Accept |cffffd100The Final Tablets|r from Prospector Ironboot",
+          note = "The fifth and sixth tablets are in LBRS's troll area." },
+
+        -- Back to Blackrock Mountain
+        { kind = "go", map = TANARIS, x = 51.6, y = 25.4, radius = 15,
+          text = "Gadgetzan: fly to Orgrimmar, zeppelin to Grom'gol, fly to Thorium Point (Searing Gorge)" },
+        { kind = "go", map = SEARING_GORGE, x = 34.8, y = 84.5, radius = 40,
+          text = "Ride south into Blackrock Mountain: LBRS is up the chains, at the top",
+          note = "Approximate spot: the mountain's north gate. Every LBRS quest is now in your log; Vaelan (Seal of Ascension), Warosh (Urok Doomhowl) and Bijou are inside." },
+    },
+}

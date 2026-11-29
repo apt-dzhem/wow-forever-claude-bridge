@@ -1,0 +1,256 @@
+-- Where a mob spawns, from QuestieDB (the database Questie uses), drawn as pins on the world map
+-- and minimap through HereBeDragons-Pins (loaded by Questie or RestedXP).
+import print from "wowlua:log"
+
+export interface Spawn
+    map: number     -- uiMapID
+    x: number       -- 0-100
+    y: number
+    label?: string  -- the mob's name
+    seen?: number   -- GetTime() when you last passed it (farm route)
+    dist?: number   -- yards from you, while on your continent
+    wc?: number     -- world position, cached by the route (-1: none)
+    wx?: number
+    wy?: number
+end
+
+export interface Marked
+    name: string
+    ids: number[]
+    spawns: Spawn[]
+    inside: string[]  -- dungeons it's only found in
+end
+
+local PIN_TEX = "Interface\\COMMON\\Indicator-Red"
+local SHOW_PARENT = 2               -- HBD_PINS_WORLDMAP_SHOW_PARENT: zone map and its continent
+local MAX_PINS = 1500
+local REF = {}                      -- our handle in HereBeDragons
+
+local pool: Frame[] = {}
+local used = 0
+local pinSpawn: { [number]: Spawn } = {}  -- pool index -> the spawn it shows
+export local marked: Marked[] = {}
+
+local function pins(): any
+    return LibStub and LibStub("HereBeDragons-Pins-2.0", true)
+end
+
+-- QuestieDB keeps its zone tables as Lua source text ("return { ... }") that Questie compiles
+-- on load; accept either form and compile once.
+local zoneTables: { [string]: { [number]: number } } = {}
+
+local function zoneTable(priv: any, key: string): { [number]: number }
+    local cached = zoneTables[key]
+    if cached then return cached end
+    local raw = priv[key]
+    local t: any = {}
+    if type(raw) == "table" then
+        t = raw
+    elseif type(raw) == "string" then
+        local chunk = loadstring(raw)
+        local ok, res = false, nil
+        if chunk then ok, res = pcall(chunk) end
+        if ok and type(res) == "table" then t = res end
+    end
+    zoneTables[key] = t
+    return t
+end
+
+local function zoneMap(areaId: number): number?
+    local zones = LibQuestieDB and LibQuestieDB.Support and LibQuestieDB.Support.Get("ZoneDB")
+    local priv = zones and zones.private
+    if not priv then return nil end
+    local map = zoneTable(priv, "areaIdToUiMapIdOverride")[areaId] or zoneTable(priv, "areaIdToUiMapId")[areaId]
+    if map == 0 then return nil end     -- areas Questie deliberately doesn't show
+    return map
+end
+
+local function areaName(areaId: number): string
+    local info = C_Map.GetAreaInfo and C_Map.GetAreaInfo(areaId)
+    return info ?? `area {areaId}`
+end
+
+-- Every NPC id for a name (rares, elites and level variants share it), plus the targeted id.
+export function idsFor(name: string, npcId: number?): number[]
+    local out: number[] = {}
+    local seen: { [number]: boolean } = {}
+    local function add(id: number?)
+        if id and not seen[id] then
+            seen[id] = true
+            out[#out + 1] = id
+        end
+    end
+    add(npcId)
+    if NpcDB and NpcDB.IdsByName then
+        for _, id in ipairs(NpcDB.IdsByName(name) ?? {}) do add(id) end
+    end
+    return out
+end
+
+-- Spawn points of these NPCs on the maps the game can show.
+export function collect(name: string, ids: number[], labelled: boolean?): Marked
+    local m: Marked = { name = name, ids = ids, spawns = {}, inside = {} }
+    local insideSeen: { [string]: boolean } = {}
+    for _, id in ipairs(ids) do
+        local label = labelled and NpcDB.Get(id, "name") or name
+        local byArea = NpcDB and NpcDB.Get(id, "spawns")
+        for areaId, points in pairs(byArea ?? {}) do
+            local map = zoneMap(areaId)
+            for _, p in ipairs(points) do
+                if p[1] == -1 or not map then
+                    local where = areaName(areaId)
+                    if not insideSeen[where] then
+                        insideSeen[where] = true
+                        m.inside[#m.inside + 1] = where
+                    end
+                else
+                    m.spawns[#m.spawns + 1] = { map = map, x = p[1], y = p[2], label = label }
+                end
+            end
+        end
+    end
+    return m
+end
+
+local function pinFrame(s: Spawn, size: number): Frame
+    used += 1
+    pinSpawn[used] = s
+    local f = pool[used]
+    if not f then
+        f = CreateFrame("Frame")
+        local t = f:CreateTexture(nil, "OVERLAY")
+        t:SetAllPoints()
+        t:SetTexture(PIN_TEX)
+        local holder: any = f
+        holder.tex = t
+        f:EnableMouse(true)
+        f:SetScript("OnEnter", function(self: Frame)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:AddLine((self :: any).label)
+            GameTooltip:AddLine("MobSpawns. /spawns clear removes the marks.", 0.7, 0.7, 0.7)
+            GameTooltip:Show()
+        end)
+        f:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        pool[used] = f
+    end
+    local info: any = f
+    info.label = s.label
+    info.size = size
+    f:SetSize(size, size)
+    return f
+end
+
+local function draw()
+    local hbd = pins()
+    if not hbd then return end
+    hbd:RemoveAllWorldMapIcons(REF)
+    hbd:RemoveAllMinimapIcons(REF)
+    for i = 1, used do pool[i]:Hide() end
+    used = 0
+    for _, m in ipairs(marked) do
+        for _, s in ipairs(m.spawns) do
+            if used >= MAX_PINS then return end
+            hbd:AddWorldMapIconMap(REF, pinFrame(s, 12), s.map, s.x / 100, s.y / 100, SHOW_PARENT)
+            hbd:AddMinimapIconMap(REF, pinFrame(s, 9), s.map, s.x / 100, s.y / 100, false, false)
+        end
+    end
+end
+
+local function summary(m: Marked): string
+    local counts: { [number]: number } = {}
+    local order: number[] = {}
+    for _, s in ipairs(m.spawns) do
+        if not counts[s.map] then order[#order + 1] = s.map end
+        counts[s.map] = (counts[s.map] ?? 0) + 1
+    end
+    local parts: string[] = {}
+    for _, map in ipairs(order) do
+        local info = C_Map.GetMapInfo(map)
+        parts[#parts + 1] = `{info and info.name or map} ({counts[map]})`
+    end
+    for _, where in ipairs(m.inside) do parts[#parts + 1] = `{where} (inside)` end
+    return table.concat(parts, ", ")
+end
+
+-- NPCs that drop an item, by the item's name or id.
+export function droppers(item: string | number): (string?, number[])
+    if not ItemDB then return nil, {} end
+    local itemId = type(item) == "number" and item or nil
+    if not itemId and ItemDB.IdsByName then
+        itemId = (ItemDB.IdsByName(item) ?? {})[1]
+    end
+    if not itemId then return nil, {} end
+    return ItemDB.Get(itemId, "name"), ItemDB.Get(itemId, "npcDrops") ?? {}
+end
+
+local function add(m: Marked, what: string)
+    for i, old in ipairs(marked) do
+        if old.name == m.name then table.remove(marked, i) break end
+    end
+    table.insert(marked, m)
+    draw()
+    print(`|cffffd100{m.name}|r: {#m.spawns} {what}. {summary(m)}`)
+end
+
+-- Marks every mob that drops an item. Returns false when nothing drops it.
+export function markItem(item: string | number): boolean
+    local name, ids = droppers(item)
+    if not name or #ids == 0 then return false end
+    local m = collect(name, ids, true)
+    if #m.spawns == 0 and #m.inside == 0 then return false end
+    local mobs: string[] = {}
+    local seen: { [string]: boolean } = {}
+    for _, id in ipairs(ids) do
+        local n = NpcDB.Get(id, "name")
+        if n and not seen[n] then
+            seen[n] = true
+            mobs[#mobs + 1] = n
+        end
+    end
+    add(m, `spawns of the mobs that drop it ({table.concat(mobs, ", ")})`)
+    return true
+end
+
+-- Marks a mob by name (and the targeted NPC id), or else every mob dropping an item of that
+-- name. Returns false when there was nothing to mark.
+export function mark(name: string, npcId: number?): boolean
+    if not NpcDB then
+        print("needs the QuestieDB addon enabled.")
+        return false
+    end
+    if not pins() then
+        print("needs Questie or RestedXP enabled (for the map pins).")
+        return false
+    end
+    local m = collect(name, idsFor(name, npcId))
+    if #m.spawns == 0 and #m.inside == 0 then
+        if not npcId and markItem(name) then return true end
+        print(`no mob or item |cffffd100{name}|r with spawn data.`)
+        return false
+    end
+    add(m, "spawns")
+    return true
+end
+
+-- Pins of checked spawns go grey until they respawn; the arrow's target is drawn bigger.
+export function restyle(now: number, timer: number, target: Spawn?)
+    for i = 1, used do
+        local s = pinSpawn[i]
+        local f = pool[i] :: any
+        local waiting = s.seen ~= nil and now - (s.seen :: number) < timer
+        f.tex:SetDesaturated(waiting)
+        f:SetAlpha(waiting and 0.45 or 1)
+        local size = f.size * (s == target and 1.6 or 1)
+        f:SetSize(size, size)
+    end
+end
+
+export function clear()
+    wipe(marked)
+    draw()
+    print("marks cleared.")
+end
+
+export function pinCount(): number
+    return used
+end

@@ -1,0 +1,67 @@
+-- Twenty times a second: point both arrows, finish "go" steps on arrival, move through
+-- checkpoints, and switch to whichever step of an any-order group is nearest.
+import isLoaded from "/db"
+import * as app from "/app"
+import progress, isChecklist from "/progress"
+import target, heading, effective, viaTarget from "/nav"
+import * as window from "/ui/window"
+import * as arrow from "/ui/arrow"
+import navigating from "/route"
+import every from "wowlua:timer"
+
+-- blue when you face the spot, shading to red as you turn away
+local function dirColor(rot: number): (number, number, number)
+    local t = math.abs(((rot + math.pi) % (2 * math.pi)) - math.pi) / math.pi
+    return 0.35 + 0.65 * t, 0.78 - 0.38 * t, 1 - 0.65 * t
+end
+
+export function tick()
+    if not isLoaded() then return end
+    local g = app.current()
+    local s = target(g) :: any
+    local located = s ~= nil and s.map ~= nil and s.x ~= nil
+    local dist: number? = nil
+    local rot: number? = nil
+    if located then dist, rot = heading(s) end
+    local close = dist ~= nil and dist <= (s.radius ?? 12)
+    local r, gg, b = 0.6, 0.6, 0.65
+    if close then
+        r, gg, b = 0.4, 1, 0.45
+    elseif dist and rot then
+        r, gg, b = dirColor(rot)
+    end
+
+    if g and not isChecklist(g) and located then window.cardArrow(dist, rot, r, gg, b) end
+    if navigating() then
+        arrow.show(nil, nil, nil, nil, false, r, gg, b)   -- Mapzeroth's trip is leading
+    else
+        arrow.show(located and s.map or nil, s and s.text, dist, rot, close, r, gg, b)
+    end
+
+    if not g or isChecklist(g) then return end
+    local ei = effective(g)
+    local step = (g.steps ?? {})[ei]
+    if s and s.isVia and step then
+        -- reached this checkpoint, a later one, or the step's own spot: skip ahead to it
+        local reached: number? = nil
+        for k = s.n, s.total do
+            local t = viaTarget(step, k)
+            local d = heading(t)
+            if t and d and d <= t.radius then reached = k end
+        end
+        local fd = heading(step)
+        if fd and fd <= (step.radius ?? 12) then reached = s.total end
+        if reached then
+            progress(g).via[ei] = reached
+            PlaySound(SOUNDKIT.MAP_PING)
+            app.render()
+        end
+    elseif close and s and s.kind == "go" then
+        progress(g).done[ei] = true
+        app.advance()
+    elseif window.isShown() and window.shownStep() and window.shownStep() ~= ei then
+        app.render()  -- another step of the group is nearest now
+    end
+end
+
+every(0.05, tick)

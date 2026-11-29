@@ -1,0 +1,100 @@
+-- Colours, icons and the flat look shared by the window, the arrow and the buttons.
+import type StepKind from "/types"
+import type GoalState from "/progress"
+
+export type RGB = { number }
+
+export const ACCENT: RGB = { 0.35, 0.78, 1.0 }
+export const BTN_BG = { 0.13, 0.15, 0.19, 1 }
+export const BTN_EDGE = { 0.24, 0.27, 0.33, 1 }
+export const DONE_ICON = "Interface\\RaidFrame\\ReadyCheck-Ready"
+export const ARROW_TEX = "Interface\\AddOns\\ClaudeGuide\\media\\arrow"
+export const EYES_TEX = "Interface\\AddOns\\ClaudeGuide\\media\\eyes"
+
+export interface Look
+    label: string
+    color: RGB
+    icon: string
+end
+
+export const KINDS: { [StepKind]: Look } = {
+    go = { label = "GO", color = { 0.55, 0.85, 1.0 }, icon = "Interface\\Icons\\INV_Misc_Map_01" },
+    accept = { label = "ACCEPT", color = { 1.0, 0.82, 0.0 }, icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+    complete = { label = "COMPLETE", color = { 1.0, 0.55, 0.3 }, icon = "Interface\\Icons\\INV_Sword_04" },
+    turnin = { label = "TURN IN", color = { 0.4, 1.0, 0.45 }, icon = "Interface\\GossipFrame\\ActiveQuestIcon" },
+    ["do"] = { label = "DO", color = { 0.85, 0.85, 0.9 }, icon = "Interface\\Icons\\INV_Misc_Gear_01" },
+}
+
+export const STATES: { [GoalState]: Look } = {
+    ready = { label = "TURN IN", color = { 0.4, 1.0, 0.45 }, icon = "Interface\\GossipFrame\\ActiveQuestIcon" },
+    active = { label = "IN PROGRESS", color = { 0.35, 0.78, 1.0 }, icon = "Interface\\GossipFrame\\IncompleteQuestIcon" },
+    missing = { label = "PICK UP", color = { 1.0, 0.82, 0.0 }, icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+    done = { label = "DONE", color = { 0.5, 0.52, 0.56 }, icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
+}
+
+-- Sets an icon path, cropping the border of spell and item icons.
+export function setTex(tex: Texture, path: string | number)
+    tex:SetTexture(path)
+    if type(path) == "number" or string.find(path :: string, "Icons\\", 1, true) then
+        tex:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    else
+        tex:SetTexCoord(0, 1, 0, 1)
+    end
+end
+
+-- A flat background with a 1px border, drawn with textures (no BackdropTemplate needed).
+export class Flat
+    bg: Texture
+    edges: Texture[] = {}
+
+    constructor(f: Frame)
+        self.bg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+        self.bg:SetAllPoints()
+        local sides = {
+            { "TOPLEFT", "TOPRIGHT", false }, { "BOTTOMLEFT", "BOTTOMRIGHT", false },
+            { "TOPLEFT", "BOTTOMLEFT", true }, { "TOPRIGHT", "BOTTOMRIGHT", true },
+        }
+        for _, side in ipairs(sides) do
+            local t = f:CreateTexture(nil, "BACKGROUND", nil, -7)
+            t:SetPoint(side[1] :: FramePoint)
+            t:SetPoint(side[2] :: FramePoint)
+            if side[3] then t:SetWidth(1) else t:SetHeight(1) end
+            self.edges[#self.edges + 1] = t
+        end
+    end
+
+    function color(bg: { number }, edge: { number }?)
+        self.bg:SetColorTexture(bg[1], bg[2], bg[3], bg[4] ?? 1)
+        self:edge(edge ?? { 0, 0, 0, 0 })
+    end
+
+    function edge(c: { number })
+        for _, t in ipairs(self.edges) do t:SetColorTexture(c[1], c[2], c[3], c[4] ?? 1) end
+    end
+end
+
+-- A small flat button with a centred label and an accent border on hover.
+export class FlatButton extends Button
+    label: FontString
+    look: Flat
+
+    constructor(parent: Frame, text: string, width: number, height: number?)
+        super(nil, parent)
+        self:SetSize(width, height ?? 22)
+        self.look = Flat.new(self)
+        self.look:color(BTN_BG, BTN_EDGE)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.label:SetPoint("CENTER")
+        self.label:SetText(text)
+    end
+
+    @script("OnEnter")
+    function hoverOn()
+        self.look:edge({ ACCENT[1], ACCENT[2], ACCENT[3], 1 })
+    end
+
+    @script("OnLeave")
+    function hoverOff()
+        self.look:edge(BTN_EDGE)
+    end
+end

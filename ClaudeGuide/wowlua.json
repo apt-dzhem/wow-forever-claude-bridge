@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
+  "package": {
+    "name": "claude-guide",
+    "version": "0.2.0",
+    "description": "Step-by-step guides and dungeon checklists written by Claude.",
+    "authors": ["apt-dzhem"],
+    "license": "MIT",
+    "wowlua": "^0.13"
+  },
+  "addon": {
+    "name": "ClaudeGuide",
+    "title": "ClaudeGuide",
+    "notes": "Step-by-step guides written by Claude. /cg or /cb guide to open.",
+    "saved-variables": ["ClaudeGuideDB"]
+  },
+  "flavors": { "camelot": {} },
+  "build": {
+    "assets": ["media/*.tga"]
+  },
+  "check": { "mode": "basic" },
+  "test": { "blizzard-ui": true }
+}

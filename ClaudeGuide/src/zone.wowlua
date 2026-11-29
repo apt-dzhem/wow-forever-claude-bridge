@@ -1,0 +1,69 @@
+-- A checklist with autoZone opens when you enter that zone, subzone or instance, and the guide
+-- you had open comes back when you leave. Zone reminders fire here too.
+import db from "/db"
+import guides, findGuide from "/guides/index"
+import * as app from "/app"
+import remind, newVisit, nagHandins from "/reminders"
+import event from "wowlua:events"
+import after from "wowlua:timer"
+import note from "/rooms"
+import render from "/ui/window"
+import print from "wowlua:log"
+
+local function here(): (string[], number?)
+    local name, _, _, _, _, _, _, instanceID = GetInstanceInfo()
+    return { GetRealZoneText() ?? "", GetSubZoneText() ?? "", name ?? "" }, instanceID
+end
+
+export function checkZone()
+    local names, instanceID = here()
+    for _, g in ipairs(guides) do
+        if g.autoZone or g.instanceID then
+            local match = g.instanceID ~= nil and instanceID == g.instanceID
+            for _, name in ipairs(names) do
+                if name ~= "" and name == g.autoZone then match = true end
+            end
+            if match then
+                do
+                    -- only on the way in: a guide you pick inside stays picked
+                    if db.zoneGuide ~= g.id and db.current ~= g.id then
+                        db.zonePrev = db.current
+                        db.zoneGuide = g.id
+                        app.select(g.id, true)
+                        print(`entered {g.autoZone ?? g.title}: showing |cffffd100{g.title}|r.`)
+                    end
+                    return
+                end
+            end
+        end
+    end
+    if db.zoneGuide then
+        local prev = db.zonePrev
+        local wasShowing = db.current == db.zoneGuide
+        db.zoneGuide, db.zonePrev = nil, nil
+        if wasShowing and prev and findGuide(prev) then app.select(prev, true) end
+    end
+end
+
+local function settled()
+    checkZone()
+    note()
+    render()   -- the checklist puts this room's quests first
+    remind("zone", GetSubZoneText())
+    remind("zone", GetMinimapZoneText())
+end
+
+@event("PLAYER_ENTERING_WORLD")
+local function enteredWorld()
+    newVisit()  -- a loading screen: reminders can fire again
+    after(1, settled)
+    after(2, nagHandins)
+end
+
+@event("ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "ZONE_CHANGED_NEW_AREA")
+local function zoneChanged(_e: "ZONE_CHANGED" | "ZONE_CHANGED_INDOORS" | "ZONE_CHANGED_NEW_AREA")
+    -- the room right away (you may run through it), the rest once the zone settles
+    remind("zone", GetSubZoneText())
+    remind("zone", GetMinimapZoneText())
+    after(1, settled)
+end

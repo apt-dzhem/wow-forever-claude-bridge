@@ -1,0 +1,69 @@
+import ORGRIMMAR, FERALAS, MOONGLADE, SILITHUS from "/maps"
+import type Guide from "/types"
+
+-- Every Horde Dire Maul East quest, chains included: Camp Mojache -> Lethtendris's Web, Pusillin,
+-- and A Reliquary of Purity -> Shards of the Felvine. Rabine Saturna only offers the Reliquary
+-- after you've been inside Dire Maul once, so the route steps into DM East before Moonglade.
+-- Data: ForeverQuest, Forever Dungeon Journal; chain and unlock checked on warcraft.wiki.gg.
+export const guide: Guide = {
+    id = "dme-prep",
+    title = "Dire Maul East: get every quest",
+    subtitle = "Orgrimmar, Feralas, Moonglade, Silithus",
+    minLevel = 56,
+    oneTime = true,
+    steps = {
+        -- Orgrimmar
+        { kind = "accept", quest = 7492, map = ORGRIMMAR, x = 37.6, y = 75.4,
+          targets = { "Warcaller Gorlach" },
+          text = "Accept |cffffd100Camp Mojache|r from Warcaller Gorlach",
+          note = "Valley of Honor. He walks a short loop around there. Lethtendris's Web needs this one first." },
+        { kind = "go", map = ORGRIMMAR, x = 45.1, y = 63.9,
+          text = "Fly to Camp Mojache (Feralas) from Doras" },
+
+        -- Feralas
+        { kind = "turnin", quest = 7492, map = FERALAS, x = 76.2, y = 43.8,
+          targets = { "Talo Thornhoof" },
+          text = "Turn in |cffffd100Camp Mojache|r to Talo Thornhoof" },
+        { kind = "accept", quest = 7489, map = FERALAS, x = 76.2, y = 43.8,
+          targets = { "Talo Thornhoof" },
+          text = "Accept |cffffd100Lethtendris's Web|r from Talo Thornhoof" },
+        { kind = "accept", quest = 7441, map = FERALAS, x = 76.9, y = 37.4,
+          targets = { "Azj'Tordin" },
+          text = "Ride north to the Lariss Pavilion: accept |cffffd100Pusillin and the Elder Azj'Tordin|r from Azj'Tordin" },
+        { kind = "do", map = FERALAS, x = 59.0, y = 45.0,
+          text = "Ride west to Dire Maul and step into the East wing once, then leave",
+          note = "Rabine Saturna (Moonglade) only gives A Reliquary of Purity after you've been inside Dire Maul. East door: through the Broken Commons, on the east side. Zone in, zone out. Press Next once you've been in." },
+
+        -- Moonglade
+        { kind = "go", map = FERALAS, x = 75.4, y = 44.4,
+          text = "Back at Camp Mojache, fly to Moonglade from Shyn",
+          note = "No Moonglade flight yet? Fly to Bloodvenom Post (Felwood) and walk north through the Timbermaw Hold tunnel." },
+        { kind = "accept", quest = 5527, map = MOONGLADE, x = 51.7, y = 45.1,
+          targets = { "Rabine Saturna" },
+          text = "Accept |cffffd100A Reliquary of Purity|r from Rabine Saturna",
+          note = "Nighthaven. Moonglade's wind rider master Faustron is at 32.1, 66.6, on the west side." },
+
+        -- Silithus
+        { kind = "go", map = MOONGLADE, x = 32.1, y = 66.6,
+          text = "Fly to Cenarion Hold (Silithus) from Faustron" },
+        { kind = "complete", quest = 5527, item = 22201, count = 1, map = SILITHUS, x = 63.2, y = 55.4,
+          text = "Ride south-east to Southwind Village: loot the Reliquary of Purity from the Dusty Reliquary",
+          note = "A chest inside the large building that looks like the ones in Cenarion Hold." },
+        { kind = "go", map = SILITHUS, x = 48.7, y = 36.7,
+          text = "Back to Cenarion Hold: fly to Moonglade from Runk Windtamer" },
+
+        -- Moonglade
+        { kind = "turnin", quest = 5527, map = MOONGLADE, x = 51.7, y = 45.1,
+          targets = { "Rabine Saturna" },
+          text = "Turn in |cffffd100A Reliquary of Purity|r to Rabine Saturna" },
+        { kind = "accept", quest = 5526, map = MOONGLADE, x = 51.7, y = 45.1,
+          targets = { "Rabine Saturna" },
+          text = "Accept |cffffd100Shards of the Felvine|r from Rabine Saturna",
+          note = "You get an empty Reliquary of Purity: keep it, you use it on the Felvine Shard after Alzzin." },
+        { kind = "go", map = MOONGLADE, x = 32.1, y = 66.6,
+          text = "Fly to Camp Mojache (Feralas) from Faustron" },
+        { kind = "go", map = FERALAS, x = 59.0, y = 45.0, radius = 30,
+          text = "Ride to Dire Maul East: every quest is in your log",
+          note = "Inside, the Dire Maul checklist opens by itself." },
+    },
+}

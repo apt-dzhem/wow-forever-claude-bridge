@@ -1,0 +1,96 @@
+-- Accept and hand in quests when you talk to NPCs, like RXP.
+-- db.autoQuest: "guide" (only the current guide's quests), "all", or "off".
+-- Hold Shift while talking to skip it. Reward choices are always left to you.
+-- In a dungeon or raid it does nothing: turning in starts follow-ups (like Celebras's ritual)
+-- the whole group has to be ready for. In a group outside, it hands in but never accepts, so a
+-- follow-up never starts before the party has caught up.
+import db from "/db"
+import type Guide from "/types"
+import * as app from "/app"
+import event from "wowlua:events"
+import print from "wowlua:log"
+
+local questSets: { [Guide]: { [number]: boolean } } = setmetatable({}, { __mode = "k" })
+
+local function guideQuests(g: Guide): { [number]: boolean }
+    local set = questSets[g]
+    if not set then
+        set = {}
+        for _, s in ipairs(g.steps ?? {}) do
+            if s.quest then set[s.quest] = true end
+        end
+        for _, goal in ipairs(g.goals ?? {}) do set[goal.quest] = true end
+        questSets[g] = set
+    end
+    return set
+end
+
+local function groupSafe(accepting: boolean): boolean
+    local inInstance, kind = IsInInstance()
+    if inInstance and (kind == "party" or kind == "raid") then return false end
+    if accepting and IsInGroup() then return false end
+    return true
+end
+
+export function wanted(questID: number?, accepting: boolean): boolean
+    if not questID or questID == 0 or db.autoQuest == "off" or IsShiftKeyDown() then return false end
+    if not groupSafe(accepting) then return false end
+    if db.autoQuest == "all" then return true end
+    local g = app.current()
+    return g ~= nil and guideQuests(g)[questID] == true
+end
+
+@event("GOSSIP_SHOW")
+local function onGossip()
+    for _, q in ipairs(C_GossipInfo.GetActiveQuests()) do
+        if q.isComplete and wanted(q.questID, false) then
+            C_GossipInfo.SelectActiveQuest(q.questID)
+            return
+        end
+    end
+    for _, q in ipairs(C_GossipInfo.GetAvailableQuests()) do
+        if wanted(q.questID, true) and not (db.autoQuest == "all" and q.isTrivial) then
+            C_GossipInfo.SelectAvailableQuest(q.questID)
+            return
+        end
+    end
+end
+
+@event("QUEST_GREETING")
+local function onGreeting()
+    for i = 1, GetNumActiveQuests() do
+        local _, complete = GetActiveTitle(i)
+        if complete and wanted(GetActiveQuestID(i) :: number?, false) then
+            SelectActiveQuest(i)
+            return
+        end
+    end
+    for i = 1, GetNumAvailableQuests() do
+        local isTrivial, _, _, _, questID = GetAvailableQuestInfo(i)
+        if wanted(questID :: number?, true) and not (db.autoQuest == "all" and isTrivial) then
+            SelectAvailableQuest(i)
+            return
+        end
+    end
+end
+
+@event("QUEST_DETAIL")
+local function onDetail()
+    if wanted(GetQuestID(), true) then AcceptQuest() end
+end
+
+@event("QUEST_PROGRESS")
+local function onProgress()
+    if wanted(GetQuestID(), false) and IsQuestCompletable() then CompleteQuest() end
+end
+
+@event("QUEST_COMPLETE")
+local function onComplete()
+    if not wanted(GetQuestID(), false) then return end
+    local choices = GetNumQuestChoices()
+    if choices <= 1 then
+        GetQuestReward(choices)
+    else
+        print("pick your reward.")
+    end
+end
