@@ -1,6 +1,7 @@
 -- The "target" button on a kill step: a secure button that targets the step's mob by name when
 -- it is in range. Like the use-item button it is parented to UIParent and placed over the card at
--- screen coordinates, out of combat only (see ./useitem for why).
+-- screen coordinates, out of combat only (see ./useitem for why), on the window's strata just above
+-- it, and it follows the window while it's dragged.
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import BTN_BG, Flat from "./style"
@@ -23,11 +24,14 @@ markButton:Hide()
 export class TargetButton extends Button
     names: string[]? = nil
     icon: Texture
+    anchor: Frame? = nil
+    shift: number = 0
+    inside: number? = nil
 
     constructor()
         super("ClaudeGuideTarget", UIParent, "SecureActionButtonTemplate")
         self:SetSize(26, 26)
-        self:SetFrameStrata("HIGH")
+        self:SetFrameStrata("MEDIUM")   -- the window's; place() puts it just above the window
         local look = Flat.new(self)
         look:color(BTN_BG, { 1, 0.35, 0.3, 0.9 })
         self:RegisterForClicks("AnyUp", "AnyDown")
@@ -60,6 +64,7 @@ export class TargetButton extends Button
     @outOfCombat
     function setTargets(names: string[]?, anchor: Frame?, shift: number, inside: number?)
         self.names = names
+        self.anchor, self.shift, self.inside = anchor, shift, inside
         if not (names and #names > 0 and anchor and anchor:IsVisible()) then
             self:Hide()
             return
@@ -87,7 +92,22 @@ export class TargetButton extends Button
         else
             self:SetPoint("LEFT", UIParent, "BOTTOMLEFT", (right + 8 + shift) * scale, (top + bottom) / 2 * scale)
         end
+        -- the window's layer, just above it: whatever covers the window (the world map) covers it too
+        self:SetFrameStrata(anchor:GetFrameStrata())
+        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
+        self:SetAlpha(1)
         self:Show()
+    end
+
+    -- keeps up with the window while it's dragged; in combat it can't move, so it fades out
+    -- until the window is placed again after the fight
+    function follow()
+        if not (self.names and self.anchor and self:IsShown()) then return end
+        if InCombatLockdown() then
+            self:SetAlpha(0)
+        else
+            self:place(self.anchor, self.shift, self.inside)
+        end
     end
 end
 
