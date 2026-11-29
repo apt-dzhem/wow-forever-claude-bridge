@@ -55,6 +55,7 @@ export interface Settings
     roomsSeen?: { [string]: string[] } -- instance name -> room (subzone) names in the order first seen
     reminderLog?: string[]      -- the last reminders that fired (newest last), to look back at a run
     openFolders?: { [string]: boolean } -- Guides menu folders the player expanded (by path)
+    welcomed: number            -- the edition of the welcome screen (ui/welcome) closed; 0: never
 end
 
 export interface BlockedAction
@@ -83,8 +84,14 @@ export function upgrade(old: any)
     end
 end
 
+-- 3: `welcomed`. Players from before it see the welcome screen once too: its list of companion
+-- addons is new to them.
+local function welcomeOnce(old: any)
+    if type(old.welcomed) ~= "number" then old.welcomed = 0 end
+end
+
 export local db = saved.bind("ClaudeGuideDB", {
-    version = 2,
+    version = 3,
     defaults = {
         shown = false,
         compact = false,
@@ -96,8 +103,9 @@ export local db = saved.bind("ClaudeGuideDB", {
         progress = {},
         seen = {},
         blocked = {},
+        welcomed = 0,
     } :: Settings,
-    migrate = { [2] = upgrade },
+    migrate = { [2] = upgrade, [3] = welcomeOnce },
 })
 
 export function isLoaded(): boolean
