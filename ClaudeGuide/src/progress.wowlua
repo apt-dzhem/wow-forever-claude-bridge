@@ -3,6 +3,7 @@ import db from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount from "/quest"
+import applies from "/conditions"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
@@ -24,6 +25,21 @@ export function isChecklist(g: Guide?): boolean
     return g ~= nil and g.mode == "checklist"
 end
 
+-- A step that doesn't apply to this character right now (Step.classes, Step.onlyIf). The engine
+-- treats it as if it weren't in the guide: never current, never pointed or routed to, left out
+-- of the list and the counts. Steps without those fields always apply.
+export function skipped(g: Guide, i: number): boolean
+    local s = (g.steps ?? {})[i]
+    return s ~= nil and not applies(s)
+end
+
+-- The first step at or after `i` that applies (`i` itself in a guide without conditions).
+export function firstApplicable(g: Guide, i: number): number
+    local steps = g.steps ?? {}
+    while steps[i] and not applies(steps[i]) do i += 1 end
+    return i
+end
+
 -- A step that only moves you somewhere (fly, zeppelin, ride): a go step with nothing of its own.
 export function isTravel(s: Step): boolean
     return s.kind == "go" and s.quest == nil and s.item == nil and s.level == nil and s.targets == nil
@@ -38,10 +54,10 @@ export function handedOver(g: Guide, i: number): boolean
     local steps = g.steps ?? {}
     local s = steps[i]
     if not (s and isTravel(s)) then return false end
-    local j = i + 1
+    local j = firstApplicable(g, i + 1)
     while steps[j] and isTravel(steps[j]) do
         if steps[j].map and steps[j].x and steps[j].y then return true end
-        j += 1
+        j = firstApplicable(g, j + 1)
     end
     local stop = steps[j]
     return stop ~= nil and stop.map ~= nil and stop.x ~= nil and stop.y ~= nil
@@ -60,10 +76,10 @@ local function travelPointless(g: Guide, i: number): boolean
     local steps = g.steps ?? {}
     local here = C_Map.GetBestMapForUnit("player")
     local own = steps[i].map
-    local j = i + 1
+    local j = firstApplicable(g, i + 1)                -- steps that don't apply aren't on the trip
     while steps[j] and isTravel(steps[j]) do
         if here and steps[j].map == here and own ~= here then return true end
-        j += 1
+        j = firstApplicable(g, j + 1)
     end
     if not steps[j] then return false end              -- the last leg: the destination itself
     if here and steps[j].map == here and own ~= here then return true end
@@ -72,7 +88,7 @@ local function travelPointless(g: Guide, i: number): boolean
         if not stepDone(g, j) then return false end
         local m = steps[j].map
         if m then reached[m] = true end
-        j += 1
+        j = firstApplicable(g, j + 1)
     end
     return not nextStopReached(g, j, reached)
 end
@@ -80,12 +96,13 @@ end
 -- From step j on: is the first unfinished stop in one of the zones `reached`, the trip got you to?
 function nextStopReached(g: Guide, j: number, reached: { [number]: boolean }): boolean
     local steps = g.steps ?? {}
+    j = firstApplicable(g, j)
     while steps[j] do
         if not isTravel(steps[j]) and not stepDone(g, j) then
             local m = steps[j].map
             return m ~= nil and reached[m] == true
         end
-        j += 1
+        j = firstApplicable(g, j + 1)
     end
     return false
 end
@@ -95,12 +112,12 @@ end
 export function tripStillNeeded(g: Guide, i: number): boolean
     local steps = g.steps ?? {}
     local reached: { [number]: boolean } = {}
-    local j = i + 1
-    while steps[j] and isTravel(steps[j]) do j += 1 end
+    local j = firstApplicable(g, i + 1)
+    while steps[j] and isTravel(steps[j]) do j = firstApplicable(g, j + 1) end
     while steps[j] and not isTravel(steps[j]) and stepDone(g, j) do
         local m = steps[j].map
         if m then reached[m] = true end
-        j += 1
+        j = firstApplicable(g, j + 1)
     end
     return nextStopReached(g, j, reached)
 end
@@ -128,7 +145,7 @@ export function goalState(goal: Goal): GoalState
     return "missing"
 end
 
--- done, total: for the progress bar and the guide menu
+-- done, total: for the progress bar, the guide menu and /cg list (steps that don't apply left out)
 export function guideProgress(g: Guide): (number, number)
     local done, total = 0, 0
     if isChecklist(g) then
@@ -137,9 +154,11 @@ export function guideProgress(g: Guide): (number, number)
             if goalState(goal) == "done" then done += 1 end
         end
     else
-        total = #(g.steps ?? {})
-        for i = 1, total do
-            if stepDone(g, i) then done += 1 end
+        for i, s in ipairs(g.steps ?? {}) do
+            if applies(s) then
+                total += 1
+                if stepDone(g, i) then done += 1 end
+            end
         end
     end
     return done, total

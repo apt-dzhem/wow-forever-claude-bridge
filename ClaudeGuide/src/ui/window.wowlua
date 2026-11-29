@@ -3,7 +3,7 @@ import db from "/db"
 import type Guide, Step, Goal from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT from "/progress"
+import progress, stepDone, skipped, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
@@ -385,7 +385,7 @@ class StepCard extends Frame
             local any = left > 1 and `  ·  |cffb0b8c8nearest of {left}, any order|r` or ""
             local num = 0
             for i = 1, ei do
-                if not handedOver(g, i) then num += 1 end
+                if not skipped(g, i) and not handedOver(g, i) then num += 1 end
             end
             self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
@@ -705,12 +705,14 @@ class GuideWindow extends Frame
         self.banner:Hide()
         local p = progress(g)
         local steps = g.steps ?? {}
-        -- the steps to list: travel Mapzeroth plans itself is left out
+        -- the steps to list: travel Mapzeroth plans itself is left out, and so are steps that
+        -- don't apply to this character (Step.classes, Step.onlyIf)
         local shown: number[] = {}
         local curSlot = 1
+        local cur = firstApplicable(g, p.cur)
         for i = 1, #steps do
-            if not handedOver(g, i) then shown[#shown + 1] = i end
-            if i <= p.cur and #shown > 0 then curSlot = #shown end
+            if not skipped(g, i) and not handedOver(g, i) then shown[#shown + 1] = i end
+            if i <= cur and #shown > 0 then curSlot = #shown end
         end
         local total = #shown
         local sub = g.subtitle and `  ·  {g.subtitle}` or ""

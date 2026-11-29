@@ -1,0 +1,330 @@
+-- Conditional steps: Step.classes and Step.onlyIf (a step that doesn't apply is skipped).
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db from "/db"
+import * as app from "/app"
+import progress, guideProgress from "/progress"
+import target, effective from "/nav"
+import destination from "/route"
+import applies, holds from "/conditions"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local routed: string[] = {}
+local G: any = _G
+
+local function as(class: string, level: number)
+    mock.setPlayer({ class = class, level = level })
+end
+
+-- adds a test guide (ids start with "cond-") and opens it
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+-- the step the window and the arrow are on
+local function shown(g: Guide): string
+    local s = (g.steps ?? {})[effective(g)]
+    return s and s.text or "(finished)"
+end
+
+local function total(g: Guide): number
+    local _, n = guideProgress(g)
+    return n
+end
+
+local function frame(): any
+    return G.ClaudeGuideFrame
+end
+
+local function rowsShown(): number
+    local n = 0
+    for _, r in ipairs(frame().rows) do
+        if r:IsShown() then n += 1 end
+    end
+    return n
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    db.compact = false
+    routed = {}
+    as("DRUID", 50)
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 5) == "cond-" then table.remove(guides, i) end
+    end
+    G.MapzerothAPI = nil
+end
+
+local function classGuide(): Guide
+    return { id = "cond-class", title = "Class test", steps = {
+        { kind = "do", text = "Both" },
+        { kind = "go", map = 2652, x = 20, y = 20, text = "Druid only", classes = { "DRUID" } },
+        { kind = "go", map = 2652, x = 80, y = 80, text = "Priest only", classes = { "PRIEST" } },
+        { kind = "do", text = "Both again" },
+    } }
+end
+
+-- ---------------------------------------------------------------------------
+-- classes
+-- ---------------------------------------------------------------------------
+
+@test("classes: a druid gets the druid step, a priest the priest step")
+local function classFilter()
+    local g = open(classGuide())
+    app.step(1)
+    expect(shown(g)).toBe("Druid only")
+    app.step(1)
+    expect(shown(g)).toBe("Both again")      -- Done steps over the priest step
+    app.step(-1)
+    expect(shown(g)).toBe("Druid only")      -- and so does Back
+
+    as("PRIEST", 50)
+    app.reset()
+    app.step(1)
+    expect(shown(g)).toBe("Priest only")
+    app.step(-1)
+    expect(shown(g)).toBe("Both")
+end
+
+@test("classes: any listed class fits, in any case")
+local function classList()
+    expect(applies({ classes = { "PRIEST", "druid" } })).toBe(true)
+    expect(applies({ classes = { "PRIEST" } })).toBe(false)
+    as("PRIEST", 50)
+    expect(applies({ classes = { "PRIEST" } })).toBe(true)
+    expect(applies({})).toBe(true)
+end
+
+-- ---------------------------------------------------------------------------
+-- each Cond field
+-- ---------------------------------------------------------------------------
+
+@test("onlyIf.onQuest: every listed quest is in the log")
+local function condOnQuest()
+    expect(holds({ onQuest = { 101, 102 } })).toBe(false)
+    w.onQuest[101] = true
+    expect(holds({ onQuest = { 101, 102 } })).toBe(false)
+    w.onQuest[102] = true
+    expect(holds({ onQuest = { 101, 102 } })).toBe(true)
+end
+
+@test("onlyIf.done: every listed quest is turned in")
+local function condDone()
+    w.done[101] = true
+    expect(holds({ done = { 101, 102 } })).toBe(false)
+    w.done[102] = true
+    expect(holds({ done = { 101, 102 } })).toBe(true)
+    w.onQuest[102] = true                     -- flagged completed but still in the log: not done
+    expect(holds({ done = { 101, 102 } })).toBe(false)
+end
+
+@test("onlyIf.notDone: none of the listed quests is turned in")
+local function condNotDone()
+    expect(holds({ notDone = { 101, 102 } })).toBe(true)
+    w.onQuest[101] = true                     -- in the log is still not done
+    expect(holds({ notDone = { 101, 102 } })).toBe(true)
+    w.onQuest[101] = nil
+    w.done[102] = true
+    expect(holds({ notDone = { 101, 102 } })).toBe(false)
+end
+
+@test("onlyIf.ready: every listed quest is in the log and complete")
+local function condReady()
+    w.onQuest[101] = true
+    expect(holds({ ready = { 101 } })).toBe(false)
+    w.complete[101] = true
+    expect(holds({ ready = { 101 } })).toBe(true)
+    w.complete[102] = true                    -- complete but not in the log
+    expect(holds({ ready = { 101, 102 } })).toBe(false)
+end
+
+@test("onlyIf.minLevel and onlyIf.maxLevel bound the character's level")
+local function condLevel()
+    as("DRUID", 49)
+    expect(holds({ minLevel = 50 })).toBe(false)
+    expect(holds({ maxLevel = 49 })).toBe(true)
+    as("DRUID", 50)
+    expect(holds({ minLevel = 50 })).toBe(true)
+    expect(holds({ maxLevel = 49 })).toBe(false)
+    expect(holds({ minLevel = 48, maxLevel = 52 })).toBe(true)
+end
+
+@test("onlyIf: every field given must hold, and classes must fit too")
+local function condAll()
+    w.onQuest[101] = true
+    expect(holds({ onQuest = { 101 }, minLevel = 50 })).toBe(true)
+    expect(holds({ onQuest = { 101 }, minLevel = 51 })).toBe(false)
+    expect(holds({ onQuest = { 101 }, notDone = { 101 }, done = { 102 } })).toBe(false)
+    expect(applies({ classes = { "PRIEST" }, onlyIf = { onQuest = { 101 } } })).toBe(false)
+    expect(applies({ classes = { "DRUID" }, onlyIf = { onQuest = { 101 } } })).toBe(true)
+end
+
+-- ---------------------------------------------------------------------------
+-- the current step
+-- ---------------------------------------------------------------------------
+
+@test("a guide opens past steps for another class")
+local function startsPast()
+    as("PRIEST", 50)
+    local g = open({ id = "cond-start", title = "Start test", steps = {
+        { kind = "do", text = "Druid first", classes = { "DRUID" } },
+        { kind = "do", text = "Everyone" },
+    } })
+    expect(progress(g).cur).toBe(2)
+    expect(shown(g)).toBe("Everyone")
+end
+
+@test("the current step is skipped as soon as it stops applying")
+local function currentSkipped()
+    w.onQuest[201] = true
+    local g = open({ id = "cond-current", title = "Current test", steps = {
+        { kind = "do", text = "While on the quest", onlyIf = { onQuest = { 201 } } },
+        { kind = "do", text = "Next" },
+    } })
+    expect(shown(g)).toBe("While on the quest")
+    w.onQuest[201] = nil                      -- abandoned
+    expect(shown(g)).toBe("Next")             -- the window and arrow move on right away...
+    app.advance()
+    expect(progress(g).cur).toBe(2)           -- ...and the guide does on its next look
+    expect(progress(g).done[1]).toBe(true)
+end
+
+@test("a skipped step the guide moved past stays passed when it applies later; Back brings it back")
+local function passedStaysPassed()
+    local g = open({ id = "cond-passed", title = "Passed test", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "do", text = "Only on the quest", onlyIf = { onQuest = { 202 } } },
+        { kind = "do", text = "Later" },
+        { kind = "do", text = "End" },
+    } })
+    app.step(1)
+    expect(shown(g)).toBe("Later")            -- not on the quest: passed
+    w.onQuest[202] = true
+    app.advance()
+    expect(shown(g)).toBe("Later")            -- behind you: it stays passed
+    local done, n = guideProgress(g)
+    expect(n).toBe(4)
+    expect(done).toBe(2)                      -- counted as passed, like Done
+    app.step(-1)
+    expect(shown(g)).toBe("Only on the quest")
+end
+
+@test("Back skips over steps that don't apply and looks at them again on the way forward")
+local function backUnpasses()
+    local g = open({ id = "cond-back", title = "Back test", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "do", text = "Only on the quest", onlyIf = { onQuest = { 203 } } },
+        { kind = "do", text = "Later" },
+    } })
+    app.step(1)
+    expect(shown(g)).toBe("Later")
+    app.step(-1)
+    expect(shown(g)).toBe("Start")            -- over the skipped step
+    w.onQuest[203] = true
+    app.step(1)
+    expect(shown(g)).toBe("Only on the quest")
+end
+
+-- ---------------------------------------------------------------------------
+-- progress, the list
+-- ---------------------------------------------------------------------------
+
+@test("progress counts, /cg list and the step list leave skipped steps out")
+local function counts()
+    local g = open(classGuide())              -- 4 steps, 3 of them for a druid
+    local done, n = guideProgress(g)
+    expect(n).toBe(3)
+    expect(done).toBe(0)
+    app.step(1)
+    app.step(1)
+    done = guideProgress(g)
+    expect(done).toBe(2)
+    expect(frame().sub:GetText()).toContain("Step 3 of 3")
+    expect(frame().card.kind:GetText()).toContain("STEP 3")
+    expect(rowsShown()).toBe(3)
+
+    mock.slash("/cg list")
+    local line = ""
+    for _, l in ipairs(mock.printed()) do
+        if string.find(l, "(cond-class)", 1, true) then line = l end
+    end
+    expect(line).toContain("2/3")
+
+    as("PRIEST", 50)
+    expect(total(g)).toBe(3)
+    app.render()
+    expect(rowsShown()).toBe(3)
+end
+
+@test("a one-time guide is finished once every step that applies is done")
+local function oneTimeRetires()
+    local g = open({ id = "cond-once", title = "Once", oneTime = true, steps = {
+        { kind = "do", text = "Everyone" },
+        { kind = "do", text = "Priest only", classes = { "PRIEST" } },
+    } })
+    expect(app.current() ~= nil).toBe(true)
+    app.step(1)
+    expect(app.current()).toBe(nil)
+    expect(total(g)).toBe(1)
+end
+
+-- ---------------------------------------------------------------------------
+-- the arrow, groups and routes
+-- ---------------------------------------------------------------------------
+
+local function navGuide(): Guide
+    return { id = "cond-nav", title = "Nav test", steps = {
+        { kind = "go", map = 2652, x = 10, y = 10, text = "Priest spot", classes = { "PRIEST" },
+          via = { { x = 5, y = 5, text = "Priest checkpoint" } } },
+        { kind = "do", item = 1, count = 1, group = "g", map = 2652, x = 90, y = 90, text = "Far, everyone" },
+        { kind = "do", item = 2, count = 1, group = "g", map = 2652, x = 51, y = 51, text = "Near, priest",
+          classes = { "PRIEST" } },
+        { kind = "go", map = 2652, x = 30, y = 30, text = "Fly to Tanaris" },
+        { kind = "do", map = 1446, x = 10, y = 10, text = "Priest stop", classes = { "PRIEST" } },
+        { kind = "do", map = 1446, x = 60, y = 60, text = "Druid stop" },
+    } }
+end
+
+@test("the arrow and any-order groups never lead to a skipped step")
+local function navSkips()
+    local g = open(navGuide())
+    local t = target(g) :: any
+    expect(t.text).toBe("Far, everyone")      -- not the priest spot or its checkpoint
+    tick()
+    expect(mock.errors()).toEqual({})
+
+    as("PRIEST", 50)
+    app.reset()
+    expect((target(g) :: any).text).toBe("Checkpoint 1/1: Priest checkpoint")
+    app.jump(2)
+    expect((target(g) :: any).text).toBe("Near, priest")   -- the nearest of the group
+end
+
+@test("Mapzeroth routes go to the next stop that applies")
+local function routeSkips()
+    G.MapzerothAPI = {
+        RouteTo = function(_point: any, name: any, _options: any)
+            routed[#routed + 1] = name
+            return true
+        end,
+    }
+    local g = open(navGuide())
+    expect((destination(g, 4) :: any).text).toBe("Druid stop")
+    app.jump(4)                               -- the flight, without the stop that's for priests
+    expect(routed[#routed]).toBe("Druid stop")
+    as("PRIEST", 50)
+    expect((destination(g, 4) :: any).text).toBe("Priest stop")
+end
