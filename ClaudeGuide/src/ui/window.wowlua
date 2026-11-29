@@ -474,6 +474,12 @@ class StepCard extends Frame
             self.text:SetText(s.text)
             y += self.text:GetStringHeight()
             local effort = effortText(s)
+            local n = (progress(g).kills ?? {})[ei] ?? 0
+            if n > 0 then
+                local xp = (progress(g).killXP ?? {})[ei] ?? 0
+                local so = xp > 0 and `killed {n} ({xp} XP)` or `killed {n}`
+                effort = effort and `{effort}  ·  |cffffffff{so}|r` or `|cffffffff{so}|r`
+            end
             if effort then
                 self.effort:ClearAllPoints()
                 self.effort:SetPoint("TOPLEFT", 12, -(y + 4))

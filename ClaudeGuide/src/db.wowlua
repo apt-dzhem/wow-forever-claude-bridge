@@ -13,6 +13,8 @@ export interface Progress
     cur: number
     done: { [number]: boolean }
     via: { [number]: number }   -- step index -> last checkpoint reached
+    kills?: { [number]: number }  -- step index -> kills counted on it (kills.wowlua)
+    killXP?: { [number]: number } -- step index -> the XP of those kills
 end
 
 export type AutoQuestMode = "guide" | "all" | "off"

@@ -1,0 +1,113 @@
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db from "/db"
+import * as app from "/app"
+import parse, killed from "/kills"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local G: any = _G
+local w: FakeWorld
+
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function kill(mob: string, xp: number)
+    mock.fireEvent("CHAT_MSG_COMBAT_XP_GAIN", `{mob} dies, you gain {xp} experience. (+{xp} exp Rested bonus)`,
+        "", "", "", "", "", 0, 0, "", 0, 1, "Player-1-00000001", 0, false, false, false, false, {})
+end
+
+local function effort(): string
+    return G.ClaudeGuideFrame.card.effort:GetText() ?? ""
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    db.compact = false
+    db.lean = true
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 6) == "kills-" then table.remove(guides, i) end
+    end
+end
+
+@test("kill messages give the mob and the XP, other XP messages nothing")
+local function parsing()
+    local mob, xp = parse("Sawtooth Crocolisk dies, you gain 230 experience. (+20 group bonus)")
+    expect(mob).toBe("Sawtooth Crocolisk")
+    expect(xp).toBe(230)
+    expect(parse("You gain 3150 experience.")).toBe(nil)
+end
+
+@test("kills of the step's targets count on the card, other mobs don't")
+local function countsTargets()
+    w.onQuest[698] = true
+    local g = open({ id = "kills-flanks", title = "Flanks", steps = {
+        { kind = "complete", quest = 698, obj = 1, kills = 64, drop = 25, text = "Kill crocolisks",
+          targets = { "Sawtooth Crocolisk", "Sawtooth Snapper" } },
+        { kind = "turnin", quest = 698, text = "Hand it in" },
+    } })
+    kill("Sawtooth Crocolisk", 230)
+    kill("Sawtooth Snapper", 240)
+    kill("Marsh Murloc", 200)
+    local n, xp = killed(g, 1)
+    expect(n).toBe(2)
+    expect(xp).toBe(470)
+    expect(string.find(effort(), "~64 kills", 1, true) ~= nil).toBe(true)
+    expect(string.find(effort(), "killed 2 (470 XP)", 1, true) ~= nil).toBe(true)
+end
+
+@test("a kill counts for the step of its group that names the mob")
+local function countsGroup()
+    w.onQuest[1426] = true
+    local g = open({ id = "kills-group", title = "Murlocs", steps = {
+        { kind = "complete", quest = 1426, obj = 1, kills = 10, text = "Murlocs", targets = { "Marsh Murloc" }, group = "m" },
+        { kind = "complete", quest = 1426, obj = 2, kills = 10, text = "Inkspewers", targets = { "Marsh Inkspewer" }, group = "m" },
+    } })
+    kill("Marsh Inkspewer", 210)
+    kill("Marsh Murloc", 200)
+    kill("Marsh Murloc", 200)
+    expect(killed(g, 1)).toBe(2)
+    expect(killed(g, 2)).toBe(1)
+end
+
+@test("a step without targets counts every kill when it has a kill estimate, else none")
+local function noTargets()
+    w.onQuest[700] = true
+    local g = open({ id = "kills-any", title = "Grind", steps = {
+        { kind = "complete", quest = 700, obj = 1, kills = 20, text = "Kill anything around" },
+    } })
+    kill("Mire Lord", 300)
+    expect(killed(g, 1)).toBe(1)
+    w.onQuest[701] = true
+    local h = open({ id = "kills-none", title = "Talk", steps = {
+        { kind = "complete", quest = 701, obj = 1, text = "Talk to someone" },
+    } })
+    kill("Mire Lord", 300)
+    expect(killed(h, 1)).toBe(0)
+end
+
+@test("the count stays with its step once the guide moves on")
+local function staysWithStep()
+    w.onQuest[698] = true
+    local g = open({ id = "kills-move", title = "Move", steps = {
+        { kind = "complete", quest = 698, obj = 1, kills = 64, text = "Kill crocolisks", targets = { "Sawtooth Crocolisk" } },
+        { kind = "complete", quest = 699, obj = 1, kills = 15, text = "Kill crocolisks again", targets = { "Sawtooth Crocolisk" } },
+    } })
+    kill("Sawtooth Crocolisk", 230)
+    app.step(1)
+    kill("Sawtooth Crocolisk", 230)
+    kill("Sawtooth Crocolisk", 230)
+    expect(killed(g, 1)).toBe(1)
+    expect(killed(g, 2)).toBe(2)
+end
