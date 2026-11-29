@@ -349,10 +349,10 @@ local function pushOnlyWhenMissing()
     tuskProgress(3)
     partner("Ally")
     open(shareGuide())
-    expect(card().sharePush).toBe(true)
+    expect(card().footer.sharePush).toBe(true)
     has = true
     mock.fireUnitEvent("UNIT_QUEST_LOG_CHANGED", "party1")
-    expect(card().sharePush).toBe(false)
+    expect(card().footer.sharePush).toBe(false)
 end
 
 @test("our progress goes to the party in an addon message when the quest log changes, throttled")

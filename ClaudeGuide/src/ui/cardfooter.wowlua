@@ -1,0 +1,152 @@
+-- The bottom row of a step card: the use-item button's spot on the left, then each party member
+-- (a tick: has the quest, a red cross: missing it, or their progress), and on the right the icons:
+-- Share (push the quest while someone lacks it, else open it), Spawn, Chat and Find on AH. Its
+-- widgets live on the card itself.
+import type Step from "/types"
+import * as app from "/app"
+import * as ah from "/ah"
+import onQuest, questTitle from "/quest"
+import spawnsAPI, spawnCount, uniqueMob from "/nav"
+import canPush, pushQuest, openQuest, partyStatus from "/party"
+import CHECK, WAIT, CROSS from "/progress"
+import FlatButton, IconButton, CARD_W from "./style"
+
+export class CardFooter
+    card: Frame
+    useAnchor: Frame            -- the use-item button (secure, on UIParent) sits right of it
+    memberFs: FontString[] = {} -- one per party member
+    chatButton: IconButton      -- the step to party chat
+    shareButton: IconButton     -- push the quest to the party, or open it in the quest log
+    shareQuest: number? = nil
+    sharePush: boolean = false
+    spawnButton: IconButton     -- MobSpawns: mark a unique mob's spawns and follow its arrow
+    spawnMob: string? = nil
+    ahButton: FlatButton
+    ahItem: number? = nil
+
+    constructor(card: Frame)
+        self.card = card
+        self.ahButton = FlatButton.new(card, "Find on AH", 84, 20)
+        self.ahButton:SetScript("OnClick", function()
+            if self.ahItem then ah.search(self.ahItem) end
+        end)
+        self.useAnchor = CreateFrame("Frame", nil, card)
+        self.useAnchor:SetSize(1, 26)
+        self.chatButton = IconButton.new(card, 20, nil, "Interface\\ChatFrame\\UI-ChatIcon-Chat-Up")
+        self.chatButton:SetScript("OnClick", function() app.shareCurrent() end)
+        self.chatButton.tip = function() return { "Post to party chat", "The step with quest and item links and a map pin." } end
+        self.shareButton = IconButton.new(card, 20, nil, "Interface\\GossipFrame\\AvailableQuestIcon")
+        self.shareButton:SetScript("OnClick", function()
+            local q = self.shareQuest
+            if not q then return end
+            if self.sharePush then pushQuest(q) else openQuest(q) end
+        end)
+        self.shareButton.tip = function()
+            local q = self.shareQuest
+            if not q then return {} end
+            return { self.sharePush and `Share {questTitle(q)} with the party` or `Open {questTitle(q)} in your quest log` }
+        end
+        self.spawnButton = IconButton.new(card, 20, nil, "Interface\\Icons\\INV_Misc_Spyglass_02")
+        self.spawnButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        self.spawnButton:SetScript("OnClick", function(_: any, button: string)
+            local mob = self.spawnMob
+            local api = spawnsAPI()
+            if not (mob and api) then return end
+            if button == "RightButton" then api.clear() else api.mark(mob, true) end
+        end)
+        self.spawnButton.tip = function()
+            local mob = self.spawnMob
+            if not mob then return {} end
+            return { `Where {mob} spawns`,
+                `Click: mark its {spawnCount(mob)} spawn points on the map and minimap; MobSpawns' arrow leads you through them.`,
+                "Right-click: clear the marks." }
+        end
+    end
+
+    -- The row for step `s` at `y` on the card. Returns its height (0 when it has nothing to show).
+    function show(s: Step, y: number): number
+        local grouped = IsInGroup()
+        local q = (s.quest and onQuest(s.quest)) and s.quest or nil
+        for _, part in ipairs(s.parts ?? {}) do
+            if not q and onQuest(part.quest) then q = part.quest end
+        end
+        self.spawnMob = uniqueMob(s)
+        self.chatButton:SetShown(grouped)
+        self.shareButton:SetShown(q ~= nil)
+        self.spawnButton:SetShown(self.spawnMob ~= nil)
+        self.ahItem = (s.buy and ah.isOpen()) and s.item or nil
+        self.ahButton:SetShown(self.ahItem ~= nil)
+        local cells: string[] = {}
+        local missing = 0
+        if grouped then
+            for _, m in ipairs(partyStatus(s)) do
+                if m.missing then
+                    missing += 1
+                    cells[#cells + 1] = `{CROSS}|cffff6060{m.name}|r`
+                elseif m.text == "has quest" then
+                    cells[#cells + 1] = `{CHECK}{m.name}`
+                else
+                    cells[#cells + 1] = `{WAIT}{m.name} |cffb0b8c8{m.text}|r`
+                end
+            end
+        end
+        self.shareQuest = q
+        self.sharePush = q ~= nil and missing > 0 and canPush(q)
+        local hasUse = s.useItem ~= nil
+        if #cells == 0 and not (q or self.spawnMob or self.ahItem or hasUse or grouped) then
+            for _, fs in ipairs(self.memberFs) do fs:Hide() end
+            return 0
+        end
+        -- icons, right to left
+        local right: Frame? = nil
+        local used = 0
+        for _, b in ipairs({ self.chatButton, self.spawnButton, self.shareButton, self.ahButton } :: Frame[]) do
+            if b:IsShown() then
+                b:ClearAllPoints()
+                if right then
+                    b:SetPoint("RIGHT", right, "LEFT", -6, 0)
+                else
+                    b:SetPoint("TOPRIGHT", -10, -(y + 3))
+                end
+                right = b
+                used += (b:GetWidth() ?? 0) + 6
+            end
+        end
+        self.useAnchor:ClearAllPoints()
+        self.useAnchor:SetPoint("TOPLEFT", 3, -y)
+        -- the members, after the use-item button, wrapping before the icons
+        local x0 = hasUse and 12 + 32 or 12
+        local x, row = x0, 0
+        local maxX = CARD_W - 10 - used
+        for k, cell in ipairs(cells) do
+            local fs = self.memberFs[k]
+            if not fs then
+                fs = self.card:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(false)
+                self.memberFs[k] = fs
+            end
+            fs:SetText(cell)
+            local w = math.ceil(fs:GetStringWidth())
+            if x > x0 and x + w > maxX then x, row = x0, row + 1 end
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", x, -(y + 8 + row * 15))
+            fs:Show()
+            x += w + 12
+        end
+        for k = #cells + 1, #self.memberFs do self.memberFs[k]:Hide() end
+        return math.max(26, 8 + (row + 1) * 15 + 3)
+    end
+
+    -- nothing to show: the finished card
+    function clear()
+        self.ahItem = nil
+        self.ahButton:Hide()
+        for _, fs in ipairs(self.memberFs) do fs:Hide() end
+        self.chatButton:Hide()
+        self.shareButton:Hide()
+        self.shareQuest = nil
+        self.spawnButton:Hide()
+        self.spawnMob = nil
+    end
+end
