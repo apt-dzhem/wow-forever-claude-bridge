@@ -22,6 +22,7 @@ import stepSync, SYNC_TEXT from "/sync"
 import canPush, pushQuest, openQuest, partyStatus from "/party"
 import currentAlerts, insideHandins from "/alerts"
 import * as ah from "/ah"
+import after from "wowlua:timer"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
@@ -1078,6 +1079,9 @@ class GuideWindow extends Frame
     banner: Frame
     bannerText: FontString
     shownStep: number? = nil
+    wantScroll: number? = nil   -- the list offset that waits for the client's scroll range (scrollTo)
+    scrollUntil: number = 0     -- how long it waits (GetTime)
+    scrollTimer: boolean = false
 
     constructor()
         super("ClaudeGuideFrame", UIParent)
@@ -1174,6 +1178,11 @@ class GuideWindow extends Frame
         self.child:SetWidth(LIST_W)
         self.child:SetHeight(1)
         self.scroll:SetScrollChild(self.child)
+        -- after a reload the list has no scroll range for a while and the client clamps any offset
+        -- to 0: the offset waits (scrollTo) and goes in once the range is there
+        self.scroll:HookScript("OnScrollRangeChanged", function() self:applyScroll() end)
+        self.scroll:HookScript("OnShow", function() self:applyScroll() end)
+        self.scroll:HookScript("OnMouseWheel", function() self.wantScroll = nil end)
 
         -- what to do right now (the last reminder) and what to hand in before you leave
         self.banner = CreateFrame("Frame", nil, self)
@@ -1398,14 +1407,48 @@ class GuideWindow extends Frame
             local listH = math.min(LIST_H, total * ROW_H)  -- short guides get a short list
             self.scroll:SetHeight(listH)
             height += 8 + listH
-            -- keep the current step in view
-            local top = (curSlot - 1) * ROW_H
-            local off = self.scroll:GetVerticalScroll()
-            if top < off or top > off + LIST_H - ROW_H * 2 then
-                self.scroll:SetVerticalScroll(math.max(0, math.min(top - ROW_H * 2, total * ROW_H - LIST_H)))
+            -- keep the highlighted step in view
+            local slot = curSlot
+            for k, i in ipairs(shown) do
+                if i == ei then slot = k end
+            end
+            local top = (slot - 1) * ROW_H
+            local off = self.wantScroll ?? self.scroll:GetVerticalScroll()
+            if top < off or top > off + listH - ROW_H * 2 then
+                self:scrollTo(math.max(0, math.min(top - ROW_H * 2, total * ROW_H - listH)))
             end
         end
         self:SetHeight(height)
+    end
+
+    -- scroll the step list to `want` now if the client knows the list's range, else when it does
+    function scrollTo(want: number)
+        self.wantScroll = want
+        self.scrollUntil = GetTime() + 30         -- a loading screen after a reload can be long
+        self:applyScroll()
+    end
+
+    function applyScroll()
+        local want = self.wantScroll
+        if not want then return end
+        if self.scroll:GetVerticalScrollRange() + 0.5 < want then
+            -- not laid out yet: OnScrollRangeChanged or a retry brings it back
+            if not self.scrollTimer and GetTime() < self.scrollUntil then
+                self.scrollTimer = true
+                after(0.1, function()
+                    self.scrollTimer = false
+                    self:applyScroll()
+                end)
+            end
+            return
+        end
+        self.scroll:SetVerticalScroll(want)
+        -- let go a frame later once it held (the range can still change in this frame's layout)
+        after(0, function()
+            if self.wantScroll == want and math.abs(self.scroll:GetVerticalScroll() - want) < 1 then
+                self.wantScroll = nil
+            end
+        end)
     end
 
     function render()
