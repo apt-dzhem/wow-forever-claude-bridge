@@ -1,6 +1,6 @@
 -- Where the arrow points: positions, distances, checkpoints, any-order groups and checklist spots.
 import type Guide, Goal, Step, Spot, Target, Via, Cave, StepSpot from "/types"
-import progress, stepDone, goalState, isChecklist, firstApplicable, isTravel from "/progress"
+import progress, stepDone, goalState, isChecklist, firstApplicable, isTravel, openInGroup from "/progress"
 import questTitle, objDone, itemCount, onQuest from "/quest"
 import timesTo from "/route"
 import applies from "/conditions"
@@ -324,17 +324,10 @@ local timeCache: { key: string, best: number? } = { key = "" }
 
 local function quickest(g: Guide, first: number): number?
     local steps = g.steps ?? {}
-    local idx: number[] = {}
-    local list: Step[] = {}
-    local i = first
-    while steps[i] and steps[i].group == steps[first].group do
-        if not stepDone(g, i) then
-            idx[#idx + 1] = i
-            list[#list + 1] = steps[i]
-        end
-        i = firstApplicable(g, i + 1)
-    end
+    local idx = openInGroup(g, first)
     if #idx < 2 then return idx[1] end
+    local list: Step[] = {}
+    for k, i in ipairs(idx) do list[k] = steps[i] end
     local key = `{g.id}:{table.concat(idx, ",")}:{C_Map.GetBestMapForUnit("player") ?? 0}`
     if timeCache.key == key then return timeCache.best end
     local times = timesTo(list)
@@ -378,30 +371,24 @@ export function effective(g: Guide): number
     local bestD: number? = nil
     local keep = shownInGroup[g]
     local keepD: number? = nil
-    local i = cur
-    while steps[i] and steps[i].group == first.group do
-        if not stepDone(g, i) then
-            local d = heading(steps[i])
-            if i == keep then keepD = d end
-            if not best or (d and (not bestD or d < bestD)) then best, bestD = i, d end
-        end
-        i = firstApplicable(g, i + 1)
+    for _, i in ipairs(openInGroup(g, cur)) do
+        local d = heading(steps[i])
+        if i == keep then keepD = d end
+        if not best or (d and (not bestD or d < bestD)) then best, bestD = i, d end
     end
     if keepD and bestD and bestD > keepD - SWITCH then best = keep end
     shownInGroup[g] = best
     return best ?? cur
 end
 
+-- How many steps of step `idx`'s any-order group are still to do (0 without a group, or when the
+-- guide isn't in that group).
 export function groupLeft(g: Guide, idx: number): number
     local steps = g.steps ?? {}
     local s = steps[idx]
-    if not (s and s.group) then return 0 end
-    local n, i = 0, firstApplicable(g, progress(g).cur)
-    while steps[i] and steps[i].group == s.group do
-        if not stepDone(g, i) then n += 1 end
-        i = firstApplicable(g, i + 1)
-    end
-    return n
+    local cur = firstApplicable(g, progress(g).cur)
+    if not (s and s.group and steps[cur] and steps[cur].group == s.group) then return 0 end
+    return #openInGroup(g, cur)
 end
 
 -- ---------------------------------------------------------------------------

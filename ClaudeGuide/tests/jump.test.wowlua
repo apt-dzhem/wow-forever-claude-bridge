@@ -1,0 +1,51 @@
+-- app.jumpTarget: where a later step that's already done puts the guide.
+import test, expect, beforeEach from "wowlua:test"
+import db from "/db"
+import jumpTarget from "/app"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+import type Guide from "/types"
+
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+end
+
+local g: Guide = { id = "test-jump", title = "Test jump", steps = {
+    { kind = "accept", quest = 9001, text = "Accept A" },
+    { kind = "do", text = "Talk to someone" },
+    { kind = "do", item = 9050, count = 2, text = "Buy two flasks" },
+    { kind = "complete", quest = 9001, obj = 1, text = "Do A" },
+    { kind = "turnin", quest = 9001, text = "Turn in A" },
+    { kind = "accept", quest = 9002, text = "Accept B" },
+} }
+
+@test("no later step done: no jump")
+local function none()
+    expect(jumpTarget(g, 1)).toBeNil()
+    w.onQuest[9002] = true                  -- an accept isn't progress: no jump either
+    expect(jumpTarget(g, 1)).toBeNil()
+end
+
+@test("a later hand-in puts the guide at the first bag or quest step still owed before it")
+local function owed()
+    w.done[9001] = true
+    expect(jumpTarget(g, 1)).toBe(3)         -- the flasks aren't in the bags
+    w.bags[9050] = 2
+    expect(jumpTarget(g, 1)).toBe(5)         -- the hand-in itself: everything before it is done
+    expect(jumpTarget(g, 5)).toBeNil()
+end
+
+@test("objectives done count as progress, an item in the bags doesn't")
+local function objectivesDone()
+    w.onQuest[9001] = true
+    w.objectives[9001] = { { text = "1/1 A", finished = true, numFulfilled = 1, numRequired = 1 } }
+    w.bags[9050] = 2
+    expect(jumpTarget(g, 2)).toBe(4)
+    w.onQuest[9001] = nil
+    w.objectives[9001] = nil
+    expect(jumpTarget(g, 2)).toBeNil()       -- the flasks alone say nothing
+end

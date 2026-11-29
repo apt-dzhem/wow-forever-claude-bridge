@@ -3,7 +3,7 @@ import db from "/db"
 import type Guide, Step, Goal, StepPart from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, handedOver, CHECK, WAIT, CROSS from "/progress"
+import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, listed, groupSpan, CHECK, WAIT, CROSS from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
@@ -474,13 +474,9 @@ local function targetNames(g: Guide, ei: number): string[]
     end
     if not s then return out end
     add(s.targets)
-    if s.group then
-        local a, b = ei, ei
-        while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
-        while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
-        for j = a, b do
-            if j ~= ei and not skipped(g, j) and not stepDone(g, j) then add(steps[j].targets) end
-        end
+    local a, b = groupSpan(g, ei)
+    for j = a, b do
+        if j ~= ei and not skipped(g, j) and not stepDone(g, j) then add(steps[j].targets) end
     end
     return out
 end
@@ -492,9 +488,7 @@ local function togetherLines(g: Guide, ei: number): LineSpec[]
     local s = steps[ei]
     local out: LineSpec[] = {}
     if not (s and s.group) then return out end
-    local a, b = ei, ei
-    while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
-    while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
+    local a, b = groupSpan(g, ei)
     local kills = progress(g).kills ?? {}
     for j = a, b do
         local o = steps[j]
@@ -912,8 +906,8 @@ class StepCard extends Frame
         return y
     end
 
-    -- fills the card for step `ei` and returns its height
-    function show(g: Guide, ei: number): number
+    -- fills the card for step `ei` (STEP `num` in the list) and returns its height
+    function show(g: Guide, ei: number, num: number): number
         local s = (g.steps ?? {})[ei]
         local y = 32
         self.spots = {}
@@ -931,10 +925,6 @@ class StepCard extends Frame
             local any = left > 1 and `  ·  |cffb0b8c8{left} at once|r` or ""
             if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8{#s.spots} spots|r` end
             if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
-            local num = 0
-            for i = 1, ei do
-                if not skipped(g, i) and not handedOver(g, i) then num += 1 end
-            end
             self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
             self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
             self.noteText = s.note
@@ -1381,19 +1371,20 @@ class GuideWindow extends Frame
         local steps = g.steps ?? {}
         -- the steps to list: travel Mapzeroth plans itself is left out, and so are steps that
         -- don't apply to this character (classes, onlyIf, lean mode)
+        local ei = effective(g)
         local shown: number[] = {}
-        local curSlot = 1
+        local curSlot, num = 1, 0
         local cur = firstApplicable(g, p.cur)
         for i = 1, #steps do
-            if not skipped(g, i) and not handedOver(g, i) then shown[#shown + 1] = i end
+            if listed(g, i) then shown[#shown + 1] = i end
             if i <= cur and #shown > 0 then curSlot = #shown end
+            if i <= ei then num = #shown end
         end
         local total = #shown
         self.sub:SetText(`Step {math.min(curSlot, total)} of {total}`)
-        local ei = effective(g)
         self.shownStep = ei
         self.card:Show()
-        local height = 50 + self.card:show(g, ei) + PAD
+        local height = 50 + self.card:show(g, ei, num) + PAD
         -- the other quests you can work on here: a row each under the main card
         local below: Frame = self.card
         local act = activeSteps(g)

@@ -4,7 +4,7 @@ import findGuide, guides from "/guides/index"
 import nextInFolder from "/folders"
 import type Guide from "/types"
 import type Progress from "/db"
-import progress, stepDone, skipped, handedOver, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone from "/progress"
+import progress, stepDone, skipped, listed, groupSpan, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone from "/progress"
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
@@ -36,12 +36,59 @@ end
 -- clicked Done on).
 -- Back and clicking an earlier step un-pass the skipped steps they move back over, so those are
 -- looked at again on the way forward.
-local function passSkipped(g: Guide, p: Progress)
+--
+-- passForward moves the guide's place past the steps that don't apply, and with `finished` past
+-- the ones that are done too, logging each as done or passed (remembered, so spending an item
+-- later doesn't un-tick it; a hand-in gated on "ready" no longer applies once it's done: still
+-- "done").
+local function passForward(g: Guide, p: Progress, finished: boolean)
     local n = #(g.steps ?? {})
-    while p.cur <= n and skipped(g, p.cur) do
-        finish(g, p.cur, stepDone(g, p.cur) and "done" or "passed")
+    while p.cur <= n do
+        local done = stepDone(g, p.cur)
+        if not (skipped(g, p.cur) or (finished and done)) then break end
+        finish(g, p.cur, done and "done" or "passed")
         p.cur += 1
     end
+end
+
+-- Where a later step that's already done puts the guide, looking from step `from`: a quest step
+-- handed in (or its objectives done) means everything before it is behind you. Except the first
+-- bag or quest step before it still owed, or a trip still needed to reach the next stop: the
+-- guide stops there. nil when no later step is done.
+export function jumpTarget(g: Guide, from: number): number?
+    local steps = g.steps ?? {}
+    for i = #steps, from + 1, -1 do
+        local s = steps[i]
+        -- only real quest progress counts (a hand-in, or objectives done), not an item that
+        -- happens to be in the bags already (materials bought early for a later step)
+        local progressed = s.quest ~= nil and (s.kind == "turnin" or (s.kind == "complete" and not s.item))
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.kind == "turnin" and applies(part) and partDone(part) then progressed = true end
+        end
+        -- (a step that doesn't apply to you says nothing about where you are)
+        if progressed and applies(s) and stepDone(g, i) then
+            -- steps that check the bags (crafting, shopping) are still owed if the items aren't
+            -- there. A quest step reports its own state: a later hand-in from another chain (The
+            -- Stone Circle done long ago) must not tick "accept Pool of Tears" when it isn't in
+            -- the log.
+            local stop = i
+            for j = from, i - 1 do
+                if (steps[j].item or steps[j].quest or steps[j].parts) and applies(steps[j]) and not stepDone(g, j) then
+                    stop = j
+                    break
+                end
+            end
+            -- a trip still needed to get to the next unfinished stop (fly to the zone, one stop
+            -- done, the next a ride away): the travel rule decides, not the jump
+            for j = from, stop - 1 do
+                if isTravel(steps[j]) and applies(steps[j]) and not stepDone(g, j) and tripStillNeeded(g, j) then
+                    return j
+                end
+            end
+            return stop
+        end
+    end
+    return nil
 end
 
 -- During a loading screen (into or out of an instance, a portal, a long flight's end) the client
@@ -58,49 +105,14 @@ export function advance()
     local p = progress(g)
     local steps = g.steps ?? {}
     local start = p.cur
-    -- a later quest step already done means you've moved past everything before it
-    for i = #steps, p.cur + 1, -1 do
-        local s = steps[i]
-        -- only real quest progress counts (a hand-in, or objectives done), not an item that
-        -- happens to be in the bags already (materials bought early for a later step)
-        local progressed = s.quest ~= nil and (s.kind == "turnin" or (s.kind == "complete" and not s.item))
-        for _, part in ipairs(s.parts ?? {}) do
-            if part.kind == "turnin" and applies(part) and partDone(part) then progressed = true end
+    local stop = jumpTarget(g, p.cur)
+    if stop then
+        for j = p.cur, stop - 1 do
+            finish(g, j, stepDone(g, j) and "done" or (skipped(g, j) and "passed" or "jumped"))
         end
-        -- (a step that doesn't apply to you says nothing about where you are)
-        if progressed and applies(s) and stepDone(g, i) then
-            -- ...except steps that check the bags (crafting, shopping): they're still owed if
-            -- the items aren't there, so stop at the first unfinished one
-            local stop = i
-            -- A quest step reports its own state: a later hand-in from another chain (The Stone
-            -- Circle done long ago) must not tick "accept Pool of Tears" when it isn't in the log.
-            for j = p.cur, i - 1 do
-                if (steps[j].item or steps[j].quest or steps[j].parts) and applies(steps[j]) and not stepDone(g, j) then
-                    stop = j
-                    break
-                end
-            end
-            -- ...and a trip still needed to get to the next unfinished stop (fly to the zone,
-            -- one stop done, the next a ride away): the travel rule decides, not the jump
-            for j = p.cur, stop - 1 do
-                if isTravel(steps[j]) and applies(steps[j]) and not stepDone(g, j) and tripStillNeeded(g, j) then
-                    stop = j
-                    break
-                end
-            end
-            for j = p.cur, stop - 1 do
-                finish(g, j, stepDone(g, j) and "done" or (skipped(g, j) and "passed" or "jumped"))
-            end
-            p.cur = stop
-            break
-        end
+        p.cur = stop
     end
-    -- remember passed steps, so spending an item later doesn't un-tick them
-    while p.cur <= #steps and (skipped(g, p.cur) or stepDone(g, p.cur)) do
-        -- (a hand-in gated on "ready" no longer applies once it's done: it's still "done")
-        finish(g, p.cur, stepDone(g, p.cur) and "done" or "passed")
-        p.cur += 1
-    end
+    passForward(g, p, true)
     if p.cur ~= start then
         if p.cur > #steps then
             print(`finished |cffffd100{g.title}|r.`)
@@ -154,7 +166,7 @@ export function step(delta: number)
     local p = progress(g)
     local steps = g.steps ?? {}
     if delta > 0 and p.cur <= #steps then
-        passSkipped(g, p)               -- the button is for the step on the card: the first that applies
+        passForward(g, p, false)        -- the button is for the step on the card: the first that applies
         if p.cur <= #steps then
             -- in an any-order group that's the nearest one, not the group's first; and the same quest's
             -- other spots in the group go with it (Tooga at one of three spawns: not there, skip them all)
@@ -163,9 +175,7 @@ export function step(delta: number)
             local how = stepDone(g, ei) and "done" or (tracked(s) and "skip" or "manual")
             finish(g, ei, how)
             if s.group and s.quest then
-                local a, b = ei, ei
-                while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
-                while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
+                local a, b = groupSpan(g, ei)
                 for j = a, b do
                     local o = steps[j]
                     if j ~= ei and o.quest == s.quest and o.kind == s.kind and o.obj == s.obj and not p.done[j] then
@@ -176,23 +186,12 @@ export function step(delta: number)
         end
         -- then past what's finished (as before) or doesn't apply (remembered as passed); a group's
         -- other steps still to do stay
-        while p.cur <= #steps do
-            if p.done[p.cur] then
-                -- finished above
-            elseif stepDone(g, p.cur) then
-                finish(g, p.cur, "done")
-            elseif skipped(g, p.cur) then
-                finish(g, p.cur, "passed")
-            else
-                break
-            end
-            p.cur += 1
-        end
+        passForward(g, p, true)
     elseif delta < 0 then
         -- the step before, over the ones that don't apply (un-passed: looked at again) and the
         -- travel Mapzeroth plans (not in the list, and done whenever it's asked)
         local i = p.cur - 1
-        while i >= 1 and (skipped(g, i) or handedOver(g, i)) do i -= 1 end
+        while i >= 1 and not listed(g, i) do i -= 1 end
         if i >= 1 then
             for j = i, p.cur - 1 do unfinish(g, j) end
             p.cur = i

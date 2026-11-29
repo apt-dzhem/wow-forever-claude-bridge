@@ -242,6 +242,39 @@ export function goalState(goal: Goal): GoalState
     return "missing"
 end
 
+-- Step `i` is in the step list: it applies to this character and isn't travel Mapzeroth plans.
+-- The list's "Step x of N", the card's STEP n and the progress counts all count these.
+export function listed(g: Guide, i: number): boolean
+    return not skipped(g, i) and not handedOver(g, i)
+end
+
+-- The first and last step of step `i`'s any-order group (its neighbours with the same `group`);
+-- (i, i) for a step without one.
+export function groupSpan(g: Guide, i: number): (number, number)
+    local steps = g.steps ?? {}
+    local s = steps[i]
+    if not (s and s.group) then return i, i end
+    local a, b = i, i
+    while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
+    while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
+    return a, b
+end
+
+-- The unfinished steps of the group from step `first` on (the current step), passing over steps
+-- that don't apply to this character.
+export function openInGroup(g: Guide, first: number): number[]
+    local steps = g.steps ?? {}
+    local group = steps[first] and steps[first].group
+    local out: number[] = {}
+    if not group then return out end
+    local i = first
+    while steps[i] and steps[i].group == group do
+        if not stepDone(g, i) then out[#out + 1] = i end
+        i = firstApplicable(g, i + 1)
+    end
+    return out
+end
+
 -- done, total: for the progress bar, the guide menu and /cg list. Counted like the step list:
 -- steps that don't apply and travel Mapzeroth plans are left out.
 export function guideProgress(g: Guide): (number, number)
@@ -254,8 +287,8 @@ export function guideProgress(g: Guide): (number, number)
             end
         end
     else
-        for i, s in ipairs(g.steps ?? {}) do
-            if applies(s) and not handedOver(g, i) then
+        for i = 1, #(g.steps ?? {}) do
+            if listed(g, i) then
                 total += 1
                 if stepDone(g, i) then done += 1 end
             end
