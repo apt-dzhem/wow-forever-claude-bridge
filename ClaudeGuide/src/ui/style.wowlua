@@ -100,3 +100,49 @@ export class FlatButton extends Button
         self.look:edge(BTN_EDGE)
     end
 end
+
+-- An atlas when the client has it, else `file` (cropped like setTex).
+export function setIcon(tex: Texture, atlas: string?, file: string)
+    if atlas and C_Texture.GetAtlasInfo(atlas) then
+        tex:SetAtlas(atlas)
+        tex:SetTexCoord(0, 1, 0, 1)
+    else
+        setTex(tex, file)
+    end
+end
+
+export const DUNGEON_ATLAS = "Dungeon"            -- the Dungeon Journal's dungeon mark
+export const DUNGEON_FILE = "Interface\\Icons\\INV_Misc_Rune_01"
+
+-- A small square button with an icon and a tooltip (`tip` gives its lines when it's hovered).
+export class IconButton extends Button
+    icon: Texture
+    tip: () -> { string } = function() return {} end
+
+    constructor(parent: Frame, size: number, atlas: string?, file: string)
+        super(nil, parent)
+        self:SetSize(size, size)
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetAllPoints()
+        setIcon(self.icon, atlas, file)
+        local hl = self:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.18)
+    end
+
+    @script("OnEnter")
+    function hoverOn()
+        local lines = self.tip()
+        if #lines == 0 then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        for i, l in ipairs(lines) do
+            if i == 1 then GameTooltip:AddLine(l, 1, 1, 1) else GameTooltip:AddLine(l, 0.8, 0.8, 0.8, true) end
+        end
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function hoverOff()
+        GameTooltip:Hide()
+    end
+end

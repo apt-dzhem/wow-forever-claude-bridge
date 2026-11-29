@@ -1,0 +1,213 @@
+-- What kind of quest a quest is, for "[49D] Name" labels and the dungeon icon: its level and its
+-- tag ("+" elite or group, "D" dungeon, "R" raid, "C" class). Read from, in order: Forever's
+-- Dungeon Journal (its dungeons' quests, Forever's own ones included), QuestieDB (levels, class
+-- quests) and the client (the quest log, and the quest's tag once its data is loaded).
+-- Also: which quest a gold quest name in a guide's text is, and chat links for quests and items.
+import type Guide, Step from "/types"
+import event from "wowlua:events"
+
+const TAG_ELITE = 1
+const TAG_CLASS = 21
+const TAG_RAID = { [62] = true, [88] = true, [89] = true }
+const TAG_DUNGEON = 81
+const GOLD_SPAN = "|cffffd100(.-)|r"
+
+export interface QuestKind
+    level?: number
+    suffix: string     -- "+", "D", "R", "C" or ""
+    dungeon: boolean
+end
+
+local cache: { [number]: QuestKind } = {}
+local requested: { [number]: boolean } = {}
+local journal: { [number]: number }? = nil   -- quest -> level, the Dungeon Journal's quests
+
+local function journalQuests(): { [number]: number }
+    if journal then return journal end
+    local out: { [number]: number } = {}
+    local ns = (_G :: any).ForeverDungeonJournal_NS
+    local dbs = ns and ns.DB
+    if type(dbs) ~= "table" then return out end
+    for _, d in pairs(dbs) do
+        if type(d) == "table" and type(d.quests) == "table" then
+            for _, q in ipairs(d.quests) do
+                if type(q) == "table" and type(q.id) == "number" then out[q.id] = tonumber(q.level) ?? 0 end
+            end
+        end
+    end
+    journal = out
+    return out
+end
+
+-- a field of QuestieDB's quest table (the QuestieDB addon), or nil without it
+local function questie(q: number, key: string): any
+    local lib = (_G :: any).LibQuestieDB
+    local qdb = lib and lib.Quest
+    if not (qdb and qdb.Get) then return nil end
+    local ok, v = pcall(qdb.Get, q, key)
+    return ok and v or nil
+end
+
+local function logLevel(q: number): number?
+    local index = C_QuestLog.GetLogIndexForQuestID(q)
+    local info = index and C_QuestLog.GetInfo(index)
+    return info and info.level or nil
+end
+
+-- the quest's level and tag; `classQuest` when the guide marks it for some classes only
+export function questKind(q: number, classQuest: boolean?): QuestKind
+    local hit = cache[q]
+    if hit then
+        if classQuest and hit.suffix == "" then return { level = hit.level, suffix = "C", dungeon = hit.dungeon } end
+        return hit
+    end
+    local jl = journalQuests()[q]
+    local lvl = questie(q, "questLevel")
+    local level: number? = (type(lvl) == "number" and lvl > 0) and lvl or logLevel(q) or ((jl and jl > 0) and jl or nil)
+    local suffix, dungeon = "", jl ~= nil
+    local known = HaveQuestData(q)
+    local tag = C_QuestLog.GetQuestTagInfo(q)
+    if tag then
+        if tag.tagID == TAG_DUNGEON then
+            suffix, dungeon = "D", true
+        elseif TAG_RAID[tag.tagID] then
+            suffix, dungeon = "R", true
+        elseif tag.tagID == TAG_ELITE then
+            suffix = "+"
+        elseif tag.tagID == TAG_CLASS then
+            suffix = "C"
+        end
+    elseif not known and not requested[q] then
+        requested[q] = true
+        C_QuestLog.RequestLoadQuestByID(q)   -- QUEST_DATA_LOAD_RESULT says when; the window looks again
+    end
+    if suffix == "" and dungeon then suffix = "D" end
+    local classes = questie(q, "requiredClasses")
+    if suffix == "" and type(classes) == "number" and classes > 0 then suffix = "C" end
+    local kind: QuestKind = { level = level, suffix = suffix, dungeon = dungeon }
+    if tag or known or dungeon then cache[q] = kind end   -- else the tag may still come
+    if classQuest and kind.suffix == "" then return { level = level, suffix = "C", dungeon = dungeon } end
+    return kind
+end
+
+@event("QUEST_DATA_LOAD_RESULT")
+local function loaded(q: number)
+    cache[q] = nil
+end
+
+-- "[49D]" in the level's difficulty colour, or "" when nothing is known
+export function levelTag(q: number, classQuest: boolean?): string
+    local k = questKind(q, classQuest)
+    if not k.level and k.suffix == "" then return "" end
+    local text = `[{k.level and tostring(k.level) or ""}{k.suffix}]`
+    local color = k.level and GetQuestDifficultyColor(k.level)
+    if color then
+        return string.format("|cff%02x%02x%02x%s|r", math.floor(color.r * 255), math.floor(color.g * 255),
+            math.floor(color.b * 255), text)
+    end
+    return `|cffb0b8c8{text}|r`
+end
+
+-- a dungeon (or raid) quest: the Dungeon Journal lists it, or the client tags it so
+export function isDungeon(q: number?): boolean
+    return q ~= nil and questKind(q).dungeon
+end
+
+-- ---------------------------------------------------------------------------
+-- Gold quest names in a guide's texts
+-- ---------------------------------------------------------------------------
+
+export interface GuideQuests
+    byName: { [string]: number }
+    classQuest: { [number]: boolean }   -- a step or part of it is for some classes only
+end
+
+local indexes: { [Guide]: GuideQuests } = setmetatable({}, { __mode = "k" })
+
+export function goldNames(text: string): string[]
+    local out: string[] = {}
+    for name in string.gmatch(text, GOLD_SPAN) do out[#out + 1] = name end
+    return out
+end
+
+-- a text naming exactly one quest in gold, on a step or part with a quest, names that quest
+export function guideQuests(g: Guide): GuideQuests
+    local idx = indexes[g]
+    if idx then return idx end
+    local made: GuideQuests = { byName = {}, classQuest = {} }
+    -- an accept or hand-in names its quest; another step only when it starts with it
+    -- ("|cffffd100Separation Anxiety|r: loot the bones"), not "Collect |cffffd100tusks|r"
+    local function add(text: string?, q: number?, classes: string[]?, kind: string)
+        if not q then return end
+        if classes then made.classQuest[q] = true end
+        if not text then return end
+        local names = goldNames(text)
+        if #names ~= 1 or made.byName[names[1]] then return end
+        if kind == "accept" or kind == "turnin" or string.find(text, "^|cffffd100") then
+            made.byName[names[1]] = q
+        end
+    end
+    for _, s in ipairs(g.steps ?? {}) do
+        add(s.text, s.quest, s.classes, s.kind)
+        for _, p in ipairs(s.parts ?? {}) do add(p.text, p.quest, p.classes ?? s.classes, p.kind) end
+    end
+    for _, goal in ipairs(g.goals ?? {}) do
+        if goal.title and not made.byName[goal.title] then made.byName[goal.title] = goal.quest end
+        if goal.classes then made.classQuest[goal.quest] = true end
+    end
+    indexes[g] = made
+    return made
+end
+
+-- a quest in the log by its title
+local function logQuest(name: string): number?
+    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        if info and not info.isHeader and info.title == name then return info.questID end
+    end
+    return nil
+end
+
+-- the quest a gold name in a text is: by the guide's own steps, by the quest log, or `default`
+-- when the text names only that one; and whether the name is surely that quest's title (not just
+-- the step's one gold word, which can be an item: "Collect |cffffd100tusks|r")
+export function resolve(name: string, g: Guide?, default: number?, alone: boolean): (number?, boolean)
+    local idx = g and guideQuests(g).byName or {}
+    local q = idx[name] ?? logQuest(name)
+    if q then return q, true end
+    if alone and default then
+        local title = C_QuestLog.GetTitleForQuestID(default)
+        return default, title == name
+    end
+    return nil, false
+end
+
+-- the quest a step is about: its own, or the one quest its onlyIf waits on (an "Abandon X" step)
+export function stepQuest(s: Step): number?
+    if s.quest then return s.quest end
+    local c = s.onlyIf
+    local ids = c and (c.onQuest ?? c.ready)
+    if ids and #ids == 1 then return ids[1] end
+    return nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Chat links
+-- ---------------------------------------------------------------------------
+
+-- the game's own link to quest `q` (named `fallback` when the client has no title for it), or the
+-- plain name when its level is unknown (a malformed link would get the message blocked)
+export function chatQuestLink(q: number, fallback: string): string
+    local link = GetQuestLink(q)
+    if link and link ~= "" then return link end
+    local title = C_QuestLog.GetTitleForQuestID(q) ?? fallback
+    local level = questKind(q).level
+    if not level then return title end
+    return `|cffffff00|Hquest:{q}:{level}|h[{title}]|h|r`
+end
+
+-- the game's link to item `id`, or its name until the client has it
+export function chatItemLink(id: number, fallback: string): string
+    local _, link = C_Item.GetItemInfo(id)
+    return link ?? fallback
+end

@@ -16,6 +16,7 @@ import render from "/ui/window"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 import print from "wowlua:log"
+import goldNames, resolve, stepQuest, chatQuestLink, chatItemLink from "/questinfo"
 
 export const SHARE_GAP = 10
 const MAX_LINE = 255
@@ -26,10 +27,26 @@ local function plain(text: string): string
     return (text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|T.-|t", ""):gsub("|H.-|h(.-)|h", "%1"))
 end
 
+-- `text` for chat: its gold quest names as the game's quest links, everything else plain
+local function chatText(text: string, g: Guide?, default: number?): string
+    local links: string[] = {}
+    local one = #goldNames(text) == 1
+    local marked = string.gsub(text, "|cffffd100(.-)|r", function(name: string): string?
+        local q, sure = resolve(name, g, default, one)
+        if not (q and sure) then return nil end   -- a link must carry the quest's own title
+        links[#links + 1] = chatQuestLink(q, name)
+        return `\001{#links}\002`
+    end)
+    local out = string.gsub(plain(marked), "\001(%d+)\002", function(n: string): string
+        return links[tonumber(n) :: number]
+    end)
+    return out
+end
+
 -- what's left to do with its live count: the step's objective ("Tough Tusk: 3/8"), the open
--- objectives of its quest, or the bags
+-- objectives of its quest, or the bags (the item as its link)
 local function progressOf(s: Step): string?
-    if s.item then return `{itemName(s.item, s.itemName)} {itemCount(s.item)}/{s.count ?? 1}` end
+    if s.item then return `{chatItemLink(s.item, itemName(s.item, s.itemName))} {itemCount(s.item)}/{s.count ?? 1}` end
     local q = s.quest
     if not q or s.kind == "accept" or not onQuest(q) then return nil end
     local objs = objectives(q)
@@ -44,13 +61,22 @@ local function progressOf(s: Step): string?
     return #open > 0 and table.concat(open, ", ") or nil
 end
 
--- "Quest: what to do (objective 3/8)"
-export function stepMessage(s: Step): string
-    local text = plain(s.text)
+-- "[Quest]: what to do (objective 3/8)", quests and items as the game's links. Too long for one
+-- chat line with them: plain text (a link cut in half would get the message blocked).
+export function stepMessage(s: Step, g: Guide?): string
+    local text = chatText(s.text, g, stepQuest(s))
     local title = s.quest and C_QuestLog.GetTitleForQuestID(s.quest)
-    if title and not string.find(text, title, 1, true) then text = `{title}: {text}` end
+    if title and not string.find(plain(s.text), title, 1, true) then
+        text = `{chatQuestLink(s.quest :: number, title)}: {text}`
+    end
     local prog = progressOf(s)
-    if prog then text = `{text} ({plain(prog)})` end
+    if prog then text = `{text} ({s.item and prog or plain(prog)})` end
+    if #text > 200 then
+        text = plain(s.text)
+        if title and not string.find(text, title, 1, true) then text = `{title}: {text}` end
+        if prog then text = `{text} ({plain(prog)})` end
+        if #text > 200 then text = text:sub(1, 197) .. "..." end
+    end
     return text
 end
 
@@ -77,7 +103,7 @@ export function share(g: Guide?)
     local s = target(g) :: any
     if not isChecklist(g) then s = (g.steps ?? {})[effective(g)] end
     if not s then return print("nothing to share: the guide is finished.") end
-    local text = isChecklist(g) and plain(s.text) or stepMessage(s :: Step)
+    local text = isChecklist(g) and plain(s.text) or stepMessage(s :: Step, g)
     if #text > 200 then text = text:sub(1, 197) .. "..." end
     local lines = { text }
     -- a step in a cave: pin the entrance, that's where the party has to go first

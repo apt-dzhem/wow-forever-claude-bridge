@@ -82,11 +82,10 @@ local function together()
     expect(all).toContain("At the same time:")
     expect(all).toContain("|cff8890a0Collect 5 Water Pouches|r")   -- done: ticked and greyed
     expect(all).toContain("Justice: Thief  ·  |cffffffff5/10|r")
-    expect(card.kind:GetText()).toContain("2 at once, any order")
+    expect(card.kind:GetText()).toContain("2 at once")
     -- two mobs with their own kill counts: each name in its line is the link, "3/10 [Bandit] slain"
     expect(all).toContain("|cffffffff3/10 [link]|cffffffff slain|r")
     expect(all).toContain("5/10 [link] slain")
-    expect(card.chipRow).never.toBeShown()
     expect(#card.spots).toBe(2)
     expect(_G.ClaudeGuideTargetChip1).toBeShown()
     expect(_G.ClaudeGuideTargetChip2).toBeShown()
@@ -292,5 +291,34 @@ local function listScrollLate()
     local off = f.scroll:GetVerticalScroll()
     expect(49 * 20 >= off and 49 * 20 < off + f.scroll:GetHeight()).toBe(true)
     expect(f.wantScroll).toBe(nil)
+    table.remove(guides)
+end
+
+@test("the list: a skipped step is just greyed out (no tick), and right-click marks a step skipped or to do")
+local function listMarks()
+    table.insert(guides, { id = "test-marks", title = "Test marks", steps = {
+        { kind = "accept", quest = 9801, text = "Accept A" },
+        { kind = "accept", quest = 9802, text = "Accept B" },
+        { kind = "accept", quest = 9803, text = "Accept C" },
+        { kind = "do", text = "end" },
+    } })
+    app.select("test-marks", true)
+    local g = app.current() :: any
+    w.onQuest[9801] = true
+    app.advance()                            -- A done by itself
+    app.markSkipped(2)                       -- B skipped from the menu: the guide moves on
+    mock.waitFrames(1)
+    expect(progress(g).cur).toBe(3)
+    expect(progress(g).log[2].how).toBe("skip")
+    local rows = _G.ClaudeGuideFrame.rows
+    expect(rows[1].icon:IsDesaturated()).toBe(false)     -- done: the tick
+    expect(rows[2].icon:IsDesaturated()).toBe(true)      -- skipped: its own icon, greyed
+    expect(rows[2].text:GetAlpha() > rows[1].text:GetAlpha()).toBe(true)
+    -- the menu itself opens on a right-click
+    rows[2]:GetScript("OnClick")(rows[2], "RightButton")
+    expect(mock.errors()).toEqual({})
+    app.markTodo(2)                          -- to do again: the guide goes back to it
+    expect(progress(g).cur).toBe(2)
+    expect(progress(g).done[2]).toBe(nil)
     table.remove(guides)
 end

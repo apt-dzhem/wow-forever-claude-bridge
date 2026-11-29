@@ -35,17 +35,18 @@ local function useItem()
     expect(mock.errors()).toEqual({})
 end
 
-@test("a kill step shows a target button that targets the mob by name")
+@test("a kill step's mob is a link that targets it by name")
 local function targetButton()
     fakeWorld()
     app.select("brd-prep", true)
     app.jump(18)                       -- Kill Overmaster Pyron
     mock.waitFrames(2)
-    expect(_G.ClaudeGuideTarget).toBeVisible()
-    expect(_G.ClaudeGuideTarget:GetAttribute("macrotext")).toBe(targetMacro({ "Overmaster Pyron" }))
-    mock.click(_G.ClaudeGuideTarget)
+    local chip = _G.ClaudeGuideTargetChip1
+    expect(chip).toBeVisible()
+    expect(chip:GetAttribute("macrotext")).toBe(targetMacro({ "Overmaster Pyron" }))
+    mock.click(chip)
     expect(mock.errors()).toEqual({})
     app.jump(1)                        -- a step without targets
     mock.waitFrames(2)
-    expect(_G.ClaudeGuideTarget).never.toBeVisible()
+    expect(chip).never.toBeVisible()
 end

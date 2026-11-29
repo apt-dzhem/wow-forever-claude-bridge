@@ -1,79 +1,38 @@
 -- Quest names in the window's texts as links: a click opens the quest in the quest log.
 -- Guides write quest names in gold (|cffffd100Name|r); linkQuests turns each one it can tie to a
 -- quest ID into a |Haddon:ClaudeGuide:quest:ID|h link, and enable() makes a frame's texts' links clickable.
-import type Guide, Step from "/types"
+import type Guide from "/types"
 import onQuest, questDone, questTitle from "/quest"
 import openQuest from "/party"
+import goldNames, resolve, levelTag, guideQuests from "/questinfo"
 import print from "wowlua:log"
 
 const GOLD_SPAN = "|cffffd100(.-)|r"
 
--- guide -> quest name -> quest ID, from its steps, parts and goals
-local index: { [Guide]: { [string]: number } } = setmetatable({}, { __mode = "k" })
-
-local function goldNames(text: string): string[]
-    local out: string[] = {}
-    for name in string.gmatch(text, GOLD_SPAN) do out[#out + 1] = name end
-    return out
+local function isClassQuest(g: Guide?, q: number): boolean
+    return g ~= nil and guideQuests(g).classQuest[q] == true
 end
 
--- a text naming exactly one quest in gold, on a step or part with a quest, names that quest
-local function guideIndex(g: Guide): { [string]: number }
-    local idx = index[g]
-    if idx then return idx end
-    local made: { [string]: number } = {}
-    local function add(text: string?, q: number?)
-        if not text or not q then return end
-        local names = goldNames(text)
-        if #names == 1 and not made[names[1]] then made[names[1]] = q end
-    end
-    for _, s in ipairs(g.steps ?? {}) do
-        add(s.text, s.quest)
-        for _, p in ipairs(s.parts ?? {}) do add(p.text, p.quest) end
-    end
-    for _, goal in ipairs(g.goals ?? {}) do
-        if goal.title and not made[goal.title] then made[goal.title] = goal.quest end
-    end
-    index[g] = made
-    return made
-end
-
--- a quest in the log by its title
-local function logQuest(name: string): number?
-    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
-        local info = C_QuestLog.GetInfo(i)
-        if info and not info.isHeader and info.title == name then return info.questID end
-    end
-    return nil
-end
-
--- `text` with every gold quest name it can place as a link: by the guide's own steps, by the quest
--- log, or, when the text names only one, as `default` (the step's or part's quest).
+-- `text` with every gold quest name it can place as a link, "[49D]" before it: the quest by the
+-- guide's own steps, by the quest log, or, when the text names only one, `default` (the step's or
+-- part's quest).
 export function linkQuests(text: string, g: Guide?, default: number?): string
     if not string.find(text, "|cffffd100", 1, true) then return text end
     local one = #goldNames(text) == 1
-    local idx = g and guideIndex(g) or {}
     local out = string.gsub(text, GOLD_SPAN, function(name: string): string?
         if string.find(name, "|H", 1, true) then return nil end   -- a link already
-        local q = idx[name] ?? logQuest(name) ?? (one and default or nil)
+        local q, sure = resolve(name, g, default, one)
         if not q then return nil end
-        return `|cffffd100|Haddon:ClaudeGuide:quest:{q}|h{name}|h|r`
+        local tag = sure and levelTag(q, isClassQuest(g, q)) or ""
+        return `{tag ~= "" and tag .. " " or ""}|cffffd100|Haddon:ClaudeGuide:quest:{q}|h{name}|h|r`
     end)
     return out
 end
 
--- the quest a step is about: its own, or the one quest its onlyIf waits on (an "Abandon X" step)
-export function stepQuest(s: Step): number?
-    if s.quest then return s.quest end
-    local c = s.onlyIf
-    local ids = c and (c.onQuest ?? c.ready)
-    if ids and #ids == 1 then return ids[1] end
-    return nil
-end
-
--- a plain title as a link (a checklist card's)
-export function questLink(q: number, title: string): string
-    return `|Haddon:ClaudeGuide:quest:{q}|h{title}|h`
+-- a plain title as a link with its "[49D]" (a checklist card's)
+export function questLink(q: number, title: string, g: Guide?): string
+    local tag = levelTag(q, isClassQuest(g, q))
+    return `{tag ~= "" and tag .. " " or ""}|Haddon:ClaudeGuide:quest:{q}|h{title}|h`
 end
 
 local function questOf(link: string): number?

@@ -347,7 +347,6 @@ local function questNameLinks()
     local card = f.card
     -- a do step without a quest: its onlyIf's one quest
     expect(card.text:GetText()).toContain("|Haddon:ClaudeGuide:quest:9921|hKidnapped Elder Torntusk!|h")
-    -- a note naming a quest: by the quest log's titles
     local opened: number[] = {}
     mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
     mock.fake("C_QuestLog.GetNumQuestLogEntries", function() return 2 end)
@@ -357,7 +356,10 @@ local function questNameLinks()
     end)
     app.jump(3)
     mock.waitFrames(1)
-    expect(card.note:GetText()).toContain("|Haddon:ClaudeGuide:quest:9921|hKidnapped Elder Torntusk!|h")
+    -- the note isn't on the card: it's the info icon's tooltip
+    expect(card.info).toBeShown()
+    expect(card.noteText).toContain("Kidnapped Elder Torntusk!")
+    expect(card.text:GetText()).toContain("|Haddon:ClaudeGuide:quest:9922|hDark Vessels|h")
     card:GetScript("OnHyperlinkClick")(card, "addon:ClaudeGuide:quest:9921", "Kidnapped Elder Torntusk!", "LeftButton")
     expect(opened[1]).toBe(9921)
     -- the list: a click on a quest's name opens it instead of jumping to the step

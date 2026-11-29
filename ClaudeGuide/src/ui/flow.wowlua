@@ -1,0 +1,211 @@
+-- Rich text laid out word by word, so names in it can be target links: each name gets a secure
+-- target chip (a crosshair and the name) right where it stands in the text, on whatever line the
+-- wrapping puts it. Colour codes and quest links carry over line breaks.
+import chipWidth from "./targetbtn"
+import type ChipSpot from "./targetbtn"
+
+-- the colour and link still open at the end of `raw`, starting from `color`/`link`
+local function scan(raw: string, color: string?, link: string?): (string?, string?)
+    local i = 1
+    while true do
+        local p = string.find(raw, "|", i, true)
+        if not p then break end
+        local c = string.sub(raw, p + 1, p + 1)
+        if c == "c" then
+            color = string.sub(raw, p + 2, p + 9)
+            i = p + 10
+        elseif c == "r" then
+            color = nil
+            i = p + 2
+        elseif c == "H" then
+            local e = string.find(raw, "|h", p + 2, true)
+            if not e then break end
+            link = string.sub(raw, p + 2, e - 1)
+            i = e + 2
+        elseif c == "h" then
+            link = nil
+            i = p + 2
+        elseif c == "T" then
+            local e = string.find(raw, "|t", p + 2, true)
+            i = e and e + 2 or p + 2
+        else
+            i = p + 2
+        end
+    end
+    return color, link
+end
+
+local function opener(color: string?, link: string?): string
+    return (color and `|c{color}` or "") .. (link and `|H{link}|h` or "")
+end
+
+local function closer(color: string?, link: string?): string
+    return (link and "|h" or "") .. (color and "|r" or "")
+end
+
+-- where links sit in `raw` ([start, end] of each |H...|h...|h): a name inside one stays text
+local function linkRanges(raw: string): { { number } }
+    local out: { { number } } = {}
+    local i = 1
+    while true do
+        local a = string.find(raw, "|H", i, true)
+        if not a then break end
+        local m = string.find(raw, "|h", a + 2, true)
+        local e = m and string.find(raw, "|h", m + 2, true)
+        if not e then break end
+        out[#out + 1] = { a, e + 1 }
+        i = e + 2
+    end
+    return out
+end
+
+local function inside(ranges: { { number } }, a: number, b: number): boolean
+    for _, r in ipairs(ranges) do
+        if a <= r[2] and b >= r[1] then return true end
+    end
+    return false
+end
+
+interface Piece
+    raw: string
+    name?: string      -- a target name (raw is just the name)
+end
+
+-- `raw` cut into text and the first occurrence of each name (longest names first, never inside
+-- a link, ignoring case)
+local function pieces(raw: string, names: string[]): Piece[]
+    local sorted: string[] = {}
+    for _, n in ipairs(names) do sorted[#sorted + 1] = n end
+    table.sort(sorted, function(a: string, b: string) return #a > #b end)
+    local lower = string.lower(raw)
+    local ranges = linkRanges(raw)
+    local hits: { { any } } = {}
+    for _, n in ipairs(sorted) do
+        local a, b = string.find(lower, string.lower(n), 1, true)
+        while a and b and (inside(ranges, a, b)) do
+            a, b = string.find(lower, string.lower(n), b + 1, true)
+        end
+        if a and b then
+            local clash = false
+            for _, h in ipairs(hits) do
+                if a <= (h[2] :: number) and b >= (h[1] :: number) then clash = true end
+            end
+            if not clash then
+                hits[#hits + 1] = { a, b, n }
+                ranges[#ranges + 1] = { a, b }
+            end
+        end
+    end
+    table.sort(hits, function(x: { any }, y: { any }) return (x[1] :: number) < (y[1] :: number) end)
+    local out: Piece[] = {}
+    local at = 1
+    for _, h in ipairs(hits) do
+        local a, b = h[1] :: number, h[2] :: number
+        if a > at then out[#out + 1] = { raw = string.sub(raw, at, a - 1) } end
+        out[#out + 1] = { raw = string.sub(raw, a, b), name = h[3] :: string }
+        at = b + 1
+    end
+    if at <= #raw then out[#out + 1] = { raw = string.sub(raw, at) } end
+    return out
+end
+
+export class Flow
+    owner: Frame
+    font: string
+    pool: FontString[] = {}
+    used: number = 0
+    measure: FontString
+
+    constructor(owner: Frame, font: string)
+        self.owner = owner
+        self.font = font
+        self.measure = owner:CreateFontString(nil, "OVERLAY", font)
+        self.measure:Hide()
+    end
+
+    -- the width `raw` takes on screen (codes left out)
+    function width(raw: string): number
+        local plain = raw:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|H.-|h", ""):gsub("|h", "")
+        self.measure:SetText(plain)
+        return math.ceil(self.measure:GetStringWidth())
+    end
+
+    function fs(): FontString
+        self.used += 1
+        local f = self.pool[self.used]
+        if not f then
+            f = self.owner:CreateFontString(nil, "OVERLAY", self.font)
+            f:SetJustifyH("LEFT")
+            f:SetWordWrap(false)
+            self.pool[self.used] = f
+        end
+        return f
+    end
+
+    function hide()
+        for _, f in ipairs(self.pool) do f:Hide() end
+        self.used = 0
+    end
+
+    -- Lays `raw` out from (x0, y0) of the owner, `width` wide, wrapping between words; each of
+    -- `names` in it is a chip spot. Returns the height and the spots.
+    function layout(raw: string, names: string[], x0: number, y0: number, width: number): (number, ChipSpot[])
+        self:hide()
+        local spots: ChipSpot[] = {}
+        local _, size = self.measure:GetFont()
+        local textH = math.ceil(size ?? 12) + 2
+        local lineH = math.max(textH, 18)
+        local line, x = 0, 0                     -- the line, and where the next thing goes on it
+        local seg, segX = "", 0                  -- text waiting for its FontString, from segX on
+        local color, link = nil :: string?, nil :: string?        -- open after everything so far
+        local segColor, segLink = nil :: string?, nil :: string?  -- open where seg starts
+        local function pen(): number
+            return seg ~= "" and segX + self:width(seg) or x
+        end
+        local function flush()
+            if seg ~= "" then
+                local f = self:fs()
+                f:ClearAllPoints()
+                f:SetPoint("TOPLEFT", self.owner, "TOPLEFT", x0 + segX,
+                    -(y0 + line * lineH + math.floor((lineH - textH) / 2) + 1))
+                local endColor, endLink = scan(seg, segColor, segLink)
+                f:SetText(opener(segColor, segLink) .. seg .. closer(endColor, endLink))
+                f:Show()
+                x = segX + math.ceil(f:GetStringWidth())
+            end
+            seg = ""
+        end
+        local function newLine()
+            flush()
+            line += 1
+            x = 0
+        end
+        for _, p in ipairs(pieces(raw, names)) do
+            if p.name then
+                local w = chipWidth(self.measure, p.raw)
+                if pen() > 0 and pen() + w > width then newLine() else flush() end
+                spots[#spots + 1] = { name = p.name, label = p.raw, anchor = self.owner, x = x0 + x - 2,
+                                      y = y0 + line * lineH, width = math.min(w, width - x + 2), font = self.font }
+                x += w
+            else
+                for word, space in string.gmatch(p.raw, "([^ ]*)( *)") do
+                    if word ~= "" or space ~= "" then
+                        local at = pen()
+                        if word ~= "" and at > 0 and at + self:width(word) > width then
+                            newLine()
+                            at = 0
+                        end
+                        if seg == "" then
+                            segColor, segLink, segX = color, link, at
+                        end
+                        local token = (at == 0 and line > 0 and seg == "") and word .. space or word .. space
+                        seg ..= token
+                        color, link = scan(token, color, link)
+                    end
+                end
+            end
+        end
+        flush()
+        return (line + 1) * lineH, spots
+    end
+end

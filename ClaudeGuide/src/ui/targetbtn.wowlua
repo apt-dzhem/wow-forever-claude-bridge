@@ -199,7 +199,9 @@ export class TargetChip extends Button
     end
 
     -- natural width for `mob`: crosshair, name and a little padding
-    function fit(mob: string): number
+    function fit(mob: string, font: string?): number
+        self.label:SetFontObject(((_G :: any)[font ?? "GameFontHighlightSmall"] ?? GameFontHighlightSmall) :: Font)
+        self.label:SetTextColor(LINK[1], LINK[2], LINK[3])
         self.label:SetText(mob)
         return 2 + 12 + 4 + math.ceil(self.label:GetStringWidth()) + 4
     end
@@ -243,6 +245,8 @@ export interface ChipSpot
     y?: number
     width?: number
     label?: string
+    names?: string[]    -- targets whichever of these is around (mobs that all count the same)
+    font?: string       -- the label's font (the text it stands in)
 end
 
 -- the width a name's link takes, measured with `fs` (a FontString in GameFontHighlightSmall)
@@ -259,11 +263,11 @@ export function placeChips(spots: ChipSpot[]?)
         local sp = (spots :: ChipSpot[])[i]
         chips[i] = chips[i] ?? TargetChip.new(i)
         local chip = chips[i]
-        local natural = chip:fit(sp.label ?? sp.name)
-        chip.mob = sp.name
+        local natural = chip:fit(sp.label ?? sp.name, sp.font)
+        chip.mob = sp.names and table.concat(sp.names, " / ") or sp.name
         chip.anchor, chip.x, chip.y = sp.anchor, sp.x, sp.y ?? 0
         chip:SetWidth(sp.width ?? natural)
-        chip:SetAttribute("macrotext", targetMacro({ sp.name }))
+        chip:SetAttribute("macrotext", targetMacro(sp.names ?? { sp.name }))
     end
     if n > 0 then
         after(0, function()

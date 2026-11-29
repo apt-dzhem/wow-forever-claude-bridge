@@ -201,6 +201,29 @@ export function step(delta: number)
     enterStep(g)
 end
 
+-- the list's right-click menu: mark step `i` skipped (the guide moves on past it when it's the
+-- current one)
+export function markSkipped(i: number)
+    local g = current()
+    if not g or isChecklist(g) or not (g.steps ?? {})[i] then return end
+    local p = progress(g)
+    finish(g, i, "skip")
+    local entry = (p.log ?? {})[i]
+    if entry then entry.how = "skip" end      -- finish keeps a step's first ending
+    if p.focus == i then p.focus = nil end
+    advance()
+end
+
+-- ... or to do again: an earlier step becomes the current one (the guide goes back to it)
+export function markTodo(i: number)
+    local g = current()
+    if not g or isChecklist(g) or not (g.steps ?? {})[i] then return end
+    local p = progress(g)
+    if i <= p.cur then return jump(i) end
+    unfinish(g, i)
+    render()
+end
+
 export function jump(i: number)
     local g = current()
     if not g or isChecklist(g) or not (g.steps ?? {})[i] then return end
