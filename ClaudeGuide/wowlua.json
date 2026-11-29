@@ -2,8 +2,8 @@
   "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
   "package": {
     "name": "claude-guide",
-    "version": "0.2.0",
-    "description": "Step-by-step guides and dungeon checklists written by Claude.",
+    "version": "0.3.0",
+    "description": "Step-by-step guides with an arrow, auto quest and dungeon checklists for WoW Forever.",
     "authors": ["apt-dzhem"],
     "license": "MIT",
     "wowlua": "^0.13"
@@ -11,8 +11,20 @@
   "addon": {
     "name": "ClaudeGuide",
     "title": "ClaudeGuide",
-    "notes": "Step-by-step guides written by Claude. /cg or /cb guide to open.",
+    "notes": "Step-by-step guides with an arrow, auto quest and dungeon checklists. /cg to open.",
     "saved-variables": ["ClaudeGuideDB"]
+  },
+  "addon-dependencies": {
+    "optional": [
+      "Questie",
+      "QuestieDB",
+      "ForeverDungeonJournal",
+      "ForeverQuest",
+      "ForeverClassGuide",
+      "Auctionator",
+      "Mapzeroth",
+      "MobSpawns"
+    ]
   },
   "flavors": { "camelot": {} },
   "build": {

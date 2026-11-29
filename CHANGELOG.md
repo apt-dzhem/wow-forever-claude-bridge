@@ -1,0 +1,76 @@
+# Changelog
+
+One release ships ClaudeGuide and MobSpawns together in one zip. The release is tagged with ClaudeGuide's version, and each section says which MobSpawns version is in it.
+
+## 0.3.0
+
+The first release for players: ClaudeGuide 0.3.0 and MobSpawns 0.2.0.
+
+### ClaudeGuide 0.3.0
+
+Getting started:
+
+- A welcome screen on the first login (and `/cg welcome`) lists the companion addons and which of them you have.
+- The texts no longer assume Claude or ClaudeBridge. `/cb guide` still opens the window when ClaudeBridge is installed.
+
+The step card:
+
+- Quest names are links that open the quest in your quest log, with a level tag such as `[49D]` (`+` elite or group, `D` dungeon, `R` raid, `C` class).
+- A clearer card: icons, colours and links instead of text. The step's note sits behind an info icon.
+- A Skip button on every step that finishes by itself, and Done on the steps only you can tick. Each step's ending is logged.
+- One step per NPC: every hand-in and accept at that NPC is a line on one card, with the reason when one can't be done yet.
+- Steps with several possible spots (a rare's spawns, a patrol, camps): the arrow goes to the nearest spot you haven't checked.
+- Cave steps lead to the cave's entrance first. Fly steps finish when you take off.
+- Every step of an any-order group shows on the card.
+- "Also active" rows under the card: other quests you can work on in the same area. Click one to make it the main step.
+- Kill steps show "~12 kills · 1450 XP @25%" and count your kills (`/cg kills`).
+- Mob and NPC names in the text are target links. A Spawn button marks a unique enemy's spawn points through MobSpawns, and kill steps search their mobs' spawn and patrol points.
+- The target and use-item buttons follow the window when you drag it.
+
+The guide:
+
+- Steps that don't apply to your character are skipped: other classes, quests you don't have or already did, another level, zone or bag content.
+- Lean mode skips optional low-value steps (on by default, `/cg lean`).
+- The guide looks again after a level-up and after zone and bag changes.
+- Nothing moves during loading screens, so a portal or a dungeon entrance can't skip steps.
+- Guide folders in the Guides menu and `/cg list`. In a folder, a finished guide goes straight on to the next one, and the Next guide button jumps there any time.
+- Right-click a step in the list to mark it as skipped or as to do. The list scrolls to the current step after a reload.
+- Checklist goals take class and other conditions too.
+
+Quests and parties:
+
+- Auto quest works in an open-world party too, and leaves the quests of skipped steps alone.
+- Escorts and events the party has to start together are never accepted or handed in for you, and the card says to wait for everyone.
+- Share the step to party chat (`/cg share` or the Chat icon), and share the step's quest with the Share icon.
+- Party progress on the card: who has the step's quest, and for members who run ClaudeGuide, how far they are.
+
+### MobSpawns 0.2.0
+
+- An API for other addons (`MobSpawnsAPI`): count a mob's spawn points, mark them with the farm arrow on, clear the marks, and get its spawn and patrol path points. ClaudeGuide's Spawn button uses it.
+
+### Release
+
+- Release zips on GitHub Releases, built by CI on every version tag. ClaudeBridge is attached as its own zip.
+- `OptionalDeps` on the companion addons, so the game loads them before ClaudeGuide.
+- Player docs, a guide-writing reference and an MIT license.
+
+## 0.2.0
+
+ClaudeGuide 0.2.0 and MobSpawns 0.1.0, before releases were published.
+
+### ClaudeGuide 0.2.0
+
+- A guide window with a card for the current step, the step list and a floating arrow to the step's spot.
+- Steps finish by themselves from your quest log, bags, level and position.
+- Checkpoints that route the arrow around terrain, and any-order groups of steps.
+- Auto accept and hand-in of the guide's quests. Hold Shift to skip it; reward choices are left to you.
+- Dungeon checklists that open by themselves in their dungeon, with reminders when you see, target or kill a unit or enter a room, and a list of what to hand in before you leave.
+- A use-item button and a target button on the card.
+- Find on AH on buy steps (Auctionator, or the Blizzard Buy tab).
+- Mapzeroth routes to the step, map pins in chat, and a reminder for a quest that opens at a level.
+
+### MobSpawns 0.1.0
+
+- A Spawns button under the target frame: marks every spawn of your target on the world map and minimap, from QuestieDB.
+- `/spawns <mob or item name>` marks a mob, or every mob that drops the item.
+- A farm arrow that leads you through the marked spawns and waits for respawns.
