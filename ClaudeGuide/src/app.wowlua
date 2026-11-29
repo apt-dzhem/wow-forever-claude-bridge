@@ -7,6 +7,7 @@ import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, reti
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
+import share from "/party"
 import * as window from "/ui/window"
 import print from "wowlua:log"
 
@@ -178,6 +179,11 @@ export function routeCurrent()
     local g = current()
     if not g or isChecklist(g) then return end
     routeCurrentStep(g, effective(g))
+end
+
+-- the current step to party chat (/cg share, the card's Share button)
+export function shareCurrent()
+    share(current())
 end
 
 export function pinCurrent()

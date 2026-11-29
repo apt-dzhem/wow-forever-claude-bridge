@@ -234,9 +234,15 @@ end
 -- code inside the addon's call and taint it, and the game then blocks a later Blizzard-only
 -- action and blames ClaudeGuide ("blocked from an action only available to the Blizzard UI").
 export function pin(s: Place?, label: string?)
-    if not (s and s.map and s.x and s.y) then return end
+    local link, where = pinLink(s)
+    if not (link and where) then return end
+    print(`{link} {label ?? ""} |cff8890a0{where} (click the link to pin it)|r`)
+end
+
+-- The map-pin link for a place, and where it is ("Tanaris 40.0, 50.0"); also fine in party chat.
+export function pinLink(s: Place?): (string?, string?)
+    if not (s and s.map and s.x and s.y) then return nil, nil end
     local link = string.format("|cffffff00|Hworldmap:%d:%d:%d|h[%s]|h|r", s.map,
         math.floor(s.x * 100 + 0.5), math.floor(s.y * 100 + 0.5), MAP_PIN_HYPERLINK)
-    local where = string.format("%s %.1f, %.1f", mapName(s.map), s.x, s.y)
-    print(`{link} {label ?? ""} |cff8890a0{where} (click the link to pin it)|r`)
+    return link, string.format("%s %.1f, %.1f", mapName(s.map), s.x, s.y)
 end
