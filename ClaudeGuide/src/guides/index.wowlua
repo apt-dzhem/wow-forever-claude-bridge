@@ -20,6 +20,11 @@ import guide as dme from "./dme"
 import guide as scholoPrep from "./scholo_prep"
 import guide as scholoChains from "./scholo_chains"
 import guide as dyingGod from "./dying_god"
+import guide as endgameRoadmap from "./endgame_roadmap"
+import guide as ubrsKey from "./ubrs_key"
+import guide as onyxiaAttune from "./onyxia_attune"
+import guide as retBis from "./ret_bis"
+import guide as palaCharger from "./pala_charger"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -38,9 +43,14 @@ export const guides: Guide[] = {
     lbrs,
     dmePrep,
     dme,
+    endgameRoadmap,
+    ubrsKey,
+    onyxiaAttune,
+    retBis,
+    dyingGod,
     scholoPrep,
     scholoChains,
-    dyingGod,
+    palaCharger,
 }
 
 export function findGuide(key: string?): Guide?

@@ -70,9 +70,10 @@ export function advance()
     if p.cur ~= start then
         if p.cur > #steps then
             print(`finished |cffffd100{g.title}|r.`)
-            if retired(g) then
-                -- a one-time guide is done for good: close it and drop it from the lists
-                print(`removed |cffffd100{g.title}|r (one-time guide).`)
+            if g.oneTime then
+                -- a one-time guide is done for good: close it (and drop it from the lists, unless
+                -- it lives in a folder, where it stays with a tick)
+                if retired(g) then print(`removed |cffffd100{g.title}|r (one-time guide).`) end
                 db.current = nil
                 window.render()
                 return

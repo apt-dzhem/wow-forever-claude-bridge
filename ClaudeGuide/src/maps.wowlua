@@ -28,3 +28,5 @@ export const WESTERN_PLAGUELANDS = 1422
 export const WINTERSPRING = 1452
 export const ARATHI = 1417
 export const MOUNT_HYJAL = 2482  -- Forever Mount Hyjal (zone 616)
+export const WETLANDS = 1437
+export const HILLSBRAD = 1424

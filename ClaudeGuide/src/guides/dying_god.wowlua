@@ -16,6 +16,7 @@ export const guide: Guide = {
     subtitle = "Ends with Horn of Ve'han from Work Well Done",
     minLevel = 54,
     oneTime = true,
+    folder = "Endgame/Gear",
     steps = {
         { kind = "go", map = WINTERSPRING, x = 51.0, y = 84.0, radius = 25,
           text = "Winterspring, Darkwhisper Gorge: take the tunnel into |cffffd100Mount Hyjal|r",

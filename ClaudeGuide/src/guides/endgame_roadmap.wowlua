@@ -1,0 +1,46 @@
+import type Guide from "/types"
+
+-- Level-60 roadmap for a Horde Ret paladin on WoW Forever, toward the raids opening on
+-- 9 December 2026 (Barrow Deeps 10, Hyjal Summit 20, Onyxia 40; only Onyxia needs an attunement).
+-- Each milestone ticks itself off from a quest or an item; the detail lives in the other guides
+-- of the Endgame folder. Research: Wowhead Forever, Blizzard's raid announcement, conquestcapped,
+-- wowtbc.gg, and the local ForeverDungeonJournal / ForeverLevelingBiS / xeR Real data.
+export const guide: Guide = {
+    id = "endgame-roadmap",
+    title = "Endgame roadmap (Ret)",
+    subtitle = "In order, until raids open on 9 December",
+    folder = "Endgame",
+    minLevel = 60,
+    steps = {
+        { kind = "turnin", quest = 93848,
+          text = "Finish the Hyjal chain: |cffffd100Work Well Done|r",
+          note = "Guide: Gear / Hyjal: The Dying God. Reward choice: Horn of Ve'han (neck) or Hermit's Pauldron (shoulders, slightly better until Tier 0.5)." },
+        { kind = "turnin", quest = 4743,
+          text = "Get the UBRS key: |cffffd100Seal of Ascension|r",
+          note = "Guide: Attunements / UBRS key. LBRS gems, then Emberstrife in Dustwallow. You already have the Unadorned Seal." },
+        { kind = "turnin", quest = 4974,
+          text = "Kill Rend in UBRS: |cffffd100For The Horde!|r",
+          note = "Guide: Attunements / Onyxia. Reward Blackhand's Breadth (trinket) or Mark of Tyranny." },
+        { kind = "turnin", quest = 6602,
+          text = "Onyxia attunement: the |cffffd100Drakefire Amulet|r",
+          note = "Guide: Attunements / Onyxia. Three UBRS visits (Rend, the eyes, Drakkisath) and a dragon tour. Before 9 December." },
+        { kind = "do", item = 272404, count = 1,
+          text = "Pix Xizzix (Booty Bay): buy |cffffd100Vindicator's Belt|r (100 Reals)",
+          note = "Reals: about 1 per level 55+ boss per day, cap 165. Spend before you cap. Guide: Gear / Pre-raid BiS for the rest of the shopping list." },
+        { kind = "do",
+          text = "Every day: clear a different 55+ dungeon for Reals",
+          note = "Best Reals per run: Scholo 13, BRD 11, LBRS 10, Strat Live 8, Strat UD 7, Blackmaw 7. /real shows which bosses you've looted today. Press Done when it's routine." },
+        { kind = "do",
+          text = "Every reset: Pix Xizzix's weekly In Demand quest",
+          note = "Three last-boss items, rotating set (BRS, Dire Maul, Plague, Titan Relics). Reward: Undermine Satchel (10-100g). Press Done when it's routine." },
+        { kind = "turnin", quest = 5944,
+          text = "Mark of Fordring: finish the Fordring chain with |cffffd100In Dreams|r",
+          note = "Western Plaguelands chain ending in Stratholme; the best neck that isn't a raid drop." },
+        { kind = "turnin", quest = 97185,
+          text = "Paladin epic mount: |cffffd100Justice and Retribution|r",
+          note = "Guide: Mount / Paladin charger. About 350g plus 6 Arcanite Bars and two diamonds." },
+        { kind = "turnin", quest = 97411,
+          text = "Tier 0.5 step 1: |cffffd100An Earnest Proposition|r (Mokvar, Orgrimmar)",
+          note = "Lightforge Bracers + 15 Silithus Venom Samples + 20g; pick the Soulforge (melee) version. Only about +3% over the best other gear: do it alongside runs you're already doing." },
+    },
+}

@@ -13,6 +13,7 @@ export const guide: Guide = {
     subtitle = "Bulwark, Andorhal, Tanaris, Un'Goro, Caer Darrow",
     minLevel = 57,
     oneTime = true,
+    folder = "Endgame/Dungeons",
     steps = {
         -- Orgrimmar
         { kind = "do", item = 12359, count = 2, buy = true, map = ORGRIMMAR, x = 55.6, y = 63.0,

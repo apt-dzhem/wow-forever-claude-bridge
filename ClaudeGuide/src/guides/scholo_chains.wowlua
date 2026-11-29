@@ -17,6 +17,7 @@ export const guide: Guide = {
     subtitle = "2 Scholo runs, UBRS, Strat, Arathi, Winterspring",
     minLevel = 58,
     oneTime = true,
+    folder = "Endgame/Dungeons",
     steps = {
         -- Scholomance run 1. Eva stands right outside the crypt door: step out between bosses.
         { kind = "complete", quest = 5382, targets = { "Doctor Theolen Krastinov" },

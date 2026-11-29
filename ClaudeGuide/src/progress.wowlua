@@ -162,8 +162,14 @@ export function objectiveLines(questID: number, highlight: number?): string[]
 end
 
 -- a one-time guide that's finished: hidden from the lists and closed
-export function retired(g: Guide): boolean
-    if not g.oneTime then return false end
+-- Every step (or goal) done.
+export function finished(g: Guide): boolean
     local done, total = guideProgress(g)
     return total > 0 and done >= total
+end
+
+-- A finished one-time guide outside any folder: dropped from the lists. Guides in a folder stay
+-- listed (with a tick), so a folder shows what's done.
+export function retired(g: Guide): boolean
+    return g.oneTime == true and g.folder == nil and finished(g)
 end

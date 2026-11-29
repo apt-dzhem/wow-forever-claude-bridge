@@ -1,0 +1,42 @@
+import DUSTWALLOW from "/maps"
+import type Guide from "/types"
+
+-- UBRS key, Horde and Alliance alike: Seal of Ascension 4742 (three gems from the LBRS generals plus
+-- the Unadorned Seal, to Vaelan inside LBRS) -> Seal of Ascension 4743 (forge it on Emberstrife in
+-- the Wyrmbog, back to Vaelan). One key holder per group opens the UBRS door.
+-- Data: ForeverQuest quest/item/NPC DBs; Emberstrife from the Onyxia chain data.
+export const guide: Guide = {
+    id = "ubrs-key",
+    title = "UBRS key: Seal of Ascension",
+    subtitle = "LBRS gems, Emberstrife, Vaelan",
+    folder = "Endgame/Attunements",
+    minLevel = 57,
+    oneTime = true,
+    steps = {
+        { kind = "do", item = 12219, count = 1,
+          text = "Have the |cffffd100Unadorned Seal of Ascension|r",
+          note = "Random Blackrock Spire trash drop. You already have it." },
+        { kind = "accept", quest = 4742, targets = { "Vaelan" },
+          text = "LBRS: accept |cffffd100Seal of Ascension|r from Vaelan",
+          note = "Vaelan stands inside Lower Blackrock Spire (exact spot not confirmed on Forever; look along the main route). The gems drop on the same run." },
+        { kind = "do", item = 12336, count = 1, targets = { "Highlord Omokk" },
+          text = "Kill |cffffd100Highlord Omokk|r: Gemstone of Spirestone" },
+        { kind = "do", item = 12335, count = 1, targets = { "War Master Voone" },
+          text = "Kill |cffffd100War Master Voone|r: Gemstone of Smolderthorn" },
+        { kind = "do", item = 12337, count = 1, targets = { "Overlord Wyrmthalak" },
+          text = "Kill |cffffd100Overlord Wyrmthalak|r: Gemstone of Bloodaxe",
+          note = "He also drops 3 Reals and can drop Heart of Wyrmthalak (BiS trinket)." },
+        { kind = "turnin", quest = 4742, targets = { "Vaelan" },
+          text = "Back to Vaelan: turn in |cffffd100Seal of Ascension|r" },
+        { kind = "accept", quest = 4743, targets = { "Vaelan" },
+          text = "Accept the second |cffffd100Seal of Ascension|r",
+          note = "You get the Unforged Seal and the Orb of Draconic Energy." },
+        { kind = "complete", quest = 4743, useItem = 12300, map = DUSTWALLOW, x = 56.7, y = 87.7,
+          targets = { "Emberstrife" },
+          text = "Wyrmbog, Dustwallow: beat |cffffd100Emberstrife|r low, then use the Orb on him",
+          note = "Bring a group: he's an elite dragon. Use the Orb of Draconic Energy when he's nearly dead to forge the seal. Do it on the same trip as the Onyxia chain's Emberstrife steps if you can." },
+        { kind = "turnin", quest = 4743, targets = { "Vaelan" },
+          text = "LBRS: give the Forged Seal to Vaelan for the |cffffd100Seal of Ascension|r",
+          note = "On your next Blackrock Spire run. The key goes on your keyring." },
+    },
+}

@@ -1,0 +1,58 @@
+-- Guide folders: a guide's `folder` ("Endgame/Attunements") puts it in a tree for the Guides menu
+-- and /cg list. Guides without one sit at the top, in index order; folders follow in the order
+-- their first guide appears.
+import type Guide from "/types"
+import finished, retired from "/progress"
+
+export interface Folder
+    name: string        -- last part of the path ("Attunements")
+    path: string        -- full path ("Endgame/Attunements")
+    folders: Folder[]
+    guides: Guide[]
+end
+
+local function newFolder(name: string, path: string): Folder
+    return { name = name, path = path, folders = {}, guides = {} }
+end
+
+local function child(parent: Folder, name: string): Folder
+    for _, f in ipairs(parent.folders) do
+        if f.name == name then return f end
+    end
+    local path = parent.path == "" and name or `{parent.path}/{name}`
+    local f = newFolder(name, path)
+    parent.folders[#parent.folders + 1] = f
+    return f
+end
+
+-- The tree of every listed guide (retired one-time guides left out). The root's `guides` are the
+-- guides without a folder.
+export function tree(list: Guide[]): Folder
+    local root = newFolder("", "")
+    for _, g in ipairs(list) do
+        if retired(g) then continue end
+        local node = root
+        if g.folder and g.folder ~= "" then
+            for part in string.gmatch(g.folder, "[^/]+") do
+                node = child(node, part)
+            end
+        end
+        node.guides[#node.guides + 1] = g
+    end
+    return root
+end
+
+-- Finished guides / all guides in a folder, subfolders included.
+export function counts(f: Folder): (number, number)
+    local done, total = 0, 0
+    for _, g in ipairs(f.guides) do
+        total += 1
+        if finished(g) then done += 1 end
+    end
+    for _, sub in ipairs(f.folders) do
+        local d, t = counts(sub)
+        done += d
+        total += t
+    end
+    return done, total
+end
