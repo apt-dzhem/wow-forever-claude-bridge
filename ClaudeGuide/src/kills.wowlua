@@ -36,7 +36,14 @@ export function parse(msg: string): (string?, number?)
     return name, tonumber(xp)
 end
 
+-- a step that counts kills: one you fight on (not a quest giver's), naming mobs or estimating kills
+export function counting(s: Step): boolean
+    if s.kind == "accept" or s.kind == "turnin" then return false end
+    return s.targets ~= nil or s.kills ~= nil
+end
+
 local function counts(s: Step, mob: string): boolean
+    if not counting(s) then return false end
     if s.targets then
         local want = string.lower(mob)
         for _, t in ipairs(s.targets) do
@@ -89,9 +96,18 @@ export function killed(g: Guide, i: number): (number, number)
     return (p.kills ?? {})[i] ?? 0, (p.killXP ?? {})[i] ?? 0
 end
 
+-- the last XP message and what came of it, for /cg kills
+export const last = { msg = nil :: string?, mob = nil :: string?, counted = false, secret = false }
+
 @event("CHAT_MSG_COMBAT_XP_GAIN")
 local function xpGain(msg: string)
-    if type(msg) ~= "string" or issecretvalue(msg) then return end
+    if type(msg) ~= "string" then return end
+    if issecretvalue(msg) then
+        last.secret = true
+        return
+    end
     local mob, xp = parse(msg)
-    if mob and count(mob, xp) then app.render() end
+    last.msg, last.mob, last.secret = msg, mob, false
+    last.counted = mob ~= nil and count(mob, xp)
+    if last.counted then app.render() end
 end

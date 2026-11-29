@@ -63,8 +63,7 @@ local function countsTargets()
     local n, xp = killed(g, 1)
     expect(n).toBe(2)
     expect(xp).toBe(470)
-    expect(string.find(effort(), "~64 kills", 1, true) ~= nil).toBe(true)
-    expect(string.find(effort(), "killed 2 (470 XP)", 1, true) ~= nil).toBe(true)
+    expect(effort()).toBe("|cffffffff2|r/64 kills @25%")
 end
 
 @test("a kill counts for the step of its group that names the mob")
@@ -110,4 +109,46 @@ local function staysWithStep()
     kill("Sawtooth Crocolisk", 230)
     expect(killed(g, 1)).toBe(1)
     expect(killed(g, 2)).toBe(2)
+end
+
+@test("the card shows 0/64 kills before the first kill, and quest-giver steps count nothing")
+local function zeroAndGivers()
+    w.onQuest[698] = true
+    local g = open({ id = "kills-zero", title = "Zero", steps = {
+        { kind = "complete", quest = 698, obj = 1, kills = 64, text = "Kill crocolisks", targets = { "Sawtooth Crocolisk" } },
+    } })
+    expect(effort()).toBe("|cffffffff0|r/64 kills")
+    local h = open({ id = "kills-giver", title = "Giver", steps = {
+        { kind = "accept", quest = 702, text = "Accept from Tok'Kar", targets = { "Tok'Kar" } },
+    } })
+    kill("Tok'Kar", 100)
+    expect(killed(h, 1)).toBe(0)
+    expect(killed(g, 1)).toBe(0)
+end
+
+@test("/cg kills tells the step's count and the last kill message")
+local function slashKills()
+    w.onQuest[698] = true
+    open({ id = "kills-slash", title = "Slash", steps = {
+        { kind = "complete", quest = 698, obj = 1, kills = 64, text = "Kill crocolisks", targets = { "Sawtooth Crocolisk" } },
+    } })
+    kill("Sawtooth Crocolisk", 230)
+    mock.slash("/cg kills")
+    local out = table.concat(mock.printed(), "\n")
+    expect(string.find(out, "kills on this step: 1 (230 XP)", 1, true) ~= nil).toBe(true)
+    expect(string.find(out, "-> Sawtooth Crocolisk, counted", 1, true) ~= nil).toBe(true)
+end
+
+@test("/cg kills +N adds kills from before the count, /cg kills N sets it")
+local function slashSet()
+    w.onQuest[698] = true
+    local g = open({ id = "kills-set", title = "Set", steps = {
+        { kind = "complete", quest = 698, obj = 1, kills = 64, text = "Kill crocolisks", targets = { "Sawtooth Crocolisk" } },
+    } })
+    kill("Sawtooth Crocolisk", 230)
+    mock.slash("/cg kills +14")
+    expect(killed(g, 1)).toBe(15)
+    expect(effort()).toBe("|cffffffff15|r/64 kills")
+    mock.slash("/cg kills 20")
+    expect(killed(g, 1)).toBe(20)
 end

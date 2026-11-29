@@ -77,7 +77,7 @@ local function cardEffort()
         { kind = "do", text = "Plain" },
     } })
     expect(card().effort).toBeShown()
-    expect(card().effort:GetText()).toBe("~12 kills · 1450 XP @25%")
+    expect(card().effort:GetText()).toBe("|cffffffff0|r/12 kills · 1450 XP @25%")   -- counting from 0 (kills.wowlua)
     app.step(1)
     expect(card().effort:GetText()).toBe("900 XP")
     app.step(1)

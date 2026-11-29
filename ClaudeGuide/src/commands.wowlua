@@ -4,7 +4,8 @@ import type AutoQuestMode from "/db"
 import guides from "/guides/index"
 import * as app from "/app"
 import * as window from "/ui/window"
-import guideProgress, finished from "/progress"
+import guideProgress, finished, progress, isChecklist from "/progress"
+import killed, last as killsLast from "/kills"
 import tree, counts from "/folders"
 import type Folder from "/folders"
 import type Guide from "/types"
@@ -41,6 +42,35 @@ export function run(msg: string)
     if cmd == "pin" then return app.pinCurrent() end
     if cmd == "route" then return app.routeCurrent() end
     if cmd == "share" then return app.shareCurrent() end
+    local sign, num = string.match(cmd, "^kills%s+([%+%-]?)(%d+)$")
+    if num then
+        -- kills from before the count started (or a correction): "+14" adds, "20" sets
+        local g = app.current()
+        if not g or isChecklist(g) then return print("no step to count kills on.") end
+        local p = progress(g)
+        p.kills = p.kills ?? {}
+        local n = tonumber(num) ?? 0
+        local have = p.kills[p.cur] ?? 0
+        p.kills[p.cur] = math.max(0, sign == "+" and have + n or sign == "-" and have - n or n)
+        print(`kills on this step: {p.kills[p.cur]}.`)
+        return app.render()
+    end
+    if cmd == "kills" then
+        local g = app.current()
+        local p = g and not isChecklist(g) and progress(g) or nil
+        if g and p then
+            local n, xp = killed(g, p.cur)
+            print(`kills on this step: {n} ({xp} XP).`)
+        end
+        if killsLast.secret then
+            print("the last kill message was hidden from addons (secret).")
+        elseif killsLast.msg then
+            print(`last kill message: "{killsLast.msg}" -> {killsLast.mob ?? "not a kill"}{killsLast.counted and ", counted" or ", not counted for this step"}.`)
+        else
+            print("no kill XP message seen since login.")
+        end
+        return
+    end
     if cmd == "arrow" then
         db.arrow = not db.arrow
         return print(`floating arrow {db.arrow and "on" or "off"}.`)
@@ -59,7 +89,7 @@ export function run(msg: string)
         return print(`auto accept/turn-in {MODE_TEXT[db.autoQuest]}. Hold Shift while talking to skip it.`)
     end
     if cmd == "help" then
-        return print("/cg toggles. /cg list, /cg <id or number>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg share (to party chat), /cg arrow, /cg lock, /cg auto, /cg lean (skip optional steps), /cg reset.")
+        return print("/cg toggles. /cg list, /cg <id or number>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg share (to party chat), /cg arrow, /cg lock, /cg auto, /cg lean (skip optional steps), /cg kills (kills counted on this step; /cg kills +N adds, /cg kills N sets), /cg reset.")
     end
     app.select(msg)
 end
