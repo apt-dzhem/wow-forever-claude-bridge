@@ -9,7 +9,7 @@ import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
 import navigating from "/route"
 import every from "wowlua:timer"
-import type Step from "/types"
+import type Guide, Step, Target from "/types"
 
 -- A flight master is this close when you take off; landing farther than FLOWN from a fly step's
 -- flight master means that flight is behind you (the step became current mid-air).
@@ -27,35 +27,78 @@ local function flew(step: Step?): boolean
     return d ~= nil and d > FLOWN
 end
 
--- blue when you face the spot, shading to red as you turn away
-local function dirColor(rot: number): (number, number, number)
+-- the arrow's colour: green once you're there, else blue when you face the spot, shading to red
+-- as you turn away (grey without a direction)
+local function arrowColor(close: boolean, rot: number?): (number, number, number)
+    if close then return 0.4, 1, 0.45 end
+    if not rot then return 0.6, 0.6, 0.65 end
     local t = math.abs(((rot + math.pi) % (2 * math.pi)) - math.pi) / math.pi
     return 0.35 + 0.65 * t, 0.78 - 0.38 * t, 1 - 0.65 * t
+end
+
+-- points the floating arrow at `t`; returns whether you're there (within its radius)
+local function updateArrow(t: Target?): boolean
+    local located = t ~= nil and t.map ~= nil and t.x ~= nil
+    local dist: number? = nil
+    local rot: number? = nil
+    if located then dist, rot = heading(t) end
+    local close = t ~= nil and dist ~= nil and dist <= t.radius
+    local r, gg, b = arrowColor(close, dist and rot)
+    if navigating() then
+        arrow.show(nil, nil, nil, nil, false, r, gg, b)   -- Mapzeroth's trip is leading
+    else
+        arrow.show(located and (t :: Target).map or nil, t and t.text, dist, rot, close, r, gg, b)
+    end
+    return close
+end
+
+-- at the cave's entrance (`close`) or already at the step's spot: you're in
+local function onCave(g: Guide, step: Step, close: boolean)
+    local fd = heading(step)
+    if close or (fd and fd <= (step.radius ?? 12)) then
+        progress(g).caveIn = caveKey(step)
+        PlaySound(SOUNDKIT.MAP_PING)
+        app.render()
+    end
+end
+
+-- reached checkpoint `t`, a later one, or the step's own spot: skip ahead to it
+local function onVia(g: Guide, ei: number, step: Step, t: Target)
+    local reached: number? = nil
+    for k = t.n :: number, t.total :: number do
+        local via = viaTarget(step, k)
+        local d = heading(via)
+        if via and d and d <= via.radius then reached = k end
+    end
+    local fd = heading(step)
+    if fd and fd <= (step.radius ?? 12) then reached = t.total end
+    if reached then
+        progress(g).via[ei] = reached
+        PlaySound(SOUNDKIT.MAP_PING)
+        app.render()
+    end
+end
+
+-- at spot `t`, one of the step's possible spots: checked; a go step without an objective is done
+local function onSpot(g: Guide, ei: number, step: Step, t: Target)
+    local seen = checkedSpots(g, ei)
+    if seen[t.n :: number] then return end
+    seen[t.n :: number] = true
+    PlaySound(SOUNDKIT.MAP_PING)
+    if step.kind == "go" and not step.obj then
+        finish(g, ei, "done")
+        app.advance()
+    else
+        app.render()
+    end
 end
 
 export function tick()
     if not isLoaded() then return end
     local g = app.current()
     local ei = (g and not isChecklist(g)) and effective(g) or nil
-    local s = target(g, ei)
-    local located = s ~= nil and s.map ~= nil and s.x ~= nil
-    local dist: number? = nil
-    local rot: number? = nil
-    if located then dist, rot = heading(s) end
-    local close = s ~= nil and dist ~= nil and dist <= s.radius
-    local r, gg, b = 0.6, 0.6, 0.65
-    if close then
-        r, gg, b = 0.4, 1, 0.45
-    elseif dist and rot then
-        r, gg, b = dirColor(rot)
-    end
-
-    if navigating() then
-        arrow.show(nil, nil, nil, nil, false, r, gg, b)   -- Mapzeroth's trip is leading
-    else
-        arrow.show(located and s.map or nil, s and s.text, dist, rot, close, r, gg, b)
-    end
-
+    local t = target(g, ei)
+    local close = updateArrow(t)
     if not (g and ei) then
         flew(nil)
         return
@@ -69,43 +112,13 @@ export function tick()
     end
     -- a step out in the open: the next cave starts at its entrance again
     if p.caveIn and step and not step.cave and step.map and step.x then p.caveIn = nil end
-    if s and s.isCave and step then
-        -- at the entrance (or already at the spot): you're in
-        local fd = heading(step)
-        if close or (fd and fd <= (step.radius ?? 12)) then
-            p.caveIn = caveKey(step)
-            PlaySound(SOUNDKIT.MAP_PING)
-            app.render()
-        end
-    elseif s and s.isVia and step then
-        -- reached this checkpoint, a later one, or the step's own spot: skip ahead to it
-        local reached: number? = nil
-        for k = s.n, s.total do
-            local t = viaTarget(step, k)
-            local d = heading(t)
-            if t and d and d <= t.radius then reached = k end
-        end
-        local fd = heading(step)
-        if fd and fd <= (step.radius ?? 12) then reached = s.total end
-        if reached then
-            p.via[ei] = reached
-            PlaySound(SOUNDKIT.MAP_PING)
-            app.render()
-        end
-    elseif close and s and s.isSpot and step then
-        -- at one of the step's possible spots: checked; a go step without an objective is done there
-        local seen = checkedSpots(g, ei)
-        if not seen[s.n] then
-            seen[s.n] = true
-            PlaySound(SOUNDKIT.MAP_PING)
-            if step.kind == "go" and not step.obj then
-                finish(g, ei, "done")
-                app.advance()
-            else
-                app.render()
-            end
-        end
-    elseif close and s and s.kind == "go" then
+    if t and t.isCave and step then
+        onCave(g, step, close)
+    elseif t and t.isVia and step then
+        onVia(g, ei, step, t)
+    elseif close and t and t.isSpot and step then
+        onSpot(g, ei, step, t)
+    elseif close and t and t.kind == "go" then
         finish(g, ei, "done")
         app.advance()
     elseif window.isShown() and window.shownStep() and window.shownStep() ~= ei then
