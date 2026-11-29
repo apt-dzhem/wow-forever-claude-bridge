@@ -4,7 +4,7 @@ import findGuide, guides from "/guides/index"
 import nextInFolder from "/folders"
 import type Guide from "/types"
 import type Progress from "/db"
-import progress, stepDone, skipped, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone from "/progress"
+import progress, stepDone, skipped, handedOver, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone from "/progress"
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
@@ -189,9 +189,10 @@ export function step(delta: number)
             p.cur += 1
         end
     elseif delta < 0 then
-        -- the step before, over the ones that don't apply (un-passed: looked at again)
+        -- the step before, over the ones that don't apply (un-passed: looked at again) and the
+        -- travel Mapzeroth plans (not in the list, and done whenever it's asked)
         local i = p.cur - 1
-        while i >= 1 and skipped(g, i) do i -= 1 end
+        while i >= 1 and (skipped(g, i) or handedOver(g, i)) do i -= 1 end
         if i >= 1 then
             for j = i, p.cur - 1 do unfinish(g, j) end
             p.cur = i

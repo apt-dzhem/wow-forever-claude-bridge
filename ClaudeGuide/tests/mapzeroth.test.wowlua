@@ -105,3 +105,22 @@ local function routeName()
     table.remove(guides)
     G.MapzerothAPI = nil
 end
+
+@test("with Mapzeroth, Back steps over the travel it plans, to the step before it")
+local function backOverTravel()
+    table.insert(guides, { id = "test-mz-back", title = "Mapzeroth back", steps = {
+        { kind = "do", map = 1446, x = 10, y = 10, text = "A" },
+        { kind = "fly", map = 1446, x = 20, y = 20, text = "Fly" },
+        { kind = "go", map = 1446, x = 30, y = 30, text = "Ride" },
+        { kind = "do", map = 1446, x = 40, y = 40, text = "B" },
+    } })
+    app.select("test-mz-back", true)
+    local g = app.current() :: any
+    app.step(1)                              -- A done; the trip is Mapzeroth's: on to B
+    expect(db.progress["test-mz-back"].cur).toBe(4)
+    app.step(-1)
+    expect(db.progress["test-mz-back"].cur).toBe(1)
+    expect(effective(g)).toBe(1)
+    table.remove(guides)
+    G.MapzerothAPI = nil
+end
