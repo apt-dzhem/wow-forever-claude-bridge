@@ -1,29 +1,23 @@
 -- The guide window: a card for the current step, the step list, or a checklist's quest cards.
 import db from "/db"
-import type Guide, Goal from "/types"
+import type Guide from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, listed, CHECK from "/progress"
+import progress, firstApplicable, guideProgress, isChecklist, finished, listed, CHECK from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
-import type GoalState from "/progress"
-import effective, pin from "/nav"
-import itemCount, itemName, questTitle from "/quest"
-import ACCENT, STATES, Flat, FlatButton, setTex, cardChrome from "./style"
-import WINDOW_W as W, PAD, LIST_W from "./style"
+import effective from "/nav"
+import ACCENT, Flat, FlatButton from "./style"
+import WINDOW_W as W, PAD from "./style"
 
 import useButton from "./useitem"
 import targetButton, placeChips, followChips from "./targetbtn"
-import isHere from "/rooms"
-import applies from "/conditions"
-import stepSync, SYNC_TEXT from "/sync"
-import currentAlerts, insideHandins from "/alerts"
 import event, bucket from "wowlua:events"
-import linkQuests, questLink, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
-import effortText from "./cardtext"
 import StepCard from "./stepcard"
 import ActivePanel from "./activepanel"
 import StepList from "./steplist"
+import ChecklistView from "./checklistview"
+import type GoalCard from "./checklistview"
 import type StepRow from "./steplist"
 import type ActiveRow from "./activepanel"
 import * as welcome from "./welcome"
@@ -32,103 +26,6 @@ import * as welcome from "./welcome"
 local follower = CreateFrame("Frame")
 
 const NEXT_W = 76   -- the header's Next guide button
-const GOALS_MAX_H = 430
-
--- ---------------------------------------------------------------------------
--- Checklist quest cards
--- ---------------------------------------------------------------------------
-
-class GoalCard extends Button
-    goal: Goal?
-    accent: Texture
-    icon: Texture
-    state: FontString
-    title: FontString
-    body: FontString
-
-    constructor(parent: Frame)
-        super(nil, parent)
-        self.accent = cardChrome(self)
-        self.icon = self:CreateTexture(nil, "ARTWORK")
-        self.icon:SetSize(14, 14)
-        self.icon:SetPoint("TOPLEFT", 10, -8)
-        self.state = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-        self.state:SetPoint("TOPRIGHT", -8, -9)
-        self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        self.title:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
-        self.title:SetPoint("RIGHT", self.state, "LEFT", -6, 0)
-        self.title:SetJustifyH("LEFT")
-        self.title:SetWordWrap(false)
-        self.body = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.body:SetPoint("TOPLEFT", 12, -28)
-        self.body:SetWidth(LIST_W - 22)
-        self.body:SetJustifyH("LEFT")
-        self.body:SetWordWrap(true)
-        self.body:SetSpacing(2)
-        local hl = self:CreateTexture(nil, "HIGHLIGHT")
-        hl:SetAllPoints()
-        hl:SetColorTexture(1, 1, 1, 0.03)
-        enableLinks(self)
-    end
-
-    -- clicking the quest's name opens it; the rest of the card pins where to go for it
-    @script("OnClick")
-    function clicked()
-        local goal = self.goal
-        if not goal then return end
-        local q = hoveredQuest(self)
-        if q then return openLinked(q) end
-        local title = questTitle(goal.quest, goal.title)
-        if goalState(goal) == "ready" and goal.tmap then
-            pin({ map = goal.tmap, x = goal.tx, y = goal.ty }, `Turn in {title}`)
-        else
-            pin(goal, `Pick up {title}`)
-        end
-    end
-
-    -- fills the card and returns its height
-    function show(goal: Goal, st: GoalState): number
-        local look = STATES[st]
-        self.goal = goal
-        self.accent:SetColorTexture(look.color[1], look.color[2], look.color[3], 1)
-        setTex(self.icon, look.icon)
-        self.state:SetText(look.label)
-        self.state:SetTextColor(look.color[1], look.color[2], look.color[3])
-        self.title:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title), app.current()))
-        if st == "done" then self.title:SetTextColor(0.55, 0.57, 0.6) else self.title:SetTextColor(1, 1, 1) end
-
-        local lines: string[] = {}
-        if st == "active" or st == "ready" then
-            for _, l in ipairs(objectiveLines(goal.quest)) do lines[#lines + 1] = l end
-        end
-        for _, it in ipairs(st == "ready" and {} or (goal.items ?? {})) do   -- once ready, the helper items don't matter
-            lines[#lines + 1] = bagLine(it.id, it.count ?? 1, it.name)
-        end
-        if st == "ready" and goal.turnin then
-            lines[#lines + 1] = `|cff66ff73Turn in:|r {goal.turnin}`
-        elseif st == "missing" and goal.pickup then
-            lines[#lines + 1] = `|cffffd100Pick up:|r {goal.pickup}`
-        end
-        local effort = st ~= "done" and effortText(goal) or nil
-        if effort then lines[#lines + 1] = `|cffb0b8c8{effort}|r` end
-        local g = app.current()
-        if st ~= "done" and g and stepSync(g, goal) then lines[#lines + 1] = `|cffff9933{SYNC_TEXT}|r` end
-        if st ~= "done" and goal.tip then lines[#lines + 1] = `|cff8890a0{goal.tip}|r` end
-
-        local h = 30
-        if #lines > 0 then
-            self.body:SetText(table.concat(lines, "\n"))
-            self.body:Show()
-            h = 28 + self.body:GetStringHeight() + 10
-        else
-            self.body:Hide()
-        end
-        self:SetAlpha(st == "done" and 0.6 or 1)
-        self:SetHeight(h)
-        self:Show()
-        return h
-    end
-end
 
 -- ---------------------------------------------------------------------------
 -- The guide menu
@@ -249,11 +146,11 @@ class GuideWindow extends Frame
     activeRows: ActiveRow[]     -- its rows
     scroll: StepList            -- the step list
     rows: StepRow[]             -- its rows
-    gscroll: ScrollFrame
-    gchild: Frame
-    cards: GoalCard[] = {}
-    banner: Frame
+    checklist: ChecklistView    -- a checklist's banner and quest cards
+    banner: Frame               -- (its parts, as the window's own fields)
     bannerText: FontString
+    gscroll: ScrollFrame
+    cards: GoalCard[]
     shownStep: number? = nil
     dragging: boolean = false
 
@@ -336,25 +233,10 @@ class GuideWindow extends Frame
         self.scroll = StepList.new(self)
         self.rows = self.scroll.rows
 
-        -- what to do right now (the last reminder) and what to hand in before you leave
-        self.banner = CreateFrame("Frame", nil, self)
-        enableLinks(self.banner)
-        self.banner:SetPoint("TOPLEFT", PAD, -50)
-        self.banner:SetPoint("RIGHT", self, "RIGHT", -PAD, 0)
-        local blook = Flat.new(self.banner)
-        blook:color({ 0.35, 0.22, 0.02, 0.9 }, { 1, 0.82, 0, 1 })
-        self.bannerText = self.banner:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-        self.bannerText:SetPoint("TOPLEFT", 8, -7)
-        self.bannerText:SetJustifyH("LEFT")
-        self.bannerText:SetWordWrap(true)
-        self.banner:Hide()
-
-        self.gscroll = CreateFrame("ScrollFrame", nil, self, "UIPanelScrollFrameTemplate")
-        self.gscroll:SetPoint("TOPLEFT", PAD, -50)
-        self.gchild = CreateFrame("Frame", nil, self.gscroll)
-        self.gchild:SetWidth(LIST_W)
-        self.gchild:SetHeight(1)
-        self.gscroll:SetScrollChild(self.gchild)
+        local checklist = ChecklistView.new(self)
+        self.checklist = checklist
+        self.banner, self.bannerText, self.gscroll, self.cards =
+            checklist.banner, checklist.bannerText, checklist.gscroll, checklist.cards
     end
 
     @script("OnDragStart")
@@ -396,108 +278,13 @@ class GuideWindow extends Frame
         self.activePanel:Hide()
         self.scroll:Hide()
         placeChips(nil)     -- the card's name links are secure buttons on UIParent: hiding the card leaves them
-        local order: { Goal } = {}
-        local states: { GoalState } = {}
-        local counts = { ready = 0, active = 0, missing = 0, done = 0 }
-        -- the room you're in first, then the rest still open, then what's done (goals that don't
-        -- apply to this character are left out)
-        for pass = 1, 3 do
-            for _, goal in ipairs(g.goals ?? {}) do
-                if not applies(goal) then continue end
-                local st = goalState(goal)
-                if pass == 1 then counts[st] += 1 end
-                local here = isHere(goal.rooms)
-                local fits = (pass == 1 and st ~= "done" and here) or (pass == 2 and st ~= "done" and not here)
-                    or (pass == 3 and st == "done")
-                if fits then
-                    order[#order + 1] = goal
-                    states[#states + 1] = st
-                end
-            end
-        end
-        local parts: string[] = {}
-        if counts.ready > 0 then parts[#parts + 1] = `|cff66ff73{counts.ready} to turn in|r` end
-        if counts.active > 0 then parts[#parts + 1] = `{counts.active} in progress` end
-        if counts.missing > 0 then parts[#parts + 1] = `|cffffd100{counts.missing} to pick up|r` end
-        if counts.done > 0 then parts[#parts + 1] = `{counts.done} done` end
-        self.sub:SetText(table.concat(parts, "  ·  "))
-
-        -- the quest to act on right now with an item or a target: this room's first, then any
-        local titem: number? = nil
-        local tnames: string[]? = nil
-        local tgoal: Goal? = nil
-        for i, goal in ipairs(order) do
-            local item = goal.useItem
-            if item and itemCount(item) == 0 then item = nil end
-            local names = goal.targets
-            if names and #names == 0 then names = nil end
-            if states[i] == "active" and (item or names) then
-                tgoal, titem, tnames = goal, item, names
-                break
-            end
-        end
-        local lines: string[] = {}
-        local actTitle = tgoal and questTitle(tgoal.quest, tgoal.title) or nil
-        local actSaid = false
-        for _, a in ipairs(currentAlerts()) do
-            lines[#lines + 1] = `|cffffd100NOW|r  {a.title}: {a.text}`
-            if a.title == actTitle then actSaid = true end
-        end
-        -- the quest the buttons are for, unless a fresh alert already says what to do
-        if tgoal and not actSaid then
-            local what: string[] = {}
-            if tnames then what[#what + 1] = `target {table.concat(tnames, " / ")}` end
-            if titem then what[#what + 1] = `use {itemName(titem, nil)}` end
-            table.insert(lines, 1, `|cff59c7ff{actTitle}|r: {table.concat(what, ", then ")} (buttons)`)
-        end
-        if IsInInstance() then
-            for _, h in ipairs(insideHandins()) do lines[#lines + 1] = `|cff66ff73Hand in before you leave:|r {h}` end
-        end
-        local top = 50
-        if #lines > 0 then
-            local btnRoom = (titem and 36 or 0) + (tnames and 36 or 0)
-            self.bannerText:SetWidth(W - 2 * PAD - 16 - btnRoom)
-            self.bannerText:SetText(linkQuests(table.concat(lines, "\n"), g))
-            self.banner:Show()
-            local bh = math.ceil(self.bannerText:GetStringHeight()) + 14
-            if btnRoom > 0 then bh = math.max(bh, 38) end
-            self.banner:SetHeight(bh)
-            top += bh + 6
-        else
-            self.banner:Hide()
-        end
-        self.gscroll:ClearAllPoints()
-        self.gscroll:SetPoint("TOPLEFT", PAD, -top)
-
-        local y = 0
-        for i, goal in ipairs(order) do
-            local c = self.cards[i]
-            if not c then
-                c = GoalCard.new(self.gchild)
-                self.cards[i] = c
-            end
-            local h = c:show(goal, states[i])
-            c:ClearAllPoints()
-            c:SetPoint("TOPLEFT", self.gchild, "TOPLEFT", 0, -y)
-            c:SetPoint("RIGHT", self.gchild, "RIGHT")
-            y += h + 6
-        end
-        for i = #order + 1, #self.cards do self.cards[i]:Hide() end
-        local listH = math.max(30, y - 6)
-        self.gchild:SetHeight(listH)
-        local viewH = db.compact and math.min(listH, 160) or math.min(listH, GOALS_MAX_H)
-        self.gscroll:SetSize(LIST_W, viewH)
-        self.gscroll:Show()
-        self:SetHeight(top + viewH + PAD)
-        -- the buttons sit in the banner, which never scrolls: always on screen, inside the window
-        local anchor = (titem or tnames) and self.banner or nil
-        useButton():setItem(titem, anchor, 6)
-        targetButton():setTargets(tnames, anchor, 0, titem and 36 or 6)
+        local sub, h = self.checklist:show(g)
+        self.sub:SetText(sub)
+        self:SetHeight(h)
     end
 
     function renderSteps(g: Guide)
-        self.gscroll:Hide()
-        self.banner:Hide()
+        self.checklist:hide()
         local p = progress(g)
         local steps = g.steps ?? {}
         -- the steps to list: travel Mapzeroth plans itself is left out, and so are steps that
@@ -545,8 +332,7 @@ class GuideWindow extends Frame
             self.card:Hide()
             self.activePanel:Hide()
             self.scroll:Hide()
-            self.gscroll:Hide()
-            self.banner:Hide()
+            self.checklist:hide()
             useButton():setItem(nil, nil)
             targetButton():setTargets(nil, nil, 0)
             placeChips(nil)
