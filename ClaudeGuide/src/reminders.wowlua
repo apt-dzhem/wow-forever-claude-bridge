@@ -7,7 +7,7 @@ import type Goal, Reminder, ReminderTrigger from "/types"
 import goalState from "/progress"
 import type GoalState from "/progress"
 import itemCount, objDone, questTitle from "/quest"
-import applies from "/conditions"
+import applies, lowerText as plain from "/conditions"
 import event, unitEvent from "wowlua:events"
 import print from "wowlua:log"
 import after from "wowlua:timer"
@@ -62,11 +62,6 @@ export function nagHandins(force: boolean?)
     if not force and GetTime() - lastHandinNag < 60 then return end
     lastHandinNag = GetTime()
     shout("Before you leave", "hand in " .. table.concat(list, "; "), false)
-end
-
-local function plain(name: any): string?
-    if type(name) ~= "string" or issecretvalue(name) then return nil end
-    return string.lower(name)
 end
 
 export function remind(kind: ReminderTrigger, name: any)

@@ -121,7 +121,7 @@ end
 
 local indexes: { [Guide]: GuideQuests } = setmetatable({}, { __mode = "k" })
 
-export function goldNames(text: string): string[]
+local function goldNames(text: string): string[]
     local out: string[] = {}
     for name in string.gmatch(text, GOLD_SPAN) do out[#out + 1] = name end
     return out
@@ -168,7 +168,7 @@ end
 -- the quest a gold name in a text is: by the guide's own steps, by the quest log, or `default`
 -- when the text names only that one; and whether the name is surely that quest's title (not just
 -- the step's one gold word, which can be an item: "Collect |cffffd100tusks|r")
-export function resolve(name: string, g: Guide?, default: number?, alone: boolean): (number?, boolean)
+local function resolve(name: string, g: Guide?, default: number?, alone: boolean): (number?, boolean)
     local idx = g and guideQuests(g).byName or {}
     local q = idx[name] ?? logQuest(name)
     if q then return q, true end
@@ -177,6 +177,21 @@ export function resolve(name: string, g: Guide?, default: number?, alone: boolea
         return default, title == name
     end
     return nil, false
+end
+
+-- `text` with each gold name it can tie to a quest (resolve; `default` when it names only one)
+-- replaced by what `fn` makes of it, or left as it is when `fn` gives nil. A gold link stays.
+export function mapGoldQuests(text: string, g: Guide?, default: number?,
+                              fn: (name: string, q: number, sure: boolean) -> string?): string
+    if not string.find(text, "|cffffd100", 1, true) then return text end
+    local one = #goldNames(text) == 1
+    local out = string.gsub(text, GOLD_SPAN, function(name: string): string?
+        if string.find(name, "|H", 1, true) then return nil end
+        local q, sure = resolve(name, g, default, one)
+        if not q then return nil end
+        return fn(name, q, sure)
+    end)
+    return out
 end
 
 -- the quest a step is about: its own, or the one quest its onlyIf waits on (an "Abandon X" step)

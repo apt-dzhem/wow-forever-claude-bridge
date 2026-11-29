@@ -48,6 +48,12 @@ export function objectives(id: number): QuestObjectiveInfo[]
     return out
 end
 
+-- an objective's count as "3/8", or nil for one without a count
+export function countText(o: { numFulfilled?: number, numRequired?: number }): string?
+    if (o.numRequired ?? 0) == 0 then return nil end
+    return `{o.numFulfilled ?? 0}/{o.numRequired}`
+end
+
 export function objDone(id: number, index: number): boolean
     local o = objectives(id)[index]
     return o ~= nil and o.finished == true

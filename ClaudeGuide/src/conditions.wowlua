@@ -30,8 +30,14 @@ local function ready(id: number): boolean
     return onQuest(id) and questComplete(id)
 end
 
+-- a name or text the game gave, lowercased, or nil when it isn't a readable string (a secret)
+export function lowerText(v: any): string?
+    if type(v) ~= "string" or issecretvalue(v) then return nil end
+    return string.lower(v)
+end
+
 local function named(name: any, want: string): boolean
-    return type(name) == "string" and not issecretvalue(name) and string.lower(name) == want
+    return lowerText(name) == want
 end
 
 -- the zone, subzone or map you're in has this name (any case), or this uiMapID

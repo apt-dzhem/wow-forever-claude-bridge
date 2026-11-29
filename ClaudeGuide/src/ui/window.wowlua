@@ -3,15 +3,15 @@ import db from "/db"
 import type Guide, Step, Goal, StepPart from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT, CROSS from "/progress"
+import progress, stepDone, skipped, tracked, partDone, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, bagLine, handedOver, CHECK, WAIT, CROSS from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
-import effective, groupLeft, target, mapName, pin, activeSteps, heading from "/nav"
+import effective, groupLeft, target, mapName, pin, activeSteps, heading, spawnsAPI, spawnCount, uniqueMob from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
-import onQuest, objectives, itemCount, itemName, questTitle, questComplete from "/quest"
+import onQuest, objectives, itemCount, itemName, questTitle, questComplete, countText from "/quest"
 import counting from "/kills"
-import ACCENT, DONE_ICON, KINDS, STATES, Flat, FlatButton, IconButton, setTex, setIcon, DUNGEON_ATLAS, DUNGEON_FILE from "./style"
+import ACCENT, DONE_ICON, KINDS, STATES, Flat, FlatButton, IconButton, setTex, setStepIcon, cardChrome from "./style"
 
 import useButton from "./useitem"
 import targetButton, placeChips, chipWidth, measurer, followChips, commonPrefix, CHIP_HEIGHT from "./targetbtn"
@@ -77,6 +77,15 @@ end
 -- Step list rows
 -- ---------------------------------------------------------------------------
 
+-- a step's text and note in the tooltip, and `extra` under them
+local function stepTip(owner: Frame, s: Step, extra: string?)
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:AddLine(s.text, 1, 1, 1, true)
+    if s.note then GameTooltip:AddLine(s.note, 0.7, 0.7, 0.75, true) end
+    if extra then GameTooltip:AddLine(extra, 0.55, 0.85, 1, true) end
+    GameTooltip:Show()
+end
+
 -- One of the other active steps under the main card: its kind, text, live count and distance;
 -- a click makes it the main step (app.focus) without moving the guide's place.
 const ACTIVE_ROW_H = 18
@@ -111,7 +120,7 @@ class ActiveRow extends Button
 
     function show(s: Step, i: number, info: string)
         self.index = i
-        if isDungeon(stepQuest(s)) then setIcon(self.icon, DUNGEON_ATLAS, DUNGEON_FILE) else setTex(self.icon, KINDS[s.kind].icon) end
+        setStepIcon(self.icon, s)
         self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
         self.info:SetText(info)
         self:Show()
@@ -129,12 +138,7 @@ class ActiveRow extends Button
     function tip()
         local g = app.current()
         local s = g and (g.steps ?? {})[self.index]
-        if not s then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine(s.text, 1, 1, 1, true)
-        if s.note then GameTooltip:AddLine(s.note, 0.7, 0.7, 0.75, true) end
-        GameTooltip:AddLine("Click: make this the main step (the guide keeps its place).", 0.55, 0.85, 1, true)
-        GameTooltip:Show()
+        if s then stepTip(self, s, "Click: make this the main step (the guide keeps its place).") end
     end
 
     @script("OnLeave")
@@ -148,7 +152,8 @@ local function shortProgress(s: Step): string
     local q = s.quest
     if q and s.obj and onQuest(q) then
         local o = objectives(q)[s.obj]
-        if o and (o.numRequired ?? 0) > 0 then return `{o.numFulfilled ?? 0}/{o.numRequired}` end
+        local count = o and countText(o)
+        if count then return count end
     end
     if s.item then return `{itemCount(s.item)}/{s.count ?? 1}` end
     if q and onQuest(q) then
@@ -222,13 +227,7 @@ class StepRow extends Button
         local g = app.current()
         local s = g and (g.steps ?? {})[self.index]
         if not s then return end
-        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:AddLine(s.text, 1, 1, 1, true)
-        if s.note then GameTooltip:AddLine(s.note, 0.7, 0.7, 0.75, true) end
-        if s.map and s.x and s.y then
-            GameTooltip:AddLine(string.format("%s  %.1f, %.1f", mapName(s.map), s.x, s.y), 0.55, 0.85, 1)
-        end
-        GameTooltip:Show()
+        stepTip(self, s, (s.map and s.x and s.y) and string.format("%s  %.1f, %.1f", mapName(s.map), s.x, s.y) or nil)
     end
 
     @script("OnLeave")
@@ -245,13 +244,7 @@ class StepRow extends Button
         self:SetPoint("RIGHT", self:GetParent() :: any, "RIGHT")
         self.num:SetText(tostring(slot))
         local skip = done and skippedIt == true
-        if done and not skip then
-            setTex(self.icon, DONE_ICON)
-        elseif isDungeon(stepQuest(s)) then
-            setIcon(self.icon, DUNGEON_ATLAS, DUNGEON_FILE)
-        else
-            setTex(self.icon, KINDS[s.kind].icon)
-        end
+        if done and not skip then setTex(self.icon, DONE_ICON) else setStepIcon(self.icon, s) end
         self.icon:SetDesaturated(skip)
         self.icon:SetAlpha(skip and 0.5 or 1)
         self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
@@ -268,7 +261,6 @@ end
 
 class GoalCard extends Button
     goal: Goal?
-    look: Flat
     accent: Texture
     icon: Texture
     state: FontString
@@ -277,12 +269,7 @@ class GoalCard extends Button
 
     constructor(parent: Frame)
         super(nil, parent)
-        self.look = Flat.new(self)
-        self.look:color({ 0.1, 0.12, 0.16, 1 }, { 0.2, 0.23, 0.28, 1 })
-        self.accent = self:CreateTexture(nil, "ARTWORK")
-        self.accent:SetPoint("TOPLEFT", 1, -1)
-        self.accent:SetPoint("BOTTOMLEFT", 1, 1)
-        self.accent:SetWidth(3)
+        self.accent = cardChrome(self)
         self.icon = self:CreateTexture(nil, "ARTWORK")
         self.icon:SetSize(14, 14)
         self.icon:SetPoint("TOPLEFT", 10, -8)
@@ -336,8 +323,7 @@ class GoalCard extends Button
             for _, l in ipairs(objectiveLines(goal.quest)) do lines[#lines + 1] = l end
         end
         for _, it in ipairs(st == "ready" and {} or (goal.items ?? {})) do   -- once ready, the helper items don't matter
-            local have, need = itemCount(it.id), it.count ?? 1
-            lines[#lines + 1] = `{have >= need and CHECK or WAIT}{itemName(it.id, it.name)}: {have}/{need} |cff8890a0(bags)|r`
+            lines[#lines + 1] = bagLine(it.id, it.count ?? 1, it.name)
         end
         if st == "ready" and goal.turnin then
             lines[#lines + 1] = `|cff66ff73Turn in:|r {goal.turnin}`
@@ -520,9 +506,8 @@ local function togetherLines(g: Guide, ei: number): LineSpec[]
                 local q = o.quest
                 if q and o.obj and onQuest(q) then
                     local ob = objectives(q)[o.obj]
-                    if ob and (ob.numRequired ?? 0) > 0 then
-                        parts[#parts + 1] = `|cffffffff{ob.numFulfilled ?? 0}/{ob.numRequired}|r`
-                    end
+                    local count = ob and countText(ob)
+                    if count then parts[#parts + 1] = `|cffffffff{count}|r` end
                 end
                 if o.item then parts[#parts + 1] = `|cffffffff{itemCount(o.item)}/{o.count ?? 1}|r` end
                 if counting(o) then
@@ -585,9 +570,8 @@ local function partLine(s: Step, part: StepPart): string
         elseif not questComplete(q) then
             local left: string[] = {}
             for _, o in ipairs(objectives(q)) do
-                if not o.finished and (o.numRequired ?? 0) > 0 then
-                    left[#left + 1] = `{o.numFulfilled ?? 0}/{o.numRequired}`
-                end
+                local count = not o.finished and countText(o)
+                if count then left[#left + 1] = count end
             end
             why = #left > 0 and `not finished: {table.concat(left, ", ")}` or "not finished"
         end
@@ -613,21 +597,9 @@ local function objectiveSpecs(s: Step): LineSpec[]
         end
     end
     if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
-        for i, o in ipairs(objectives(s.quest)) do
-            local text = o.text ?? ""
-            if o.finished then
-                out[#out + 1] = { text = `{CHECK}|cff8890a0{text}|r`, quest = s.quest }
-            elseif s.obj == i then
-                out[#out + 1] = { text = `{WAIT}|cffffffff{text}|r`, quest = s.quest }
-            else
-                out[#out + 1] = { text = WAIT .. text, quest = s.quest }
-            end
-        end
+        for _, line in ipairs(objectiveLines(s.quest, s.obj)) do out[#out + 1] = { text = line, quest = s.quest } end
     end
-    if s.item then
-        local have, need = itemCount(s.item), s.count ?? 1
-        out[#out + 1] = { text = `{have >= need and CHECK or WAIT}{itemName(s.item, s.itemName)}: {have}/{need} |cff8890a0(bags)|r` }
-    end
+    if s.item then out[#out + 1] = { text = bagLine(s.item, s.count ?? 1, s.itemName) } end
     return out
 end
 
@@ -671,42 +643,6 @@ local function openColor(text: string): string
     return code
 end
 
--- MobSpawns (another addon in this repo), when it's loaded
-local function spawnsAPI(): any
-    return (_G :: any).MobSpawnsAPI
-end
-
-local spawnCounts: { [string]: number } = {}
-
--- how many spawn points MobSpawns knows for a mob (asked once per name)
-local function spawnCount(mob: string): number
-    local n = spawnCounts[mob]
-    if n == nil then
-        local api = spawnsAPI()
-        n = (api and api.count) and api.count(mob) or 0
-        -- none (yet): QuestieDB may still be loading, so ask again next time
-        if (n :: number) > 0 then spawnCounts[mob] = n end
-    end
-    return n :: number
-end
-
--- A step about killing one unique enemy (a named or rare mob: one kill, at a handful of spawn
--- points): its name, for the Spawn button. That's the step's target its text names ("Kill Andre
--- Firebeard", with the pirates on the way as targets too). NPCs you talk to and kill steps for
--- common mobs get none.
-const UNIQUE_SPAWNS = 15
-local function uniqueMob(s: Step): string?
-    if s.kind == "accept" or s.kind == "turnin" or s.kind == "fly" or s.kills ~= 1 then return nil end
-    if not (s.targets and spawnsAPI()) then return nil end
-    for _, mob in ipairs(s.targets) do
-        if #s.targets == 1 or string.find(s.text, mob, 1, true) then
-            local n = spawnCount(mob)
-            if n > 0 and n <= UNIQUE_SPAWNS then return mob end
-        end
-    end
-    return nil
-end
-
 class StepCard extends Frame
     accent: Texture
     icon: Texture
@@ -736,12 +672,7 @@ class StepCard extends Frame
 
     constructor(parent: Frame)
         super(nil, parent)
-        local look = Flat.new(self)
-        look:color({ 0.1, 0.12, 0.16, 1 }, { 0.2, 0.23, 0.28, 1 })
-        self.accent = self:CreateTexture(nil, "ARTWORK")
-        self.accent:SetPoint("TOPLEFT", 1, -1)
-        self.accent:SetPoint("BOTTOMLEFT", 1, 1)
-        self.accent:SetWidth(3)
+        self.accent = cardChrome(self)
         self.icon = self:CreateTexture(nil, "ARTWORK")
         self.icon:SetSize(16, 16)
         self.icon:SetPoint("TOPLEFT", 12, -10)
@@ -991,11 +922,11 @@ class StepCard extends Frame
             local k = KINDS[s.kind]
             self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
             local sq = stepQuest(s)
-            local dungeon = isDungeon(sq)
+            local dungeon = false
             for _, part in ipairs(s.parts ?? {}) do
                 if isDungeon(part.quest) then dungeon = true end
             end
-            if dungeon then setIcon(self.icon, DUNGEON_ATLAS, DUNGEON_FILE) else setTex(self.icon, k.icon) end
+            setStepIcon(self.icon, s, dungeon)
             local left = groupLeft(g, ei)
             local any = left > 1 and `  ·  |cffb0b8c8{left} at once|r` or ""
             if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8{#s.spots} spots|r` end

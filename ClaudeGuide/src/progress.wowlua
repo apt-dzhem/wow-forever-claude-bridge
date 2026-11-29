@@ -2,7 +2,7 @@
 import db from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart from "/types"
-import questDone, onQuest, questComplete, objectives, objDone, itemCount from "/quest"
+import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
 import applies from "/conditions"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
@@ -278,6 +278,13 @@ export function objectiveLines(questID: number, highlight: number?): string[]
         end
     end
     return out
+end
+
+-- "(tick) Item name: 2/5 (bags)": what the bags hold of `need` of item `id` (`fallback`: its name
+-- until the client has it)
+export function bagLine(id: number, need: number, fallback: string?): string
+    local have = itemCount(id)
+    return `{have >= need and CHECK or WAIT}{itemName(id, fallback)}: {have}/{need} |cff8890a0(bags)|r`
 end
 
 -- a one-time guide that's finished: hidden from the lists and closed

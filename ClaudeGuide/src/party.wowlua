@@ -16,7 +16,7 @@ import render from "/ui/window"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 import print from "wowlua:log"
-import goldNames, resolve, stepQuest, chatQuestLink, chatItemLink, plainText as plain from "/questinfo"
+import mapGoldQuests, stepQuest, chatQuestLink, chatItemLink, plainText as plain from "/questinfo"
 
 const SHARE_GAP = 10
 const MAX_LINE = 255
@@ -36,10 +36,8 @@ end
 -- `text` for chat: its gold quest names as the game's quest links, everything else plain
 local function chatText(text: string, g: Guide?, default: number?): string
     local links: string[] = {}
-    local one = #goldNames(text) == 1
-    local marked = string.gsub(text, "|cffffd100(.-)|r", function(name: string): string?
-        local q, sure = resolve(name, g, default, one)
-        if not (q and sure) then return nil end   -- a link must carry the quest's own title
+    local marked = mapGoldQuests(text, g, default, function(name: string, q: number, sure: boolean): string?
+        if not sure then return nil end   -- a link must carry the quest's own title
         links[#links + 1] = chatQuestLink(q, name)
         return `\001{#links}\002`
     end)
