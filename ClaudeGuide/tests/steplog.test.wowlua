@@ -65,9 +65,9 @@ local function together()
     w.onQuest[9201] = true
     w.objectives[9201] = {
         { text = "3/10 Bandit slain", finished = false, numFulfilled = 3, numRequired = 10 },
-        { text = "10/10 Thief slain", finished = true, numFulfilled = 10, numRequired = 10 },
+        { text = "5/10 Thief slain", finished = false, numFulfilled = 5, numRequired = 10 },
     }
-    w.bags[9202] = 2
+    w.bags[9202] = 5
     app.select("test-together", true)
     mock.waitFrames(2)
     local card = _G.ClaudeGuideFrame.card
@@ -79,15 +79,16 @@ local function together()
     end
     local all = table.concat(texts, "\n")
     expect(all).toContain("At the same time:")
-    expect(all).toContain("Collect 5 Water Pouches  ·  |cffffffff2/5|r")
-    expect(all).toContain("|cff8890a0Justice: Thief|r")          -- done: ticked and greyed
+    expect(all).toContain("|cff8890a0Collect 5 Water Pouches|r")   -- done: ticked and greyed
+    expect(all).toContain("Justice: Thief  ·  |cffffffff5/10|r")
     expect(card.kind:GetText()).toContain("2 at once, any order")
-    -- the mob in an objective line is the link: "3/10 [Bandit] slain", no separate Target: row
+    -- two mobs with their own kill counts: each name in its line is the link, "3/10 [Bandit] slain"
     expect(all).toContain("|cffffffff3/10 [link]|cffffffff slain|r")
+    expect(all).toContain("5/10 [link] slain")
     expect(card.chipRow).never.toBeShown()
-    expect(#card.spots).toBe(1)
-    expect(card.spots[1].name).toBe("Bandit")
+    expect(#card.spots).toBe(2)
     expect(_G.ClaudeGuideTargetChip1).toBeShown()
+    expect(_G.ClaudeGuideTargetChip2).toBeShown()
     expect(_G.ClaudeGuideTarget).never.toBeShown()              -- nor the big button
     mock.screenshot("together", _G.ClaudeGuideFrame)
     table.remove(guides)

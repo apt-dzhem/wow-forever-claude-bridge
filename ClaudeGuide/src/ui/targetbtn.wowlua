@@ -20,12 +20,15 @@ markButton:SetAttribute("action", "set")
 markButton:SetAttribute("marker", 7)             -- the cross
 markButton:Hide()
 
--- The macro of a target button: drop the current target, look for the mobs by exact name, mark
--- only what that found (a living unit), and if nothing was found take the old target back, so a
+-- The macro of a target button: drop the current target, look for the mobs by exact name (the
+-- first one found wins), mark only what that found (a living unit), and if nothing was found take the old target back, so a
 -- click while the mob isn't around never puts the cross on whatever you had targeted.
 export function targetMacro(names: string[]): string
     local lines = { "/cleartarget" }
-    for _, n in ipairs(names) do lines[#lines + 1] = "/targetexact " .. n end
+    -- the first of them that's around: later lines only look while nothing is targeted yet
+    for i, n in ipairs(names) do
+        lines[#lines + 1] = i == 1 and ("/targetexact " .. n) or ("/targetexact [noexists] " .. n)
+    end
     lines[#lines + 1] = "/click [exists,nodead] ClaudeGuideMark"
     lines[#lines + 1] = "/targetlasttarget [noexists]"
     return table.concat(lines, "\n")
@@ -132,7 +135,7 @@ end
 -- ---------------------------------------------------------------------------
 
 const CHIP_H = 18
-const CHIP_GAP = 10
+const CHIP_GAP = 8
 const LINK = { 1, 0.55, 0.45 }
 const LINK_HOVER = { 1, 1, 1 }
 
@@ -144,6 +147,7 @@ export class TargetChip extends Button
     look: Flat
     anchor: Frame? = nil
     x: number = 0
+    y: number = 0               -- pixels down from the anchor's top (a wrapped row of links)
 
     constructor(i: number)
         super(`ClaudeGuideTargetChip{i}`, UIParent, "SecureActionButtonTemplate")
@@ -210,7 +214,7 @@ export class TargetChip extends Button
         end
         local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
         self:ClearAllPoints()
-        self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (left + self.x) * scale, top * scale)
+        self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (left + self.x) * scale, (top - self.y) * scale)
         self:SetFrameStrata(anchor:GetFrameStrata())
         self:SetFrameLevel(anchor:GetFrameLevel() + 10)
         self:SetAlpha(1)
@@ -229,13 +233,16 @@ end
 
 const chips: TargetChip[] = {}
 
--- Where one clickable name goes: `x` pixels across `anchor` (a row on the card, CHIP_H high),
--- `width` wide (its natural width by default).
+-- Where one clickable name goes: `x` pixels across and `y` down from `anchor`'s top-left (a row on
+-- the card, CHIP_H high), `width` wide (its natural width by default), showing `label` (the name by
+-- default; a shorter text when the row says the shared part once).
 export interface ChipSpot
     name: string
     anchor: Frame
     x: number
+    y?: number
     width?: number
+    label?: string
 end
 
 -- the width a name's link takes, measured with `fs` (a FontString in GameFontHighlightSmall)
@@ -252,9 +259,9 @@ export function placeChips(spots: ChipSpot[]?)
         local sp = (spots :: ChipSpot[])[i]
         chips[i] = chips[i] ?? TargetChip.new(i)
         local chip = chips[i]
-        local natural = chip:fit(sp.name)
+        local natural = chip:fit(sp.label ?? sp.name)
         chip.mob = sp.name
-        chip.anchor, chip.x = sp.anchor, sp.x
+        chip.anchor, chip.x, chip.y = sp.anchor, sp.x, sp.y ?? 0
         chip:SetWidth(sp.width ?? natural)
         chip:SetAttribute("macrotext", targetMacro({ sp.name }))
     end
@@ -296,6 +303,45 @@ export function rowSpots(names: string[]?, anchor: Frame?, startX: number?): Chi
         x += w + CHIP_GAP
     end
     return out
+end
+
+-- The words all of `names` start with ("Centipaar " for Centipaar Wasp, Centipaar Stinger, ...),
+-- when there are two or more and each has more after it; "" otherwise.
+export function commonPrefix(names: string[]): string
+    if #names < 2 then return "" end
+    local first = names[1]
+    local best = ""
+    local i = 1
+    while true do
+        local sp = string.find(first, " ", i, true)
+        if not sp then break end
+        local cand = string.sub(first, 1, sp)
+        for _, n in ipairs(names) do
+            if string.sub(n, 1, #cand) ~= cand or #n <= #cand then return best end
+        end
+        best, i = cand, sp + 1
+    end
+    return best
+end
+
+-- `names` (shown as `labels`) as links across `anchor` from `startX`, `width` wide, wrapping onto
+-- more rows (starting at `indent`) instead of squeezing them. Returns the spots and the height.
+export function flowSpots(names: string[], labels: string[], anchor: Frame, width: number,
+                          startX: number, indent: number): (ChipSpot[], number)
+    local out: ChipSpot[] = {}
+    local measure = measurer()
+    local x, y = startX, 0
+    for i, name in ipairs(names) do
+        local label = labels[i] ?? name
+        local w = chipWidth(measure, label)
+        if x > indent and x + w > width then
+            x, y = indent, y + CHIP_H + 2
+        end
+        w = math.min(w, width - x)
+        out[#out + 1] = { name = name, label = label, anchor = anchor, x = x, y = y, width = w }
+        x += w + CHIP_GAP
+    end
+    return out, y + CHIP_H
 end
 
 local measureFs: FontString? = nil
