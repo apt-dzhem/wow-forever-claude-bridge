@@ -4,7 +4,7 @@
 -- next time the guide looks.
 import db from "/db"
 import type Cond from "/types"
-import questDone, onQuest, questComplete from "/quest"
+import questDone, onQuest, questComplete, itemCount from "/quest"
 
 -- Anything that can be limited this way: a Step or a Goal.
 export interface Gated
@@ -29,12 +29,33 @@ local function ready(id: number): boolean
     return onQuest(id) and questComplete(id)
 end
 
+local function named(name: any, want: string): boolean
+    return type(name) == "string" and not issecretvalue(name) and string.lower(name) == want
+end
+
+-- the zone, subzone or map you're in has this name (any case), or this uiMapID
+export function inZone(zone: string): boolean
+    local want = string.lower(zone)
+    if named(GetRealZoneText(), want) or named(GetSubZoneText(), want) or named(GetMinimapZoneText(), want) then
+        return true
+    end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map then return false end
+    if tostring(map) == want then return true end
+    local info = C_Map.GetMapInfo(map)
+    return info ~= nil and named(info.name, want)
+end
+
 export function holds(c: Cond): boolean
     if c.minLevel or c.maxLevel then
         local lvl = UnitLevel("player")
         if c.minLevel and lvl < c.minLevel then return false end
         if c.maxLevel and lvl > c.maxLevel then return false end
     end
+    if c.hasItem and itemCount(c.hasItem) == 0 then return false end
+    if c.noItem and itemCount(c.noItem) > 0 then return false end
+    if c.zone and not inZone(c.zone) then return false end
+    if c.notZone and inZone(c.notZone) then return false end
     return each(c.onQuest, onQuest) and each(c.done, questDone) and each(c.notDone, notDone)
         and each(c.ready, ready)
 end

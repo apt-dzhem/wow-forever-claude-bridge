@@ -174,6 +174,35 @@ local function condAll()
     expect(applies({ classes = { "DRUID" }, onlyIf = { onQuest = { 101 } } })).toBe(true)
 end
 
+local zoneName, subName = "Tanaris", "Gadgetzan"
+
+local function inTanaris()
+    mock.fake("GetRealZoneText", function() return zoneName end)
+    mock.fake("GetSubZoneText", function() return subName end)
+    mock.fake("GetMinimapZoneText", function() return subName end)
+end
+
+@test("onlyIf.zone and onlyIf.notZone: the zone, subzone or map you're in, by name or uiMapID")
+local function condZone()
+    inTanaris()
+    expect(holds({ zone = "Tanaris" })).toBe(true)
+    expect(holds({ zone = "gadgetzan" })).toBe(true)          -- a subzone, any case
+    expect(holds({ zone = "2652" })).toBe(true)               -- the map you're on (fakeWorld's)
+    expect(holds({ zone = "Shen'dralas" })).toBe(true)        -- ...and its name
+    expect(holds({ zone = "Orgrimmar" })).toBe(false)
+    expect(holds({ notZone = "Tanaris" })).toBe(false)
+    expect(holds({ notZone = "Orgrimmar" })).toBe(true)
+end
+
+@test("onlyIf.hasItem and onlyIf.noItem: the item is in the bags, or isn't")
+local function condItem()
+    expect(holds({ hasItem = 901 })).toBe(false)
+    expect(holds({ noItem = 901 })).toBe(true)
+    w.bags[901] = 1
+    expect(holds({ hasItem = 901 })).toBe(true)
+    expect(holds({ noItem = 901 })).toBe(false)
+end
+
 -- ---------------------------------------------------------------------------
 -- the current step
 -- ---------------------------------------------------------------------------
@@ -392,6 +421,37 @@ local function levelUp()
     expect(shown(g)).toBe("From 50")
     expect(rowsShown()).toBe(2)
     expect(mock.errors()).toEqual({})
+end
+
+@test("re-checked when the zone or subzone changes: a trip you're already at the end of is skipped")
+local function zoneChange()
+    zoneName, subName = "Tanaris", "Steamwheedle Port"
+    inTanaris()
+    local g = open({ id = "cond-zone", title = "Zone test", steps = {
+        { kind = "do", text = "Ride to Gadgetzan", onlyIf = { notZone = "Gadgetzan" } },
+        { kind = "do", text = "In Gadgetzan" },
+    } })
+    expect(progress(g).cur).toBe(1)
+    subName = "Gadgetzan"
+    mock.fireEvent("ZONE_CHANGED")
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(2)
+    expect(mock.errors()).toEqual({})
+    zoneName, subName = "Tanaris", "Gadgetzan"
+end
+
+@test("re-checked when the bags change")
+local function bagChange()
+    w.bags[902] = 1
+    local g = open({ id = "cond-bags", title = "Bag test", steps = {
+        { kind = "do", text = "Use the item while you have it", onlyIf = { hasItem = 902 } },
+        { kind = "do", text = "After" },
+    } })
+    expect(progress(g).cur).toBe(1)
+    w.bags[902] = nil
+    mock.fireEvent("BAG_UPDATE_DELAYED")
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(2)
 end
 
 -- ---------------------------------------------------------------------------

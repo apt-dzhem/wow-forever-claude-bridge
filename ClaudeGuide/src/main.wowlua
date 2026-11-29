@@ -78,13 +78,13 @@ local function flushEarly()
 end
 
 -- quest, bag, zone and level changes come in bursts: settle, then move the guide on once (a new
--- zone can make travel steps pointless; a quest or a level-up can make steps start or stop
--- applying, Step.onlyIf). The wait also covers UnitLevel still telling the old level during
--- PLAYER_LEVEL_UP.
+-- zone can make travel steps pointless; a quest, an item, a zone or a level-up can make steps
+-- start or stop applying, Step.onlyIf). The wait also covers UnitLevel still telling the old level
+-- during PLAYER_LEVEL_UP.
 local pending = false
 
-@event("QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED_NEW_AREA", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED")
-local function questChanged(_e: "QUEST_ACCEPTED" | "QUEST_TURNED_IN" | "QUEST_REMOVED" | "QUEST_LOG_UPDATE" | "BAG_UPDATE_DELAYED" | "PLAYER_REGEN_ENABLED" | "ZONE_CHANGED_NEW_AREA" | "PLAYER_LEVEL_UP" | "PLAYER_LEVEL_CHANGED", ...: any)
+@event("QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED")
+local function questChanged(_e: "QUEST_ACCEPTED" | "QUEST_TURNED_IN" | "QUEST_REMOVED" | "QUEST_LOG_UPDATE" | "BAG_UPDATE_DELAYED" | "PLAYER_REGEN_ENABLED" | "ZONE_CHANGED_NEW_AREA" | "ZONE_CHANGED" | "ZONE_CHANGED_INDOORS" | "PLAYER_LEVEL_UP" | "PLAYER_LEVEL_CHANGED", ...: any)
     if not db.current or pending then return end
     pending = true
     after(0.5, function()

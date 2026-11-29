@@ -22,6 +22,10 @@ export interface Cond
     ready?: number[]    -- every listed quest is in the log and complete (ready to hand in)
     minLevel?: number   -- character level >= minLevel
     maxLevel?: number   -- character level <= maxLevel
+    zone?: string       -- you're in this zone, subzone or map (its name, or its uiMapID as text)
+    notZone?: string    -- you're not (a trip you can skip when you're already there)
+    hasItem?: number    -- this item is in the bags
+    noItem?: number     -- this item isn't
 end
 
 -- One step of a steps guide. How it finishes on its own:
@@ -38,9 +42,9 @@ end
 -- the arrow, checkpoints and Mapzeroth routes never lead to it, it's left out of the step list
 -- and the progress counts (/cg list), and auto accept/turn-in leaves its quest alone (unless
 -- another step that does apply names the same quest). They're checked again whenever the guide
--- moves on: quest log changes, turn-ins, level-ups and /cg lean. Once the guide has moved past a
--- skipped step it stays passed, even if it applies later; Back or clicking an earlier step brings
--- it back into play. Steps without these fields always apply.
+-- moves on: quest log, zone and bag changes, turn-ins, level-ups and /cg lean. Once the guide has
+-- moved past a skipped step it stays passed, even if it applies later; Back or clicking an earlier
+-- step brings it back into play. Steps without these fields always apply.
 --   { kind = "accept", quest = 12345, classes = { "DRUID" }, text = "Accept the druid quest" }
 --   { kind = "turnin", quest = 23456, onlyIf = { ready = { 23456 } }, text = "Turn in X if it's done" }
 --
