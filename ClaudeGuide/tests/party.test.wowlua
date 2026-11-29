@@ -1,5 +1,6 @@
 -- The party layer: sync quests (Step.sync), sharing to party chat and pushing quests, and party
 -- members' progress (C_QuestLog.IsUnitOnQuest, and addon messages between copies of ClaudeGuide).
+import CHECK, CROSS from "/progress"
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
@@ -285,9 +286,15 @@ end
 -- party progress
 -- ---------------------------------------------------------------------------
 
+-- the party summary and the member cells, as one line
 local function partyLine(): string
-    local t = card().partyText
-    return t:IsShown() and (t:GetText() ?? "") or ""
+    local c = card()
+    local parts: string[] = {}
+    if c.partyText:IsShown() then parts[#parts + 1] = c.partyText:GetText() ?? "" end
+    for _, fs in ipairs(c.memberFs) do
+        if fs:IsShown() then parts[#parts + 1] = fs:GetText() ?? "" end
+    end
+    return table.concat(parts, " | ")
 end
 
 local function tuskProgress(n: number)
@@ -315,8 +322,9 @@ local function memberHasQuest()
     partner("Ally")
     partner("Bea")
     open(shareGuide())
-    expect(partyLine()).toContain("Ally |cffb0b8c8has quest|r")
-    expect(partyLine()).toContain("Bea |cffff6060missing quest|r")
+    expect(partyLine()).toContain(CHECK .. "Ally")
+    expect(partyLine()).toContain(CROSS .. "|cffff6060Bea|r")
+    expect(partyLine()).toContain("1/2  ·  ")
 end
 
 @test("members running ClaudeGuide show their progress from addon messages")
@@ -324,14 +332,14 @@ local function memberProgress()
     tuskProgress(1)
     partner("Ally")
     open(shareGuide())
-    expect(partyLine()).toContain("Ally |cffff6060missing quest|r")   -- no message yet, not on it
+    expect(partyLine()).toContain(CROSS .. "|cffff6060Ally|r")   -- no message yet, not on it
     mock.receiveAddonMessage(PREFIX, "P1;811:a:3/8;812:r:", "PARTY", "Ally")
-    expect(partyLine()).toContain("Ally |cffb0b8c83/8|r")
+    expect(partyLine()).toContain("Ally  |cffb0b8c83/8|r")
     mock.receiveAddonMessage(PREFIX, "P1;811:r:", "PARTY", "Ally-OtherRealm")
-    expect(partyLine()).toContain("Ally |cffb0b8c8ready|r")
+    expect(partyLine()).toContain("Ally  |cffb0b8c8ready|r")
     mock.receiveAddonMessage(PREFIX, "hello there", "PARTY", "Ally")   -- not ours: ignored
     mock.receiveAddonMessage("OtherAddon", "P1;811:d:", "PARTY", "Ally")
-    expect(partyLine()).toContain("Ally |cffb0b8c8ready|r")
+    expect(partyLine()).toContain("Ally  |cffb0b8c8ready|r")
     expect(mock.errors()).toEqual({})
 end
 
@@ -375,4 +383,26 @@ local function sendsProgress()
     mock.fireEvent("QUEST_LOG_UPDATE")
     mock.advanceTime(5)
     expect(#sentProgress(base)).toBe(2)       -- nothing changed: nothing sent
+end
+
+@test("a five-player party lines up in two columns under the buttons")
+local function partyGrid()
+    mock.fake("C_QuestLog.IsUnitOnQuest", function(unit: any, _q: number) return unit ~= "party4" end)
+    tuskProgress(3)
+    for _, n in ipairs({ "Ally", "Bree", "Cael", "Dorn" }) do partner(n) end
+    open(shareGuide())
+    mock.receiveAddonMessage(PREFIX, "P1;811:a:5/8;", "PARTY", "Ally")
+    local c = card()
+    expect(partyLine()).toContain("3/4  ·  ")
+    local shown = 0
+    for _, fs in ipairs(c.memberFs) do
+        if fs:IsShown() then
+            shown += 1
+            expect(fs:GetStringWidth() <= fs:GetWidth() + 1).toBe(true)   -- one line each, nothing cut
+        end
+    end
+    expect(shown).toBe(4)
+    expect(c.memberFs[2]:GetLeft() > c.memberFs[1]:GetRight()).toBe(true)  -- second column
+    expect(math.abs(c.memberFs[3]:GetLeft() - c.memberFs[1]:GetLeft()) < 1).toBe(true)
+    mock.screenshot("party grid", G.ClaudeGuideFrame)
 end

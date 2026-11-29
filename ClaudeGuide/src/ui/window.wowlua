@@ -3,7 +3,7 @@ import db from "/db"
 import type Guide, Step, Goal from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
-import progress, stepDone, skipped, tracked, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT from "/progress"
+import progress, stepDone, skipped, tracked, firstApplicable, goalState, guideProgress, isChecklist, finished, objectiveLines, handedOver, CHECK, WAIT, CROSS from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import type GoalState from "/progress"
@@ -548,7 +548,8 @@ class StepCard extends Frame
     chipRow: Frame              -- where the clickable mob names go (targetbtn.setChips)
     chipCaption: FontString
     bigTarget: string[]? = nil  -- the one mob for the big target button, when no line names it
-    partyText: FontString
+    partyText: FontString       -- the party's summary beside the buttons
+    memberFs: FontString[] = {} -- one per member, two columns
     chatButton: FlatButton      -- the step to party chat
     shareButton: FlatButton     -- push the quest to the party, or open it in the quest log
     shareQuest: number?
@@ -605,9 +606,9 @@ class StepCard extends Frame
         -- chat); with the step's quest in your log, Share: pushed to the party while someone lacks it
         -- and it can be pushed, else opened in your quest log
         self.partyText = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.partyText:SetWidth(TEXT_W - 200)
+        self.partyText:SetWidth(TEXT_W - 180)
         self.partyText:SetJustifyH("LEFT")
-        self.partyText:SetWordWrap(true)
+        self.partyText:SetWordWrap(false)
         self.chatButton = FlatButton.new(self, "Chat", 48, 20)
         self.chatButton:SetScript("OnClick", function() app.shareCurrent() end)
         self.shareButton = FlatButton.new(self, "Share", 52, 20)
@@ -667,23 +668,35 @@ class StepCard extends Frame
         self.chatButton:SetShown(grouped)
         self.shareButton:SetShown(q ~= nil)
         self.spawnButton:SetShown(self.spawnMob ~= nil)
-        local parts: string[] = {}
-        local someoneMissing = false
+        -- each member as a cell: a tick (has it), a red cross (missing it), or their progress
+        local cells: string[] = {}
+        local missing, total = 0, 0
         if grouped then
             for _, m in ipairs(partyStatus(s)) do
-                local color = m.missing and "ff6060" or "b0b8c8"
-                parts[#parts + 1] = `{m.name} |cff{color}{m.text}|r`
-                if m.missing then someoneMissing = true end
+                total += 1
+                if m.missing then
+                    missing += 1
+                    cells[#cells + 1] = `{CROSS}|cffff6060{m.name}|r`
+                elseif m.text == "has quest" then
+                    cells[#cells + 1] = `{CHECK}{m.name}`
+                else
+                    cells[#cells + 1] = `{WAIT}{m.name}  |cffb0b8c8{m.text}|r`
+                end
             end
         end
         self.shareQuest = q
-        self.sharePush = q ~= nil and someoneMissing and canPush(q)
-        self.partyText:SetShown(#parts > 0)
-        if not grouped and not q and not self.spawnMob then return 0 end
+        self.sharePush = q ~= nil and missing > 0 and canPush(q)
+        for k = #cells + 1, #self.memberFs do self.memberFs[k]:Hide() end
+        if not grouped and not q and not self.spawnMob then
+            self.partyText:Hide()
+            return 0
+        end
         -- right to left: Chat, Share, Spawn (the ones that show)
         local right: Frame? = nil
+        local used = 0
         for _, b in ipairs({ self.chatButton, self.shareButton, self.spawnButton }) do
             if b:IsShown() then
+                used += (b:GetWidth() ?? 0) + 6
                 b:ClearAllPoints()
                 if right then
                     b:SetPoint("RIGHT", right, "LEFT", -6, 0)
@@ -693,11 +706,39 @@ class StepCard extends Frame
                 right = b
             end
         end
-        if #parts == 0 then return 8 + 20 end
-        self.partyText:ClearAllPoints()
-        self.partyText:SetPoint("TOPLEFT", 12, -(y + 12))
-        self.partyText:SetText(table.concat(parts, "  ·  "))
-        return 8 + math.max(20, self.partyText:GetStringHeight() + 4)
+        -- the summary beside the buttons
+        if total > 0 then
+            local have = total - missing
+            local summary = missing == 0 and "|cff66dd77all have it|r"
+                or `{have}/{total}  ·  |cffff6060{missing} missing|r`
+            self.partyText:ClearAllPoints()
+            self.partyText:SetPoint("TOPLEFT", 12, -(y + 12))
+            self.partyText:SetWidth(math.max(40, TEXT_W - used - 4))
+            self.partyText:SetText(`|cffb0b8c8Party|r  {summary}`)
+            self.partyText:Show()
+        else
+            self.partyText:Hide()
+        end
+        local h = 8 + 20
+        -- the members in two columns under it
+        local colW = math.floor(TEXT_W / 2)
+        for k, cell in ipairs(cells) do
+            local fs = self.memberFs[k]
+            if not fs then
+                fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(false)
+                fs:SetWidth(colW - 6)
+                self.memberFs[k] = fs
+            end
+            local col, row = (k - 1) % 2, math.floor((k - 1) / 2)
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", 12 + col * colW, -(y + h + 4 + row * 15))
+            fs:SetText(cell)
+            fs:Show()
+        end
+        if #cells > 0 then h += 4 + math.ceil(#cells / 2) * 15 end
+        return h
     end
 
     -- the line rows from `y` down (6 px gap; another before the group's lines from `firstTogether`
@@ -887,6 +928,7 @@ class StepCard extends Frame
             self.routeButton:Hide()
             self.ahItem = nil
             self.partyText:Hide()
+            for _, fs in ipairs(self.memberFs) do fs:Hide() end
             self.chatButton:Hide()
             self.shareButton:Hide()
             self.shareQuest = nil
