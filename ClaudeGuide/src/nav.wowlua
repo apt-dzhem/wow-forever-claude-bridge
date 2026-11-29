@@ -184,6 +184,101 @@ local function spotPoint(g: Guide, idx: number): Target?
 end
 
 -- ---------------------------------------------------------------------------
+-- Mob areas: a kill or loot step's arrow searches its mobs' spawn and patrol points (MobSpawns,
+-- from QuestieDB, like Questie's map icons), nearest first, instead of one fixed spot
+-- ---------------------------------------------------------------------------
+
+const MOB_SEEN = 35                 -- yards: close enough to see whether it's there
+
+interface MobPoint
+    t: Target
+    wc: number
+    wx: number
+    wy: number
+end
+
+local mobPoints: { [Step]: MobPoint[] } = setmetatable({}, { __mode = "k" })
+local mobSeen: { [Step]: { [number]: boolean } } = setmetatable({}, { __mode = "k" })
+
+-- The mobs a kill or loot step is about: on a one-kill step the one its text names, else all its
+-- targets. None for quest givers, flights and sync steps (an escort's NPC walks, its spot is the goal).
+export function stepMobs(s: Step): string[]
+    local out: string[] = {}
+    if not s.targets or s.kills == nil or s.sync then return out end
+    if s.kind == "accept" or s.kind == "turnin" or s.kind == "talk" or s.kind == "fly" then return out end
+    if s.kills == 1 then
+        for _, mob in ipairs(s.targets) do
+            if #s.targets == 1 or string.find(s.text, mob, 1, true) then return { mob } end
+        end
+        return { s.targets[1] }
+    end
+    return s.targets
+end
+
+local function pointsFor(s: Step): MobPoint[]
+    local cached = mobPoints[s]
+    if cached then return cached end
+    local out: MobPoint[] = {}
+    local api = (_G :: any).MobSpawnsAPI
+    if api and api.points then
+        for _, mob in ipairs(stepMobs(s)) do
+            for _, sp in ipairs(api.points(mob) ?? {}) do
+                if not s.map or sp.map == s.map then
+                    local cont, x, y = worldPos(sp.map, sp.x / 100, sp.y / 100)
+                    if cont and x and y then
+                        out[#out + 1] = {
+                            t = { map = sp.map, x = sp.x, y = sp.y, radius = MOB_SEEN, kind = "mob",
+                                  isMob = true, label = mob, text = s.text },
+                            wc = cont, wx = x, wy = y,
+                        }
+                    end
+                end
+            end
+        end
+    end
+    if #out > 0 then mobPoints[s] = out end   -- none yet: QuestieDB may still be loading
+    return out
+end
+
+-- the nearest of the step's mob points you haven't passed yet; passing one (MOB_SEEN) checks it,
+-- and once all are checked the search starts over (a patrol comes round again)
+local function mobPoint(g: Guide, idx: number): Target?
+    local s = (g.steps ?? {})[idx]
+    if not s or s.spots or s.cave then return nil end
+    local pts = pointsFor(s)
+    if #pts == 0 then return nil end
+    local pc, px, py = playerWorld()
+    if not (pc and px and py) then return nil end
+    local seen = mobSeen[s] ?? {}
+    mobSeen[s] = seen
+    while true do
+        local n = 0
+        for _ in pairs(seen) do n += 1 end
+        if n >= #pts then
+            seen = {}
+            mobSeen[s] = seen
+            n = 0
+        end
+        local best: number? = nil
+        local bestD: number? = nil
+        for k, mp in ipairs(pts) do
+            if not seen[k] and mp.wc == pc then
+                local dx, dy = mp.wx - px, mp.wy - py
+                local d = math.sqrt(dx * dx + dy * dy)
+                if not bestD or d < bestD then best, bestD = k, d end
+            end
+        end
+        if not best then return nil end
+        if (bestD :: number) > MOB_SEEN or n + 1 >= #pts then
+            local t = pts[best :: number].t
+            t.n, t.total, t.checked = best, #pts, n
+            return t
+        end
+        seen[best :: number] = true          -- passing it: looked, on to the next
+    end
+end
+
+-- ---------------------------------------------------------------------------
 -- Any-order groups (Step.group): the step to show is the nearest unfinished one
 -- ---------------------------------------------------------------------------
 
@@ -369,7 +464,7 @@ export function target(g: Guide?): (Step | Target)?
     if not g then return nil end
     if not isChecklist(g) then
         local ei = effective(g)
-        return cavePoint(g, ei) ?? viaPoint(g, ei) ?? spotPoint(g, ei) ?? (g.steps ?? {})[ei]
+        return cavePoint(g, ei) ?? viaPoint(g, ei) ?? spotPoint(g, ei) ?? mobPoint(g, ei) ?? (g.steps ?? {})[ei]
     end
     local spot = nearestSpot(g)
     if spot then return spot end

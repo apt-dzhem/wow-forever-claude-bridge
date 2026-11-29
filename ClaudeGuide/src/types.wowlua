@@ -229,6 +229,7 @@ export interface Target
     isVia?: boolean
     isCave?: boolean    -- a cave's entrance (Step.cave)
     isSpot?: boolean    -- one of a step's possible spots (Step.spots)
+    isMob?: boolean     -- one of the step's mobs' spawn or patrol points (MobSpawns)
     checked?: number    -- how many of them you've checked
     n?: number
     total?: number
