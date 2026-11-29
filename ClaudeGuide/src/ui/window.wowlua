@@ -9,7 +9,7 @@ import type Folder from "/folders"
 import type GoalState from "/progress"
 import effective, groupLeft, target, mapName, pin from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
-import onQuest, itemCount, itemName, questTitle from "/quest"
+import onQuest, objectives, itemCount, itemName, questTitle from "/quest"
 import counting from "/kills"
 import ACCENT, DONE_ICON, ARROW_TEX, KINDS, STATES, Flat, FlatButton, setTex from "./style"
 
@@ -378,6 +378,43 @@ local function targetNames(g: Guide, ei: number): string[]
     return out
 end
 
+-- The other steps of step `ei`'s any-order group (they're done at the same time), each as a line
+-- with its live count and its kills: a tick once it's finished. Empty without a group.
+local function togetherLines(g: Guide, ei: number): string[]
+    local steps = g.steps ?? {}
+    local s = steps[ei]
+    local out: string[] = {}
+    if not (s and s.group) then return out end
+    local a, b = ei, ei
+    while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
+    while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
+    local kills = progress(g).kills ?? {}
+    for j = a, b do
+        local o = steps[j]
+        if j ~= ei and not skipped(g, j) then
+            if stepDone(g, j) then
+                out[#out + 1] = `{CHECK}|cff8890a0{o.text}|r`
+            else
+                local parts = { o.text }
+                local q = o.quest
+                if q and o.obj and onQuest(q) then
+                    local ob = objectives(q)[o.obj]
+                    if ob and (ob.numRequired ?? 0) > 0 then
+                        parts[#parts + 1] = `|cffffffff{ob.numFulfilled ?? 0}/{ob.numRequired}|r`
+                    end
+                end
+                if o.item then parts[#parts + 1] = `|cffffffff{itemCount(o.item)}/{o.count ?? 1}|r` end
+                if counting(o) then
+                    local n = kills[j] ?? 0
+                    parts[#parts + 1] = o.kills and `|cffb0b8c8{n}/{o.kills} kills|r` or `|cffb0b8c8{n} kills|r`
+                end
+                out[#out + 1] = WAIT .. table.concat(parts, "  ·  ")
+            end
+        end
+    end
+    return out
+end
+
 class StepCard extends Frame
     accent: Texture
     icon: Texture
@@ -387,6 +424,7 @@ class StepCard extends Frame
     sync: FontString
     note: FontString
     objs: FontString
+    together: FontString        -- the rest of an any-order group, done at the same time
     loc: FontString
     dist: FontString
     arrow: Texture
@@ -426,6 +464,8 @@ class StepCard extends Frame
         self.sync:SetText(SYNC_TEXT)
         self.note = self:wrapped("GameFontDisableSmall")
         self.objs = self:wrapped("GameFontHighlightSmall")
+        self.together = self:wrapped("GameFontHighlightSmall")
+        self.together:SetSpacing(2)
         self.chipRow = CreateFrame("Frame", nil, self)
         self.chipRow:SetHeight(CHIP_HEIGHT)
         self.chipRow:Hide()
@@ -514,7 +554,7 @@ class StepCard extends Frame
             self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
             setTex(self.icon, k.icon)
             local left = groupLeft(g, ei)
-            local any = left > 1 and `  ·  |cffb0b8c8nearest of {left}, any order|r` or ""
+            local any = left > 1 and `  ·  |cffb0b8c8{left} at once, any order|r` or ""
             if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
             local num = 0
             for i = 1, ei do
@@ -567,6 +607,17 @@ class StepCard extends Frame
             else
                 self.objs:Hide()
             end
+            -- the rest of its any-order group: done at the same time, so on the card too
+            local together = togetherLines(g, ei)
+            if #together > 0 then
+                self.together:ClearAllPoints()
+                self.together:SetPoint("TOPLEFT", 12, -(y + 8))
+                self.together:SetText("|cffb0b8c8At the same time:|r\n" .. table.concat(together, "\n"))
+                self.together:Show()
+                y += 8 + self.together:GetStringHeight()
+            else
+                self.together:Hide()
+            end
             -- several mobs: each name is a link that targets it, in a row of their own
             local mobs = targetNames(g, ei)
             self.chipNames = #mobs > 1 and mobs or nil
@@ -617,6 +668,7 @@ class StepCard extends Frame
             self.sync:Hide()
             self.note:Hide()
             self.objs:Hide()
+            self.together:Hide()
             self.arrow:Hide()
             self.dist:Hide()
             self.loc:Hide()

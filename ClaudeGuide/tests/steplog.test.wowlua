@@ -50,3 +50,33 @@ local function stepLog()
     expect(log[3]).toBe(nil)
     table.remove(guides)
 end
+
+@test("an any-order group shows all its steps on the card, with their live counts")
+local function together()
+    table.insert(guides, { id = "test-together", title = "Test together", steps = {
+        { kind = "complete", quest = 9201, obj = 1, map = 2652, x = 50, y = 50, kills = 10,
+          text = "Justice: Bandit", targets = { "Bandit" }, group = "g" },
+        { kind = "complete", quest = 9201, obj = 2, map = 2652, x = 50, y = 50, kills = 10,
+          text = "Justice: Thief", targets = { "Thief" }, group = "g" },
+        { kind = "do", item = 9202, count = 5, map = 2652, x = 50, y = 50, text = "Collect 5 Water Pouches",
+          group = "g" },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9201] = true
+    w.objectives[9201] = {
+        { text = "3/10 Bandit slain", finished = false, numFulfilled = 3, numRequired = 10 },
+        { text = "10/10 Thief slain", finished = true, numFulfilled = 10, numRequired = 10 },
+    }
+    w.bags[9202] = 2
+    app.select("test-together", true)
+    mock.waitFrames(1)
+    local card = _G.ClaudeGuideFrame.card
+    expect(card.together).toBeShown()
+    local text = card.together:GetText()
+    expect(text).toContain("At the same time:")
+    expect(text).toContain("Collect 5 Water Pouches  ·  |cffffffff2/5|r")
+    expect(text).toContain("|cff8890a0Justice: Thief|r")        -- done: ticked and greyed
+    expect(card.kind:GetText()).toContain("2 at once, any order")
+    mock.screenshot("together", _G.ClaudeGuideFrame)
+    table.remove(guides)
+end
