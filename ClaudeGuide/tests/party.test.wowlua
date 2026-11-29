@@ -1,4 +1,5 @@
--- The party layer: sync quests (Step.sync), sharing to party chat and pushing quests.
+-- The party layer: sync quests (Step.sync), sharing to party chat and pushing quests, and party
+-- members' progress (C_QuestLog.IsUnitOnQuest, and addon messages between copies of ClaudeGuide).
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
@@ -7,6 +8,7 @@ import db from "/db"
 import * as app from "/app"
 import wanted from "/autoquest"
 import clientSync from "/sync"
+import PREFIX from "/party"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
@@ -211,4 +213,100 @@ local function pushQuest()
     app.render()
     expect(card().pushButton).never.toBeShown()
     expect(mock.errors()).toEqual({})
+end
+
+-- ---------------------------------------------------------------------------
+-- party progress
+-- ---------------------------------------------------------------------------
+
+local function partyLine(): string
+    local t = card().partyText
+    return t:IsShown() and (t:GetText() ?? "") or ""
+end
+
+local function tuskProgress(n: number)
+    w.onQuest[811] = true
+    w.objectives[811] = { { text = `Tough Tusk: {n}/8`, finished = false, type = "item", numFulfilled = n, numRequired = 8 } }
+end
+
+-- our progress messages sent since `from` of them were
+local function sentProgress(from: number?): string[]
+    local out: string[] = {}
+    local n = 0
+    for _, m in ipairs(mock.sentAddonMessages()) do
+        if m.prefix == PREFIX then
+            n += 1
+            if n > (from ?? 0) then out[#out + 1] = `{m.chatType} {m.message}` end
+        end
+    end
+    return out
+end
+
+@test("the card shows which party members have the step's quest")
+local function memberHasQuest()
+    mock.fake("C_QuestLog.IsUnitOnQuest", function(unit: any, q: number) return unit == "party1" and q == 811 end)
+    tuskProgress(3)
+    partner("Ally")
+    partner("Bea")
+    open(shareGuide())
+    expect(partyLine()).toContain("Ally |cffb0b8c8has quest|r")
+    expect(partyLine()).toContain("Bea |cffff6060missing quest|r")
+end
+
+@test("members running ClaudeGuide show their progress from addon messages")
+local function memberProgress()
+    tuskProgress(1)
+    partner("Ally")
+    open(shareGuide())
+    expect(partyLine()).toContain("Ally |cffff6060missing quest|r")   -- no message yet, not on it
+    mock.receiveAddonMessage(PREFIX, "P1;811:a:3/8;812:r:", "PARTY", "Ally")
+    expect(partyLine()).toContain("Ally |cffb0b8c83/8|r")
+    mock.receiveAddonMessage(PREFIX, "P1;811:r:", "PARTY", "Ally-OtherRealm")
+    expect(partyLine()).toContain("Ally |cffb0b8c8ready|r")
+    mock.receiveAddonMessage(PREFIX, "hello there", "PARTY", "Ally")   -- not ours: ignored
+    mock.receiveAddonMessage("OtherAddon", "P1;811:d:", "PARTY", "Ally")
+    expect(partyLine()).toContain("Ally |cffb0b8c8ready|r")
+    expect(mock.errors()).toEqual({})
+end
+
+@test("Share quest only shows while someone in the party lacks the quest")
+local function pushOnlyWhenMissing()
+    mock.fake("C_QuestLog.IsPushableQuest", function(_id: number) return true end)
+    local has = false
+    mock.fake("C_QuestLog.IsUnitOnQuest", function(_unit: any, _q: number) return has end)
+    tuskProgress(3)
+    partner("Ally")
+    open(shareGuide())
+    expect(card().pushButton).toBeShown()
+    has = true
+    mock.fireUnitEvent("UNIT_QUEST_LOG_CHANGED", "party1")
+    expect(card().pushButton).never.toBeShown()
+end
+
+@test("our progress goes to the party in an addon message when the quest log changes, throttled")
+local function sendsProgress()
+    mock.advanceTime(5)                       -- whatever earlier tests queued is out
+    local base = #sentProgress()
+    tuskProgress(3)
+    open(shareGuide())
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    mock.advanceTime(5)
+    expect(#sentProgress(base)).toBe(0)       -- not in a group: nothing sent
+    partner("Ally")                           -- a new member gets it
+    mock.advanceTime(2)
+    local sent = sentProgress(base)
+    expect(#sent).toBe(1)
+    expect(sent[1]).toBe("PARTY P1;811:a:3/8")
+    tuskProgress(4)
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    mock.advanceTime(1)
+    expect(#sentProgress(base)).toBe(1)       -- at most every few seconds
+    mock.advanceTime(5)
+    sent = sentProgress(base)
+    expect(#sent).toBe(2)                     -- the burst went out once
+    expect(sent[2]).toBe("PARTY P1;811:a:4/8")
+    mock.fireEvent("QUEST_LOG_UPDATE")
+    mock.advanceTime(5)
+    expect(#sentProgress(base)).toBe(2)       -- nothing changed: nothing sent
 end
