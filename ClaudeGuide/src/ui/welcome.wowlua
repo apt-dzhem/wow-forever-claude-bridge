@@ -1,0 +1,527 @@
+-- The welcome screen, for a player new to ClaudeGuide: what it does and how the card works on the
+-- left, and on the right the addons that make it better, each with whether it's loaded right now.
+-- It opens by itself on the first login (until it has been closed once), with /cg welcome and from
+-- the Guides menu.
+import db from "/db"
+import event from "wowlua:events"
+import ACCENT, ARROW_TEX, EYES_TEX, BTN_BG, BTN_EDGE, KINDS, Flat, FlatButton, setTex, setIcon, DUNGEON_ATLAS, DUNGEON_FILE from "./style"
+
+-- The screen's edition: raise it when it has news for players who closed an older one (a new
+-- companion addon), and it opens by itself once more.
+export const EDITION = 1
+
+const PAD = 14
+const TOP = 54                     -- where the columns start, under the header
+const ICON_W = 44                  -- the left column's icons: wide enough for a Skip chip or two icons
+const LEFT_W = 340
+const TEXT_X = PAD + ICON_W + 8
+const TEXT_W = LEFT_W - ICON_W - 8
+const RIGHT_X = PAD + LEFT_W + 24
+const RIGHT_W = 470
+const W = RIGHT_X + RIGHT_W + PAD
+const MARK_W = 20                  -- a companion's mark, before its name
+const URL_W = 262
+const GAP = 7
+const FOOTER = 44
+
+const GREEN = "|cff59d97f"
+const YELLOW = "|cffffd100"
+const RED = "|cffff6060"
+const BLUE = "|cff59c7ff"          -- ACCENT
+const LINK = "|cffff8c73"          -- the colour of target links (ui/targetbtn)
+
+const TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
+const ROUTE_ICON = "Interface\\Icons\\Ability_Rogue_Sprint"
+const PIN_ATLAS = "Waypoint-MapPin-ChatIcon"
+const PIN_FILE = "Interface\\Icons\\INV_Misc_Map_01"
+const MOUSE_ATLAS = "newplayertutorial-icon-mouse-rightbutton"
+const QUEST_LOG_ICON = "Interface\\QuestFrame\\UI-QuestLog-BookIcon"
+
+-- ---------------------------------------------------------------------------
+-- The companion addons and their state
+-- ---------------------------------------------------------------------------
+
+export type AddonState = "loaded" | "off" | "missing"
+
+export interface Companion
+    folder: string       -- its folder under Interface\AddOns
+    title: string        -- its name in the AddOns list
+    adds: string         -- what it gives you, in one line
+    uses: boolean        -- ClaudeGuide reads it; else it's good to have next to it
+    url?: string         -- where to get it: each checked against the addon's own files and its page
+    from?: string        -- where it comes from when it has no page of its own
+end
+
+const CURSE = "https://www.curseforge.com/wow/addons/"
+
+export const COMPANIONS: Companion[] = {
+    { folder = "QuestieDB", title = "QuestieDB", uses = true, url = CURSE .. "questiedb",
+      adds = "Quest levels and tags in labels like |cffff8040[49D]|r. MobSpawns needs it." },
+    { folder = "ForeverDungeonJournal", title = "DungeonJournal", uses = true, url = CURSE .. "dungeonjournal",
+      adds = "Dungeon quests get the dungeon icon and the D tag." },
+    { folder = "Mapzeroth", title = "Mapzeroth", uses = true, url = CURSE .. "mapzeroth",
+      adds = "The Route icon, and routes to the next zone by themselves." },
+    { folder = "MobSpawns", title = "MobSpawns", uses = true, from = "It comes with ClaudeGuide: install its MobSpawns folder too.",
+      adds = "The Spawn icon on rare mobs. Kill steps search spawn and patrol points." },
+    { folder = "Auctionator", title = "Auctionator", uses = true, url = CURSE .. "auctionator",
+      adds = "Find on AH on buy steps searches with it." },
+    { folder = "Questie", title = "Questie", uses = false, url = CURSE .. "questie",
+      adds = "Quest givers and objectives on your map and minimap." },
+    { folder = "ForeverQuest", title = "ForeverQuest", uses = false, url = CURSE .. "foreverquest",
+      adds = "A quest tracker and quest markers on the world map." },
+    { folder = "ForeverClassGuide", title = "ForeverGuide", uses = false, url = CURSE .. "foreverguide",
+      adds = "Your class: talents, trainer abilities, food and professions." },
+}
+
+export interface Status
+    state: AddonState
+    label: string        -- "Loaded", "Turned off", "Not installed" or the game's reason
+    hint?: string        -- what to do about it
+end
+
+-- A companion's state right now, as the game's AddOns list knows it.
+export function status(c: Companion): Status
+    local folder = c.folder
+    if C_AddOns.IsAddOnLoaded(folder) then return { state = "loaded", label = "Loaded" } end
+    if not C_AddOns.DoesAddOnExist(folder) then return { state = "missing", label = "Not installed", hint = c.from } end
+    local me = UnitName("player")
+    local who: string? = nil     -- this character (nil: all of them, should the name be hidden)
+    if not issecretvalue(me) then who = me end
+    if C_AddOns.GetAddOnEnableState(folder, who) == Enum.AddOnEnableState.None then
+        return { state = "off", label = "Turned off", hint = "Turn it on in Esc > AddOns, then /reload." }
+    end
+    local _, _, _, _, reason = C_AddOns.GetAddOnInfo(folder)
+    local why = reason and (_G :: any)["ADDON_" .. reason]
+    if type(why) == "string" then
+        return { state = "off", label = why, hint = "Esc > AddOns says more." }
+    end
+    return { state = "off", label = "Not loaded yet", hint = "Type /reload to load it." }
+end
+
+-- the address as the screen shows it, to copy: the page without "https://www."
+export function shortUrl(url: string): string
+    return (string.gsub(url, "^https://www%.", ""))
+end
+
+const MARKS: { [AddonState]: string } = {
+    loaded = "Interface\\RaidFrame\\ReadyCheck-Ready",
+    off = "Interface\\DialogFrame\\UI-Dialog-Icon-AlertNew",
+    missing = "Interface\\RaidFrame\\ReadyCheck-NotReady",
+}
+const STATE_COLOR: { [AddonState]: string } = { loaded = GREEN, off = YELLOW, missing = RED }
+
+-- ---------------------------------------------------------------------------
+-- Widgets
+-- ---------------------------------------------------------------------------
+
+-- A web address to copy (a link can't be clicked in the game): a click selects it all, and typing
+-- doesn't change it.
+export class UrlBox extends EditBox
+    url: string = ""
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetSize(URL_W, 18)
+        self:SetAutoFocus(false)
+        self:SetFontObject(GameFontHighlightSmall)
+        self:SetTextInsets(5, 5, 0, 0)
+        local look = Flat.new(self)
+        look:color({ 0.03, 0.04, 0.05, 1 }, BTN_EDGE)
+    end
+
+    function setUrl(url: string)
+        self.url = url
+        self:SetText(url)
+        self:SetCursorPosition(0)
+    end
+
+    @script("OnTextChanged")
+    function keep(userInput: boolean)
+        if userInput and self:GetText() ~= self.url then
+            self:SetText(self.url)
+            self:HighlightText()
+        end
+    end
+
+    @script("OnEditFocusGained")
+    function selectAll()
+        self:HighlightText()
+    end
+
+    @script("OnEditFocusLost")
+    function unselect()
+        self:HighlightText(0, 0)
+        self:SetCursorPosition(0)
+    end
+
+    @script("OnEscapePressed")
+    function escape()
+        self:ClearFocus()
+    end
+
+    @script("OnEnterPressed")
+    function enter()
+        self:ClearFocus()
+    end
+
+    @script("OnEnter")
+    function tip()
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Click, then Ctrl+C to copy.", 1, 1, 1)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+-- A small key-like label: "/cg", "Skip >".
+local function chip(parent: Frame, text: string, width: number): Frame
+    local f = CreateFrame("Frame", nil, parent)
+    f:SetSize(width, 16)
+    local look = Flat.new(f)
+    look:color(BTN_BG, BTN_EDGE)
+    local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint("CENTER", 0, 0)
+    fs:SetText(text)
+    return f
+end
+
+-- One companion: its mark, name and state, what it adds, where to get it or what to do.
+export class CompanionRow extends Frame
+    companion?: Companion = nil
+    mark: Texture
+    name: FontString
+    state: FontString
+    adds: FontString
+    hint: FontString
+    url: UrlBox
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetWidth(RIGHT_W)
+        self.mark = self:CreateTexture(nil, "ARTWORK")
+        self.mark:SetSize(14, 14)
+        self.mark:SetPoint("TOPLEFT", 0, 0)
+        self.name = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        self.name:SetPoint("TOPLEFT", MARK_W, -1)
+        self.name:SetTextColor(1, 1, 1)
+        self.state = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.state:SetPoint("LEFT", self.name, "RIGHT", 8, 0)
+        self.url = UrlBox.new(self)
+        self.url:SetPoint("TOPRIGHT", 0, 1)
+        self.adds = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.adds:SetPoint("TOPLEFT", MARK_W, -18)
+        self.adds:SetWidth(RIGHT_W - MARK_W)
+        self.adds:SetJustifyH("LEFT")
+        self.adds:SetWordWrap(true)
+        self.adds:SetTextColor(0.69, 0.72, 0.78)
+        self.hint = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.hint:SetWidth(RIGHT_W - MARK_W)
+        self.hint:SetJustifyH("LEFT")
+        self.hint:SetWordWrap(true)
+        self.hint:SetTextColor(1, 0.82, 0)
+    end
+
+    -- shows `c` as it is now; returns the row's height
+    function update(c: Companion): number
+        local st = status(c)
+        self.companion = c
+        setTex(self.mark, MARKS[st.state])
+        self.name:SetText(c.title)
+        self.state:SetText(STATE_COLOR[st.state] .. st.label .. "|r")
+        local url = st.state == "missing" and c.url or nil
+        self.url:SetShown(url ~= nil)
+        if url then self.url:setUrl(shortUrl(url)) end
+        self.adds:SetText(c.adds)
+        local h = 18 + math.ceil(self.adds:GetStringHeight())
+        self.hint:SetShown(st.hint ~= nil)
+        if st.hint then
+            self.hint:ClearAllPoints()
+            self.hint:SetPoint("TOPLEFT", MARK_W, -(h + 2))
+            self.hint:SetText(st.hint :: string)
+            h += 2 + math.ceil(self.hint:GetStringHeight())
+        end
+        self:SetHeight(h)
+        return h
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- The screen
+-- ---------------------------------------------------------------------------
+
+-- what Pick a guide does (ui/window opens itself with its Guides menu; it imports this module)
+local pickGuide: (() -> ())? = nil
+
+export function onPickGuide(f: () -> ())
+    pickGuide = f
+end
+
+export class WelcomeFrame extends Frame
+    rows: CompanionRow[] = {}
+    usesLabel: FontString
+    extraLabel: FontString
+    leftBottom: number = 0      -- where the left column ends (pixels down from the top)
+    listTop: number = 0         -- where the companions start
+    divider: Texture
+    gotIt: FlatButton
+    pick: FlatButton            -- Pick a guide: the guide window with its Guides menu open
+    close: FlatButton
+
+    constructor()
+        super("ClaudeGuideWelcome", UIParent)
+        self:SetWidth(W)
+        self:SetFrameStrata("HIGH")      -- over the guide window, under menus and the game's dialogs
+        self:SetToplevel(true)
+        self:SetClampedToScreen(true)
+        self:SetMovable(true)
+        self:EnableMouse(true)
+        self:RegisterForDrag("LeftButton")
+        self:SetPoint("CENTER", UIParent, "CENTER", 0, 20)
+        -- not in UISpecialFrames (Escape): the game closes those when the UI shows after the
+        -- loading screen, which would close it on the very login it's for
+        local look = Flat.new(self)
+        look:color({ 0.06, 0.07, 0.09, 0.97 }, { ACCENT[1], ACCENT[2], ACCENT[3], 0.6 })
+
+        -- header: the guide's arrow, the name, and the close button
+        local logo = self:CreateTexture(nil, "ARTWORK")
+        logo:SetTexture(ARROW_TEX)
+        logo:SetVertexColor(ACCENT[1], ACCENT[2], ACCENT[3])
+        logo:SetSize(30, 30)
+        logo:SetPoint("TOPLEFT", PAD + (ICON_W - 30) / 2, -10)
+        local eyes = self:CreateTexture(nil, "OVERLAY")
+        eyes:SetTexture(EYES_TEX)
+        eyes:SetAllPoints(logo)
+        local title = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", TEXT_X, -12)
+        title:SetTextColor(1, 1, 1)
+        title:SetText("Welcome to ClaudeGuide")
+        local sub = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+        sub:SetText("Step-by-step guides for WoW Forever.")
+        self.close = FlatButton.new(self, "x", 22, 20)
+        self.close:SetPoint("TOPRIGHT", -PAD + 4, -10)
+        self.close:SetScript("OnClick", function() self:dismiss() end)
+        self:rule(PAD, -TOP + 4, W - 2 * PAD)
+        self.divider = self:CreateTexture(nil, "ARTWORK")
+        self.divider:SetWidth(1)
+        self.divider:SetPoint("TOPLEFT", RIGHT_X - 12, -(TOP + 8))
+        self.divider:SetPoint("BOTTOMLEFT", RIGHT_X - 12, FOOTER)
+        self.divider:SetColorTexture(1, 1, 1, 0.08)
+
+        -- left: what it does, and the card
+        local y = self:heading(PAD, TOP + 6, "WHAT IT DOES")
+        y = self:line(y, "Step-by-step guides with an arrow to each place.", function(f: Frame)
+            local a = f:CreateTexture(nil, "ARTWORK")
+            a:SetTexture(ARROW_TEX)
+            a:SetVertexColor(0.4, 1, 0.45)
+            a:SetSize(18, 18)
+            a:SetPoint("CENTER")
+        end)
+        y = self:line(y, "Accepts and turns in the guide's quests. Hold Shift to do it yourself.", function(f: Frame)
+            self:icon(f, KINDS.accept.icon, -8)
+            self:icon(f, KINDS.turnin.icon, 8)
+        end)
+        y = self:line(y, "Dungeon checklists: every quest for the run.", function(f: Frame)
+            local t = f:CreateTexture(nil, "ARTWORK")
+            t:SetSize(18, 18)
+            t:SetPoint("CENTER")
+            setIcon(t, DUNGEON_ATLAS, DUNGEON_FILE)
+        end)
+        y = self:line(y, `{BLUE}/cg|r opens and closes the guide. {BLUE}/cg help|r lists the rest.`, function(f: Frame)
+            chip(f, `{BLUE}/cg|r`, 36):SetPoint("CENTER")
+        end)
+        self:rule(PAD, -(y + 2), LEFT_W)
+        y = self:heading(PAD, y + 10, "ON THE CARD")
+        y = self:line(y, "Top right: skip a step you don't want.", function(f: Frame)
+            chip(f, "Skip >", 44):SetPoint("CENTER")
+        end)
+        y = self:line(y, "Right-click a list step: |cffffffffMark as skipped|r / |cffffffffto do|r.", function(f: Frame)
+            local t = f:CreateTexture(nil, "ARTWORK")
+            t:SetSize(16, 16)
+            t:SetPoint("CENTER")
+            setIcon(t, MOUSE_ATLAS, "Interface\\Icons\\INV_Misc_Note_01")
+        end)
+        y = self:line(y, `{YELLOW}Gold quest names|r open the quest.`, function(f: Frame)
+            self:icon(f, QUEST_LOG_ICON, 0)
+        end)
+        y = self:line(y, `{LINK}Names with a crosshair|r target that NPC or mob.`, function(f: Frame)
+            self:icon(f, TARGET_ICON, 0)
+        end)
+        y = self:line(y, `By the place: {BLUE}Route|r plans the trip, {BLUE}Pin|r posts it to chat.`, function(f: Frame)
+            self:icon(f, ROUTE_ICON, -9)
+            local pin = f:CreateTexture(nil, "ARTWORK")
+            pin:SetSize(16, 16)
+            pin:SetPoint("CENTER", 9, 0)
+            setIcon(pin, PIN_ATLAS, PIN_FILE)
+        end)
+        self.leftBottom = y
+
+        -- right: the companions, laid out by refresh as their state changes
+        local r = self:heading(RIGHT_X, TOP + 6, "GET THE FULL EXPERIENCE")
+        local live = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        live:SetPoint("TOPLEFT", RIGHT_X, -(r - 2))
+        live:SetText(`Live from your AddOns list: {GREEN}loaded|r, {YELLOW}off|r, {RED}missing|r.`)
+        self.usesLabel = self:groupLabel("Used by ClaudeGuide")
+        self.extraLabel = self:groupLabel("Good to have next to it")
+        for i = 1, #COMPANIONS do self.rows[i] = CompanionRow.new(self) end
+        self.listTop = r + 18
+
+        -- footer
+        local again = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        again:SetPoint("BOTTOMLEFT", PAD, 17)
+        again:SetText(`See this again: {BLUE}/cg welcome|r, or Guides > Welcome & addons.`)
+        self.gotIt = FlatButton.new(self, "Got it", 84, 22)
+        self.gotIt:SetPoint("BOTTOMRIGHT", -PAD, 12)
+        local accent = { ACCENT[1], ACCENT[2], ACCENT[3], 1 }
+        self.gotIt.look:edge(accent)
+        self.gotIt:HookScript("OnLeave", function() self.gotIt.look:edge(accent) end)   -- stays accented
+        self.gotIt:SetScript("OnClick", function() self:dismiss() end)
+        self.pick = FlatButton.new(self, "Pick a guide", 96, 22)
+        self.pick:SetPoint("RIGHT", self.gotIt, "LEFT", -8, 0)
+        self.pick:SetScript("OnClick", function()
+            self:dismiss()
+            if pickGuide then (pickGuide :: () -> ())() end
+        end)
+        self:Hide()
+    end
+
+    -- a 16px icon in an icon holder, `dx` from its centre
+    function icon(holder: Frame, path: string, dx: number)
+        local t = holder:CreateTexture(nil, "ARTWORK")
+        t:SetSize(16, 16)
+        t:SetPoint("CENTER", dx, 0)
+        setTex(t, path)
+    end
+
+    -- a thin line `width` wide at (x, y)
+    function rule(x: number, y: number, width: number)
+        local t = self:CreateTexture(nil, "ARTWORK")
+        t:SetPoint("TOPLEFT", x, y)
+        t:SetSize(width, 1)
+        t:SetColorTexture(1, 1, 1, 0.08)
+    end
+
+    -- a column's heading at (x, y); returns where the content under it goes
+    function heading(x: number, y: number, text: string): number
+        local fs = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetPoint("TOPLEFT", x, -y)
+        fs:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+        fs:SetText(text)
+        return y + 18
+    end
+
+    -- a line of the left column, its icon drawn by `draw` into an ICON_W x 16 holder; returns
+    -- where the next one goes
+    function line(y: number, text: string, draw: (Frame) -> ()): number
+        local fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetPoint("TOPLEFT", TEXT_X, -(y + 2))
+        fs:SetWidth(TEXT_W)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        fs:SetText(text)
+        local holder = CreateFrame("Frame", nil, self)
+        holder:SetSize(ICON_W, 16)
+        holder:SetPoint("TOPLEFT", PAD, -y)
+        draw(holder)
+        return y + math.max(16, math.ceil(fs:GetStringHeight()) + 2) + GAP
+    end
+
+    function groupLabel(text: string): FontString
+        local fs = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetTextColor(0.8, 0.82, 0.86)
+        fs:SetText(text)
+        return fs
+    end
+
+    -- the companions as they are now, and the screen's height to fit both columns
+    function refresh()
+        local y = self.listTop
+        for _, uses in ipairs({ true, false }) do
+            local label = uses and self.usesLabel or self.extraLabel
+            label:ClearAllPoints()
+            label:SetPoint("TOPLEFT", RIGHT_X, -y)
+            y += 18
+            for i, c in ipairs(COMPANIONS) do
+                if c.uses == uses then
+                    local row = self.rows[i]
+                    row:ClearAllPoints()
+                    row:SetPoint("TOPLEFT", RIGHT_X, -y)
+                    y += row:update(c) + GAP
+                end
+            end
+            y += 6
+        end
+        self:SetHeight(math.max(y, self.leftBottom) + FOOTER)
+    end
+
+    function rowFor(folder: string): CompanionRow?
+        for _, row in ipairs(self.rows) do
+            if row.companion and (row.companion :: Companion).folder == folder then return row end
+        end
+        return nil
+    end
+
+    -- closed by the player (x or Got it): it doesn't open by itself again
+    function dismiss()
+        if db.welcomed < EDITION then db.welcomed = EDITION end
+        self:Hide()
+    end
+
+    @script("OnShow")
+    function shown()
+        self:refresh()
+    end
+
+    @script("OnDragStart")
+    function dragStart()
+        self:StartMoving()
+    end
+
+    @script("OnDragStop")
+    function dragStop()
+        self:StopMovingOrSizing()
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Module API
+-- ---------------------------------------------------------------------------
+
+local screen: WelcomeFrame? = nil
+
+export function frame(): WelcomeFrame?
+    return screen
+end
+
+export function isShown(): boolean
+    return screen ~= nil and screen:IsShown()
+end
+
+export function show()
+    screen ??= WelcomeFrame.new()
+    if screen:IsShown() then
+        screen:refresh()
+    else
+        screen:Show()
+    end
+    screen:Raise()
+end
+
+export function hide()
+    if screen then screen:Hide() end
+end
+
+-- at login: the first time (or after a new edition), it opens by itself
+export function firstRun()
+    if db.welcomed < EDITION then show() end
+end
+
+-- an addon loading while it's open (one loaded on demand): its line turns green
+@event("ADDON_LOADED")
+local function addonLoaded(_name: string)
+    if screen and screen:IsShown() then screen:refresh() end
+end
