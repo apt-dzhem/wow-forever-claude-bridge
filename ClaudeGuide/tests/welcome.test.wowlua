@@ -1,0 +1,210 @@
+-- The welcome screen: once on the first login, again with /cg welcome and from the Guides menu, and
+-- each companion addon's state as the game's AddOns list tells it.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import db from "/db"
+import guides from "/guides/index"
+import * as welcome from "/ui/welcome"
+import * as window from "/ui/window"
+import type CompanionRow, WelcomeFrame from "/ui/welcome"
+
+-- How the game sees an addon: loaded, installed but turned off for this character, or installed
+-- and on but not loaded (`reason`: the game's why, "DEP_MISSING"; none: not loaded yet).
+interface FakeAddon
+    loaded?: boolean
+    off?: boolean
+    reason?: string
+end
+
+local companion: { [string]: boolean } = {}
+for _, c in ipairs(welcome.COMPANIONS) do companion[c.folder] = true end
+
+-- The AddOns list as the game tells it for the companions: a folder not in `list` isn't installed.
+-- Other addons (Blizzard's own) answer as before.
+local function fakeAddons(list: { [string]: FakeAddon })
+    local isLoaded, exists = C_AddOns.IsAddOnLoaded, C_AddOns.DoesAddOnExist
+    local enableState, info = C_AddOns.GetAddOnEnableState, C_AddOns.GetAddOnInfo
+    mock.fake("C_AddOns.IsAddOnLoaded", function(name: string)
+        if not companion[name] then return isLoaded(name) end
+        local on = list[name] ~= nil and list[name].loaded == true
+        return on, on
+    end)
+    mock.fake("C_AddOns.DoesAddOnExist", function(name: string)
+        if not companion[name] then return exists(name) end
+        return list[name] ~= nil
+    end)
+    mock.fake("C_AddOns.GetAddOnEnableState", function(name: string, who: string?)
+        if not companion[name] then return enableState(name, who) end
+        local a = list[name]
+        return (a and not a.off) and Enum.AddOnEnableState.All or Enum.AddOnEnableState.None
+    end)
+    mock.fake("C_AddOns.GetAddOnInfo", function(name: string)
+        if not companion[name] then return info(name) end
+        local a = list[name]
+        local reason = a == nil and "MISSING" or (a.off and "DISABLED" or a.reason)
+        return name, name, "", reason == nil, reason, "INSECURE", false
+    end)
+end
+
+local function screen(): WelcomeFrame
+    return welcome.frame() :: WelcomeFrame
+end
+
+local function row(folder: string): CompanionRow
+    return screen():rowFor(folder) :: CompanionRow
+end
+
+-- First in the file: the file's login is the first one of a fresh install.
+@test("opens by itself on the first login, and not again once it was closed")
+local function firstLogin()
+    if mock.reloads() == 0 then
+        expect(welcome.isShown()).toBe(true)
+        expect(db.welcomed).toBe(0)
+        -- the guides that come with it are seen without a word, and none opens by itself
+        for _, line in ipairs(mock.printed()) do expect(line).never.toContain("new guide") end
+        for _, g in ipairs(guides) do expect(db.seen[g.id]).toBe(true) end
+        expect(db.current).toBeNil()
+        expect(window.isShown()).toBe(false)
+        mock.click(screen().gotIt)
+        expect(welcome.isShown()).toBe(false)
+        expect(db.welcomed).toBe(welcome.EDITION)
+        mock.reloadUI()
+    end
+    expect(db.welcomed).toBe(welcome.EDITION)
+    expect(welcome.isShown()).toBe(false)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("a new edition opens it once more")
+local function newEdition()
+    db.welcomed = welcome.EDITION - 1
+    welcome.firstRun()
+    expect(welcome.isShown()).toBe(true)
+    mock.click(screen().gotIt)
+    expect(db.welcomed).toBe(welcome.EDITION)
+    welcome.firstRun()
+    expect(welcome.isShown()).toBe(false)
+end
+
+@test("/cg welcome opens it again and x closes it")
+local function slashWelcome()
+    mock.slash("/cg welcome")
+    expect(welcome.isShown()).toBe(true)
+    mock.click(screen().close)
+    expect(welcome.isShown()).toBe(false)
+end
+
+@test("Pick a guide opens the guide window with its Guides menu")
+local function pickAGuide()
+    welcome.show()
+    mock.click(screen().pick)
+    expect(welcome.isShown()).toBe(false)
+    expect(window.isShown()).toBe(true)
+    local win = (_G :: any).ClaudeGuideFrame
+    expect(win.menu).toBeShown()
+    win.menu:Hide()
+    window.toggle(false)
+end
+
+@test("the Guides menu has Welcome & addons")
+local function fromMenu()
+    window.toggle(true)
+    local win = (_G :: any).ClaudeGuideFrame
+    win.menu:toggle()
+    local item: any = nil
+    for _, it in ipairs(win.menu.items) do
+        if it:IsShown() and string.find(it.label:GetText() ?? "", "Welcome & addons", 1, true) then item = it end
+    end
+    expect(item).toBeTruthy()
+    mock.click(item)
+    expect(welcome.isShown()).toBe(true)
+    expect(win.menu).never.toBeShown()
+    welcome.hide()
+end
+
+@test("each companion shows whether it's loaded, turned off or missing, and where to get it")
+local function states()
+    local list: { [string]: FakeAddon } = {
+        QuestieDB = { loaded = true },
+        Questie = { loaded = true },
+        ForeverDungeonJournal = { off = true },
+        MobSpawns = { reason = "DEP_MISSING" },
+        Auctionator = {},
+    }
+    fakeAddons(list)
+    welcome.show()
+
+    expect(row("QuestieDB").state:GetText()).toContain("Loaded")
+    expect(row("QuestieDB").url).never.toBeShown()
+    expect(row("QuestieDB").hint).never.toBeShown()
+
+    expect(row("ForeverDungeonJournal").state:GetText()).toContain("Turned off")
+    expect(row("ForeverDungeonJournal").hint:GetText()).toContain("Esc > AddOns")
+    expect(row("ForeverDungeonJournal").url).never.toBeShown()
+
+    expect(row("MobSpawns").state:GetText()).toContain("Dependency missing")
+    expect(row("Auctionator").state:GetText()).toContain("Not loaded yet")
+    expect(row("Auctionator").hint:GetText()).toContain("/reload")
+
+    local mz = row("Mapzeroth")
+    expect(mz.state:GetText()).toContain("Not installed")
+    expect(mz.url).toBeShown()
+    expect(mz.url:GetText()).toBe("curseforge.com/wow/addons/mapzeroth")
+    expect(row("ForeverClassGuide").url:GetText()).toBe("curseforge.com/wow/addons/foreverguide")
+
+    -- an addon that loads while it's open turns green
+    list.Mapzeroth = { loaded = true }
+    mock.fireEvent("ADDON_LOADED", "Mapzeroth", false)
+    expect(mz.state:GetText()).toContain("Loaded")
+    expect(mz.url).never.toBeShown()
+    welcome.hide()
+end
+
+@test("MobSpawns has no page: it comes with ClaudeGuide")
+local function bundled()
+    fakeAddons({})
+    welcome.show()
+    local ms = row("MobSpawns")
+    expect(ms.state:GetText()).toContain("Not installed")
+    expect(ms.url).never.toBeShown()
+    expect(ms.hint:GetText()).toContain("comes with ClaudeGuide")
+    welcome.hide()
+end
+
+@test("every companion says where to get it")
+local function sources()
+    for _, c in ipairs(welcome.COMPANIONS) do
+        expect(c.url ~= nil or c.from ~= nil).toBe(true)
+        if c.url then expect(string.find(c.url :: string, "^https://www%.curseforge%.com/wow/addons/")).toBeTruthy() end
+    end
+end
+
+@test("a web address can be selected and copied, not changed")
+local function urlBox()
+    fakeAddons({})
+    welcome.show()
+    local box = row("Auctionator").url
+    mock.typeText(box, "x")
+    expect(box:GetText()).toBe("curseforge.com/wow/addons/auctionator")
+    box:ClearFocus()
+    welcome.hide()
+end
+
+@test("the welcome screen")
+local function looks()
+    fakeAddons({
+        QuestieDB = { loaded = true },
+        Questie = { loaded = true },
+        ForeverDungeonJournal = { off = true },
+        MobSpawns = { loaded = true },
+        Auctionator = { loaded = true },
+        ForeverQuest = { reason = "INTERFACE_VERSION" },
+    })
+    welcome.show()
+    mock.screenshot("welcome", screen())
+    fakeAddons({})
+    screen():refresh()
+    mock.screenshot("nothing installed", screen())
+    expect(mock.errors()).toEqual({})
+    welcome.hide()
+end
