@@ -176,3 +176,20 @@ local function loadingScreen()
     expect(progress(g).log[2].how).toBe("done")
     table.remove(guides)
 end
+
+@test("a current step merged into one step per NPC is found again by its quest")
+local function repairsIntoParts()
+    db.progress["test-merge"] = { cur = 3, done = { [1] = true, [2] = true }, via = {},
+        key = "accept|9512||Accept B from Npc" }   -- saved when B was step 3 of its own
+    table.insert(guides, { id = "test-merge", title = "Test merge", steps = {
+        { kind = "do", text = "Before" },
+        { kind = "accept", text = "Accept A and B from Npc", parts = {
+            { kind = "accept", quest = 9511, text = "Accept A" },
+            { kind = "accept", quest = 9512, text = "Accept B" },
+        } },
+        { kind = "do", text = "After" },
+    } })
+    local p = progress(guides[#guides])
+    expect(p.cur).toBe(2)
+    table.remove(guides)
+end
