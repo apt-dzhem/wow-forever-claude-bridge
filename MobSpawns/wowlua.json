@@ -2,7 +2,7 @@
   "$schema": "https://raw.githubusercontent.com/DomenikIrrgang/wowlua/main/schema/wowlua-0.1.json",
   "package": {
     "name": "mob-spawns",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Target a mob and mark every spawn of it on the world map and minimap.",
     "authors": [
       "apt-dzhem"

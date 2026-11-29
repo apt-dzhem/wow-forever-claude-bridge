@@ -9,5 +9,15 @@
       "ClaudeGuide",
       "MobSpawns"
     ]
+  },
+  "publish": {
+    "bundle-addons": true,
+    "changelog": "../CHANGELOG.md",
+    "targets": {
+      "github": {
+        "type": "github",
+        "repository": "apt-dzhem/wow-forever-claude-bridge"
+      }
+    }
   }
 }
