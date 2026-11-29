@@ -5,6 +5,13 @@ import isDungeon, stepQuest from "/questinfo"
 
 type RGB = { number }
 
+-- The guide window's width and padding, and the widths of its cards, their text and its lists.
+export const WINDOW_W = 340
+export const PAD = 10
+export const CARD_W = WINDOW_W - 2 * PAD
+export const TEXT_W = CARD_W - 24
+export const LIST_W = CARD_W - 22
+
 export const ACCENT: RGB = { 0.35, 0.78, 1.0 }
 export const BTN_BG = { 0.13, 0.15, 0.19, 1 }
 export const BTN_EDGE = { 0.24, 0.27, 0.33, 1 }
