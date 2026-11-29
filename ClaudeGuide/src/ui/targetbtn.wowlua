@@ -117,3 +117,150 @@ export function targetButton(): TargetButton
     button ??= TargetButton.new()
     return button
 end
+
+-- ---------------------------------------------------------------------------
+-- Several mobs to target (a step naming more than one, or the unfinished "any order" steps grouped
+-- with it): each mob's name is a link on the card. A small crosshair and a faint underline say it's
+-- clickable; hovering lights it up, underlines it, boxes it and shows the interact cursor. Secure buttons like
+-- the one above, placed the same way.
+-- ---------------------------------------------------------------------------
+
+const CHIP_H = 18
+const CHIP_GAP = 10
+const LINK = { 1, 0.55, 0.45 }
+const LINK_HOVER = { 1, 1, 1 }
+
+export class TargetChip extends Button
+    mob: string? = nil
+    icon: Texture
+    label: FontString
+    line: Texture
+    look: Flat
+    anchor: Frame? = nil
+    x: number = 0
+
+    constructor(i: number)
+        super(`ClaudeGuideTargetChip{i}`, UIParent, "SecureActionButtonTemplate")
+        self:SetHeight(CHIP_H)
+        self:SetFrameStrata("MEDIUM")
+        self.look = Flat.new(self)
+        self.look:color({ 0, 0, 0, 0 })
+        self:RegisterForClicks("AnyUp", "AnyDown")
+        self:SetAttribute("type", "macro")
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetSize(12, 12)
+        self.icon:SetPoint("LEFT", 2, 0)
+        self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        self.icon:SetTexture(ICON)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.label:SetPoint("LEFT", self.icon, "RIGHT", 4, 0)
+        self.label:SetPoint("RIGHT", -3, 0)
+        self.label:SetJustifyH("LEFT")
+        self.label:SetWordWrap(false)
+        self.label:SetTextColor(LINK[1], LINK[2], LINK[3])
+        self.line = self:CreateTexture(nil, "ARTWORK")
+        self.line:SetHeight(1)
+        self.line:SetPoint("TOPLEFT", self.label, "BOTTOMLEFT", 0, -1)
+        self.line:SetPoint("TOPRIGHT", self.label, "BOTTOMRIGHT", 0, -1)
+        self.line:SetColorTexture(LINK[1], LINK[2], LINK[3], 0.35)
+        self:Hide()
+    end
+
+    @script("OnEnter")
+    function tip()
+        if not self.mob then return end
+        self.label:SetTextColor(LINK_HOVER[1], LINK_HOVER[2], LINK_HOVER[3])
+        self.line:SetColorTexture(LINK_HOVER[1], LINK_HOVER[2], LINK_HOVER[3], 0.9)
+        self.look:color({ 1, 0.35, 0.3, 0.18 }, { 1, 0.35, 0.3, 0.7 })
+        SetCursor("INTERACT_CURSOR")   -- a token the client is known to have
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine("Click to target " .. self.mob)
+        GameTooltip:AddLine("Targets it when it's nearby and marks it with a cross.", 0.8, 0.8, 0.8, true)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        self.label:SetTextColor(LINK[1], LINK[2], LINK[3])
+        self.line:SetColorTexture(LINK[1], LINK[2], LINK[3], 0.35)
+        self.look:color({ 0, 0, 0, 0 })
+        ResetCursor()
+        GameTooltip:Hide()
+    end
+
+    -- natural width for `mob`: crosshair, name and a little padding
+    function fit(mob: string): number
+        self.label:SetText(mob)
+        return 2 + 12 + 4 + math.ceil(self.label:GetStringWidth()) + 4
+    end
+
+    @outOfCombat
+    function place()
+        local anchor = self.anchor
+        local left, top = anchor and anchor:GetLeft(), anchor and anchor:GetTop()
+        if not (self.mob and anchor and left and top and anchor:IsVisible()) then
+            self:Hide()
+            return
+        end
+        local scale = anchor:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", (left + self.x) * scale, top * scale)
+        self:SetFrameStrata(anchor:GetFrameStrata())
+        self:SetFrameLevel(anchor:GetFrameLevel() + 10)
+        self:SetAlpha(1)
+        self:Show()
+    end
+
+    function follow()
+        if not (self.mob and self.anchor and self:IsShown()) then return end
+        if InCombatLockdown() then
+            self:SetAlpha(0)
+        else
+            self:place()
+        end
+    end
+end
+
+const chips: TargetChip[] = {}
+
+-- a clickable name per mob in `names`, left to right across `anchor` (a row on the card, CHIP_H
+-- high) from `startX` on; names share the row when they don't all fit; nil hides them all
+@outOfCombat
+export function setChips(names: string[]?, anchor: Frame?, startX: number?)
+    local n = names and #names or 0
+    if n > 0 and anchor then
+        local widths: number[] = {}
+        local total = 0
+        for i = 1, n do
+            chips[i] = chips[i] ?? TargetChip.new(i)
+            widths[i] = chips[i]:fit((names :: string[])[i])
+            total += widths[i]
+        end
+        local x = startX ?? 0
+        local room = (anchor:GetWidth() ?? 0) - x - CHIP_GAP * (n - 1)
+        local share = room / n
+        for i = 1, n do
+            local chip = chips[i]
+            local w = total > room and math.min(widths[i], share) or widths[i]
+            chip.mob = (names :: string[])[i]
+            chip.label:SetText(chip.mob)
+            chip.anchor, chip.x = anchor, x
+            chip:SetWidth(w)
+            chip:SetAttribute("macrotext", `/targetexact {chip.mob}\n{MARK}`)
+            x += w + CHIP_GAP
+        end
+        after(0, function()
+            for i = 1, n do chips[i]:place() end
+        end)
+    end
+    for i = n + 1, #chips do
+        chips[i].mob = nil
+        chips[i]:Hide()
+    end
+end
+
+export function followChips()
+    for _, chip in ipairs(chips) do chip:follow() end
+end
+
+export const CHIP_HEIGHT = CHIP_H
