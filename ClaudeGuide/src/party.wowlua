@@ -8,7 +8,7 @@
 -- at most every PROGRESS_GAP seconds.
 import db from "/db"
 import findGuide from "/guides/index"
-import type Guide, Step from "/types"
+import type Guide, Step, Target from "/types"
 import isChecklist from "/progress"
 import effective, target, pinLink, caveTarget from "/nav"
 import onQuest, objectives, itemCount, itemName, questDone, questComplete from "/quest"
@@ -104,13 +104,21 @@ export function share(g: Guide?)
     if lastShare and now - lastShare < SHARE_GAP then
         return print(`shared a moment ago: wait {math.ceil(SHARE_GAP - (now - lastShare))}s.`)
     end
-    local s = target(g) :: any
-    if not isChecklist(g) then s = (g.steps ?? {})[effective(g)] end
-    if not s then return print("nothing to share: the guide is finished.") end
-    local text = clip(isChecklist(g) and plain(s.text) or stepMessage(s :: Step, g), 200)
+    local text: string
+    local place: (Step | Target)? = nil
+    if isChecklist(g) then
+        local t = target(g)
+        if not t then return print("nothing to share: the guide is finished.") end
+        text, place = plain(t.text), t
+    else
+        local s = (g.steps ?? {})[effective(g)]
+        if not s then return print("nothing to share: the guide is finished.") end
+        -- a step in a cave: pin the entrance, that's where the party has to go first
+        text, place = stepMessage(s, g), caveTarget(s) ?? s
+    end
+    text = clip(text, 200)
     local lines = { text }
-    -- a step in a cave: pin the entrance, that's where the party has to go first
-    local link, where = pinLink(not isChecklist(g) and caveTarget(s :: Step) or s)
+    local link, where = pinLink(place)
     if link and where then
         local pinned = `{link} {where}`
         if #text + 1 + #pinned <= MAX_LINE then lines[1] = `{text} {pinned}` else lines[2] = pinned end

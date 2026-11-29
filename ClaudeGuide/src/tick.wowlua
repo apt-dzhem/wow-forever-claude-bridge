@@ -36,12 +36,13 @@ end
 export function tick()
     if not isLoaded() then return end
     local g = app.current()
-    local s = target(g) :: any
+    local ei = (g and not isChecklist(g)) and effective(g) or nil
+    local s = target(g, ei)
     local located = s ~= nil and s.map ~= nil and s.x ~= nil
     local dist: number? = nil
     local rot: number? = nil
     if located then dist, rot = heading(s) end
-    local close = dist ~= nil and dist <= (s.radius ?? 12)
+    local close = s ~= nil and dist ~= nil and dist <= s.radius
     local r, gg, b = 0.6, 0.6, 0.65
     if close then
         r, gg, b = 0.4, 1, 0.45
@@ -55,11 +56,10 @@ export function tick()
         arrow.show(located and s.map or nil, s and s.text, dist, rot, close, r, gg, b)
     end
 
-    if not g or isChecklist(g) then
+    if not (g and ei) then
         flew(nil)
         return
     end
-    local ei = effective(g)
     local step = (g.steps ?? {})[ei]
     local p = progress(g)
     if flew(step) then

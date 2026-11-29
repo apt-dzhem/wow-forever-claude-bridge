@@ -4,7 +4,7 @@
 import type Guide, Step from "/types"
 import * as app from "/app"
 import progress, tracked from "/progress"
-import groupLeft, target, mapName from "/nav"
+import groupLeft, target, targetLabel from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
 import counting from "/kills"
 import stepSync, SYNC_TEXT from "/sync"
@@ -209,24 +209,7 @@ export class StepCard extends Frame
         if not located then return y end
         self.loc:ClearAllPoints()
         self.loc:SetPoint("TOPLEFT", 12, -(y + 9))
-        local t = target(g)
-        if t and (t :: any).isMob then
-            local mp = t :: any
-            self.loc:SetText(string.format("|cffffd100Searching %s|r  %.1f, %.1f  |cff8890a0%d/%d|r",
-                mp.label, mp.x, mp.y, mp.checked, mp.total))
-        elseif t and (t :: any).isSpot then
-            local sp = t :: any
-            self.loc:SetText(string.format("|cffffd100Spot %d/%d|r  %s", sp.n, sp.total,
-                sp.label ?? string.format("%.1f, %.1f", sp.x, sp.y)))
-        elseif t and (t :: any).isCave then
-            local cave = t :: any
-            self.loc:SetText(string.format("|cffffd100%s|r  %.1f, %.1f", cave.label, cave.x, cave.y))
-        elseif t and (t :: any).isVia then
-            local via = t :: any
-            self.loc:SetText(`|cffffd100Checkpoint {via.n}/{via.total}|r  {via.label ?? string.format("%.1f, %.1f", via.x, via.y)}`)
-        else
-            self.loc:SetText(string.format("%s  %.1f, %.1f", mapName(s.map :: number), s.x :: number, s.y :: number))
-        end
+        self.loc:SetText(targetLabel(target(g, ei), s))
         self.loc:SetWidth(math.min(TEXT_W - 48, math.ceil(self.loc:GetStringWidth()) + 1))
         self.routeIcon:ClearAllPoints()
         self.routeIcon:SetPoint("LEFT", self.loc, "RIGHT", 6, 0)
