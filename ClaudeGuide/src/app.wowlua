@@ -117,13 +117,30 @@ export function step(delta: number)
     if delta > 0 and p.cur <= #steps then
         passSkipped(g, p)               -- the button is for the step on the card: the first that applies
         if p.cur <= #steps then
-            local s = steps[p.cur]
-            finish(g, p.cur, stepDone(g, p.cur) and "done" or (tracked(s) and "skip" or "manual"))
-            p.cur += 1
+            -- in an any-order group that's the nearest one, not the group's first; and the same quest's
+            -- other spots in the group go with it (Tooga at one of three spawns: not there, skip them all)
+            local ei = effective(g)
+            local s = steps[ei]
+            local how = stepDone(g, ei) and "done" or (tracked(s) and "skip" or "manual")
+            finish(g, ei, how)
+            if s.group and s.quest then
+                local a, b = ei, ei
+                while steps[a - 1] and steps[a - 1].group == s.group do a -= 1 end
+                while steps[b + 1] and steps[b + 1].group == s.group do b += 1 end
+                for j = a, b do
+                    local o = steps[j]
+                    if j ~= ei and o.quest == s.quest and o.kind == s.kind and o.obj == s.obj and not p.done[j] then
+                        finish(g, j, how)
+                    end
+                end
+            end
         end
-        -- then past what's already finished (as before) or doesn't apply (remembered as passed)
+        -- then past what's finished (as before) or doesn't apply (remembered as passed); a group's
+        -- other steps still to do stay
         while p.cur <= #steps do
-            if skipped(g, p.cur) then
+            if p.done[p.cur] then
+                -- finished above
+            elseif skipped(g, p.cur) then
                 finish(g, p.cur, "passed")
             elseif stepDone(g, p.cur) then
                 finish(g, p.cur, "done")

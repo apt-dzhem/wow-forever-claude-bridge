@@ -93,3 +93,32 @@ local function together()
     mock.screenshot("together", _G.ClaudeGuideFrame)
     table.remove(guides)
 end
+
+@test("Skip in a group skips the step on the card, and the same quest's other spots with it")
+local function skipGroup()
+    table.insert(guides, { id = "test-skipgroup", title = "Test skip group", steps = {
+        { kind = "accept", quest = 9301, map = 2652, x = 10, y = 10, text = "Tooga, spawn 1", group = "t" },
+        { kind = "accept", quest = 9301, map = 2652, x = 50, y = 50, text = "Tooga, spawn 2", group = "t" },
+        { kind = "accept", quest = 9301, map = 2652, x = 90, y = 90, text = "Tooga, spawn 3", group = "t" },
+        { kind = "complete", quest = 9302, obj = 1, map = 2652, x = 20, y = 20, text = "Bandits", group = "k" },
+        { kind = "complete", quest = 9302, obj = 2, map = 2652, x = 60, y = 60, text = "Thieves", group = "k" },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9302] = true
+    w.objectives[9302] = { { text = "0/10 Bandit slain", finished = false }, { text = "0/10 Thief slain", finished = false } }
+    w.x, w.y = 0.5, 0.5                      -- next to spawn 2: the card shows it
+    app.select("test-skipgroup", true)
+    local g = app.current() :: any
+    app.step(1)                              -- not there: all three spawns go
+    local log = progress(g).log
+    expect(log[1].how).toBe("skip")
+    expect(log[2].how).toBe("skip")
+    expect(log[3].how).toBe("skip")
+    expect(progress(g).cur).toBe(4)
+    w.x, w.y = 0.6, 0.6                      -- nearer the thieves
+    app.step(1)                              -- skips the thieves (on the card), the bandits stay
+    expect(log[5].how).toBe("skip")
+    expect(log[4]).toBe(nil)
+    expect(progress(g).cur).toBe(4)
+    table.remove(guides)
+end
