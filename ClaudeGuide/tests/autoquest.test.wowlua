@@ -258,7 +258,8 @@ local function npcParts()
     expect(all).toContain("Turn in Pool of Tears")
     expect(all).toContain("Accept Another")
     expect(string.find(all, "Druid quest", 1, true)).toBe(nil)      -- not for a priest
-    expect(string.find(all, "Atal'ai Exile", 1, true)).toBe(nil)    -- not until Pool of Tears is in
+    expect(all).toContain("Atal'ai Exile")                          -- listed, offered after the hand-in
+    expect(all).toContain("after ")
     -- the hand-in: the completed flag lags, QUEST_TURNED_IN already counts, and the follow-up the
     -- NPC offers right away is wanted
     w.onQuest[9901] = nil
@@ -271,5 +272,59 @@ local function npcParts()
     w.onQuest[9904] = true
     app.advance()
     expect(progress(g).cur).toBe(2)
+    table.remove(guides)
+end
+
+@test("every quest at the NPC is listed, with why it can't be done yet, and a click opens it")
+local function npcPartsListed()
+    local w = fakeWorld()
+    db.autoQuest = "guide"
+    local lean = db.lean
+    db.lean = true
+    table.insert(guides, { id = "npc-list", title = "Duo 48-49: The Hinterlands", folder = "Test duo", steps = {
+        { kind = "turnin", text = "Turn in 3 quests to Huntsman Markhor", targets = { "Huntsman Markhor" }, parts = {
+            { kind = "turnin", quest = 9911, xp = 4400, optional = true, text = "Turn in Stalking the Stalkers" },
+            { kind = "turnin", quest = 9912, xp = 4400, optional = true, text = "Turn in Hunt the Savages" },
+            { kind = "turnin", quest = 9913, xp = 4400, text = "Turn in Avenging the Fallen" },
+        } },
+        { kind = "do", text = "end" },
+    } })
+    table.insert(guides, { id = "npc-list-2", title = "Duo 49-50: Feralas", folder = "Test duo", steps = {
+        { kind = "do", text = "next" } } })
+    w.onQuest[9911] = true
+    w.objectives[9911] = {
+        { text = "12/15 Silvermane Stalker slain", type = "monster", finished = false, numFulfilled = 12, numRequired = 15 },
+        { text = "1/15 Silvermane Howler slain", type = "monster", finished = false, numFulfilled = 1, numRequired = 15 },
+    }
+    w.onQuest[9912] = true
+    w.complete[9912] = true                  -- finished anyway, though lean skips it
+    w.onQuest[9913] = true
+    w.complete[9913] = true
+    app.select("npc-list", true)
+    mock.waitFrames(1)
+    local card = (_G :: any).ClaudeGuideFrame.card
+    local rows: any[] = {}
+    for _, r in ipairs(card.lineRows) do
+        if r.frame:IsShown() then rows[#rows + 1] = r end
+    end
+    expect(#rows).toBe(3)
+    expect(rows[1].a:GetText()).toContain("Stalking the Stalkers")
+    expect(rows[1].a:GetText()).toContain("optional, not finished: 12/15, 1/15")
+    expect(rows[2].a:GetText()).toContain("Hunt the Savages")
+    expect(rows[2].a:GetText()).toContain("(optional)")
+    expect(rows[3].a:GetText()).toContain("Avenging the Fallen")
+    expect(rows[3].a:GetText()).toContain("4400 XP")
+    -- the finished optional one is handed in at the NPC too; the unfinished one can't be anyway
+    expect(wanted(9912, false)).toBe(true)
+    expect(wanted(9912, true)).toBe(false)   -- lean still doesn't pick optional ones up
+    -- a click on a line opens that quest in the quest log
+    local opened: number[] = {}
+    mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
+    expect(rows[3].frame:IsMouseEnabled()).toBe(true)
+    rows[3].frame:GetScript("OnMouseUp")(rows[3].frame, "LeftButton")
+    expect(opened[1]).toBe(9913)
+    expect((_G :: any).ClaudeGuideFrame.nextGuideButton:IsShown()).toBe(true)
+    db.lean = lean
+    table.remove(guides)
     table.remove(guides)
 end

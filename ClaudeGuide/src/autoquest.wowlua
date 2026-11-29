@@ -44,10 +44,11 @@ local function guideQuests(g: Guide): { [number]: Ref[] }
     return refs
 end
 
--- named by a step or goal of the guide that applies to this character now
-local function inGuide(g: Guide, questID: number): boolean
+-- named by a step or goal of the guide that applies to this character now (`anyway`: even one
+-- lean mode skips)
+local function inGuide(g: Guide, questID: number, anyway: boolean): boolean
     for _, ref in ipairs(guideQuests(g)[questID] ?? {}) do
-        if applies(ref.by) and (not ref.parent or applies(ref.parent)) then return true end
+        if applies(ref.by, anyway) and (not ref.parent or applies(ref.parent, anyway)) then return true end
     end
     return false
 end
@@ -58,15 +59,16 @@ local function outsideGroupInstance(): boolean
     return not (inInstance and (kind == "party" or kind == "raid"))
 end
 
--- _accepting: true when it would accept the quest, false when it would hand it in. Both follow the
--- same rules today (sync quests and group instances are off limits either way).
-export function wanted(questID: number?, _accepting: boolean): boolean
+-- accepting: true when it would accept the quest, false when it would hand it in. Sync quests and
+-- group instances are off limits either way; a hand-in counts even when lean mode skips its step
+-- (an optional quest you finished anyway is free XP at the NPC you're talking to).
+export function wanted(questID: number?, accepting: boolean): boolean
     if not questID or questID == 0 or db.autoQuest == "off" or IsShiftKeyDown() then return false end
     if not outsideGroupInstance() then return false end
     local g = app.current()
     if isSync(g, questID) then return false end
     if db.autoQuest == "all" then return true end
-    return g ~= nil and inGuide(g, questID)
+    return g ~= nil and inGuide(g, questID, not accepting)
 end
 
 @event("GOSSIP_SHOW")
