@@ -5,16 +5,12 @@
 -- or defends someone.
 import type Guide, Step, Goal from "/types"
 import objectives from "/quest"
+import lowerText as plain from "/conditions"
 
 -- QuestInfo's "Escort" tag. Forever's QuestTag enum doesn't list it (its UI shows quest types as
 -- text only), so the tag's name is checked too.
 const ESCORT_TAG = 84
 const EVENT_WORDS = { "escort", "protect", "accompany", "defend" }
-
-local function plain(s: any): string?
-    if type(s) ~= "string" or issecretvalue(s) then return nil end
-    return string.lower(s)
-end
 
 -- the client says so (only known for quests in the log)
 export function clientSync(questID: number): boolean

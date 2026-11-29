@@ -4,10 +4,8 @@
 import type Guide from "/types"
 import onQuest, questDone, questTitle from "/quest"
 import openQuest from "/party"
-import goldNames, resolve, levelTag, guideQuests from "/questinfo"
+import mapGoldQuests, levelTag, guideQuests from "/questinfo"
 import print from "wowlua:log"
-
-const GOLD_SPAN = "|cffffd100(.-)|r"
 
 local function isClassQuest(g: Guide?, q: number): boolean
     return g ~= nil and guideQuests(g).classQuest[q] == true
@@ -17,16 +15,10 @@ end
 -- guide's own steps, by the quest log, or, when the text names only one, `default` (the step's or
 -- part's quest).
 export function linkQuests(text: string, g: Guide?, default: number?): string
-    if not string.find(text, "|cffffd100", 1, true) then return text end
-    local one = #goldNames(text) == 1
-    local out = string.gsub(text, GOLD_SPAN, function(name: string): string?
-        if string.find(name, "|H", 1, true) then return nil end   -- a link already
-        local q, sure = resolve(name, g, default, one)
-        if not q then return nil end
+    return mapGoldQuests(text, g, default, function(name: string, q: number, sure: boolean): string
         local tag = sure and levelTag(q, isClassQuest(g, q)) or ""
         return `{tag ~= "" and tag .. " " or ""}|cffffd100|Haddon:ClaudeGuide:quest:{q}|h{name}|h|r`
     end)
-    return out
 end
 
 -- a plain title as a link with its "[49D]" (a checklist card's)

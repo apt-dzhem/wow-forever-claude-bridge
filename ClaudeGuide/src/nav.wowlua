@@ -215,11 +215,47 @@ local function stepMobs(s: Step): string[]
     return s.targets
 end
 
+-- MobSpawns (another addon in this repo), when it's loaded
+export function spawnsAPI(): any
+    return (_G :: any).MobSpawnsAPI
+end
+
+local spawnCounts: { [string]: number } = {}
+
+-- how many spawn points MobSpawns knows for a mob (asked once per name)
+export function spawnCount(mob: string): number
+    local n = spawnCounts[mob]
+    if n == nil then
+        local api = spawnsAPI()
+        n = (api and api.count) and api.count(mob) or 0
+        -- none (yet): QuestieDB may still be loading, so ask again next time
+        if (n :: number) > 0 then spawnCounts[mob] = n end
+    end
+    return n :: number
+end
+
+-- A step about killing one unique enemy (a named or rare mob: one kill, at a handful of spawn
+-- points): its name, for the Spawn button. That's the step's target its text names ("Kill Andre
+-- Firebeard", with the pirates on the way as targets too). NPCs you talk to and kill steps for
+-- common mobs get none.
+const UNIQUE_SPAWNS = 15
+export function uniqueMob(s: Step): string?
+    if s.kind == "accept" or s.kind == "turnin" or s.kind == "fly" or s.kills ~= 1 then return nil end
+    if not (s.targets and spawnsAPI()) then return nil end
+    for _, mob in ipairs(s.targets) do
+        if #s.targets == 1 or string.find(s.text, mob, 1, true) then
+            local n = spawnCount(mob)
+            if n > 0 and n <= UNIQUE_SPAWNS then return mob end
+        end
+    end
+    return nil
+end
+
 local function pointsFor(s: Step): MobPoint[]
     local cached = mobPoints[s]
     if cached then return cached end
     local out: MobPoint[] = {}
-    local api = (_G :: any).MobSpawnsAPI
+    local api = spawnsAPI()
     if api and api.points then
         for _, mob in ipairs(stepMobs(s)) do
             for _, sp in ipairs(api.points(mob) ?? {}) do

@@ -150,6 +150,13 @@ end
 -- ---------------------------------------------------------------------------
 
 const CHIP_H = 18
+
+-- the width a name's link takes, measured with `fs` in its font: crosshair, name and a little padding
+export function chipWidth(fs: FontString, name: string): number
+    fs:SetText(name)
+    return 2 + 12 + 4 + math.ceil(fs:GetStringWidth()) + 4
+end
+
 const LINK = { 1, 0.55, 0.45 }
 const LINK_HOVER = { 1, 1, 1 }
 
@@ -213,12 +220,11 @@ class TargetChip extends Button
         GameTooltip:Hide()
     end
 
-    -- natural width for `mob`: crosshair, name and a little padding
+    -- shows `mob` in `font`; returns its natural width
     function fit(mob: string, font: string?): number
         self.label:SetFontObject(((_G :: any)[font ?? "GameFontHighlightSmall"] ?? GameFontHighlightSmall) :: Font)
         self.label:SetTextColor(LINK[1], LINK[2], LINK[3])
-        self.label:SetText(mob)
-        return 2 + 12 + 4 + math.ceil(self.label:GetStringWidth()) + 4
+        return chipWidth(self.label, mob)
     end
 
     @outOfCombat
@@ -268,12 +274,6 @@ export interface ChipSpot
     label?: string
     names?: string[]    -- targets whichever of these is around (mobs that all count the same)
     font?: string       -- the label's font (the text it stands in)
-end
-
--- the width a name's link takes, measured with `fs` (a FontString in GameFontHighlightSmall)
-export function chipWidth(fs: FontString, name: string): number
-    fs:SetText(name)
-    return 2 + 12 + 4 + math.ceil(fs:GetStringWidth()) + 4
 end
 
 @outOfCombat
