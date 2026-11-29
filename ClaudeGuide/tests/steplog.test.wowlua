@@ -285,12 +285,12 @@ local function listScrollLate()
     scroll.GetVerticalScrollRange = function() return 0 end
     app.select("test-scroll2", true)
     expect(f.scroll:GetVerticalScroll()).toBe(0)
-    expect((f.wantScroll ?? 0) > 0).toBe(true)
+    expect((f.scroll.wantScroll ?? 0) > 0).toBe(true)
     scroll.GetVerticalScrollRange = nil          -- laid out: the range is there
     mock.waitSeconds(0.5)
     local off = f.scroll:GetVerticalScroll()
     expect(49 * 20 >= off and 49 * 20 < off + f.scroll:GetHeight()).toBe(true)
-    expect(f.wantScroll).toBe(nil)
+    expect(f.scroll.wantScroll).toBe(nil)
     table.remove(guides)
 end
 
