@@ -1,0 +1,76 @@
+-- The Guides menu, and dragging the floating arrow.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import db from "/db"
+import guides from "/guides/index"
+import tree from "/folders"
+import fakeWorld from "./helpers"
+
+local G: any = _G
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    db.progress = {}
+    db.openFolders = {}
+end
+
+-- the menu's visible row whose label contains `text`
+local function row(text: string): any
+    for _, it in ipairs(G.ClaudeGuideFrame.menu.items) do
+        if it:IsShown() and string.find(it.label:GetText() ?? "", text, 1, true) then return it end
+    end
+    return nil
+end
+
+@test("the Guides menu opens a guide, and a folder opens in place and stays open")
+local function guidesMenu()
+    app.select("lbrs", true)
+    local menu = G.ClaudeGuideFrame.menu
+    menu:toggle()
+    expect(menu).toBeShown()
+    local root = tree(guides)
+    local folder = root.folders[1]
+    local inside = folder.guides[1] ?? folder.folders[1].guides[1]
+    -- a folder row opens in place: the menu stays, its guides show, and it's remembered
+    expect(row(inside.title)).toBeNil()
+    mock.click(row(folder.name))
+    expect(menu).toBeShown()
+    expect(db.openFolders[folder.path]).toBe(true)
+    if not folder.guides[1] then mock.click(row(folder.folders[1].name)) end
+    -- a guide row opens the guide and closes the menu
+    mock.click(row(inside.title))
+    expect(db.current).toBe(inside.id)
+    expect(menu).never.toBeShown()
+    -- a steps guide gets Reset, and the folder is still open next time
+    menu:toggle()
+    expect(row("Reset this guide's progress")).never.toBeNil()
+    expect(row(inside.title)).never.toBeNil()
+    mock.click(row(folder.name))
+    expect(db.openFolders[folder.path]).toBeNil()
+    menu:Hide()
+end
+
+@test("the arrow can be dragged and keeps its place, unless /cg lock locks it")
+local function arrowDrag()
+    db.arrow, db.arrowLocked = true, false
+    app.select("dme-prep", true)
+    app.jump(1)
+    mock.waitFrames(2)
+    local a = G.ClaudeGuideArrow
+    expect(a).toBeShown()
+    local k = a:GetEffectiveScale()
+    local x0 = a:GetLeft()
+    mock.drag(a, 40 * k, -30 * k)
+    expect(math.floor(a:GetLeft() - x0 + 0.5)).toBe(40)
+    local point, _, rel, x, y = a:GetPoint()
+    expect(db.arrowPos).toEqual({ point = point, rel = rel, x = x, y = y })
+    mock.slash("/cg lock")
+    expect(db.arrowLocked).toBe(true)
+    local x1 = a:GetLeft()
+    mock.drag(a, 40 * k, 0)
+    expect(a:GetLeft()).toBe(x1)
+    mock.slash("/cg lock")
+    expect(db.arrowLocked).toBe(false)
+end
