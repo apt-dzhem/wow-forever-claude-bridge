@@ -3,7 +3,7 @@ import slash from "wowlua:slash"
 import print from "wowlua:log"
 import onLogin from "wowlua:lifecycle"
 import event from "wowlua:events"
-import mark, markItem, clear, marked, collect, idsFor, points from "/spawns"
+import mark, markItem, canMark, clear, marked, collect, idsFor, points from "/spawns"
 
 import db from "/db"
 import * as route from "/route"
@@ -148,7 +148,7 @@ export function run(msg: string)
         -- a shift-clicked item link marks the mobs that drop it
         local itemId = string.match(msg, "|Hitem:(%d+)")
         if itemId then
-            if not markItem(tonumber(itemId) :: number) then print("nothing drops that item.") end
+            if canMark() and not markItem(tonumber(itemId) :: number) then print("nothing drops that item.") end
         else
             mark(msg, nil)
         end
