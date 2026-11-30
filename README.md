@@ -71,10 +71,19 @@ ClaudeGuide works without them. Each one adds something:
 | `/cg lean` | Lean mode on or off (skips optional steps). |
 | `/cg arrow`, `/cg lock` | Hides or locks the arrow. |
 | `/cg welcome` | Opens the welcome screen. |
+| `/cg feedback`, `/cg bug` | Reports a bug, a problem with a guide, or an idea. See [Feedback](#feedback). |
 | `/cg help` | Every command in chat. |
 | `/spawns` | Marks your target's spawns. `/spawns <name>` marks a mob by name. |
 
 The [ClaudeGuide manual](ClaudeGuide/README.md#slash-commands) and the [MobSpawns readme](MobSpawns/README.md#slash-commands) list them all.
+
+### Feedback
+
+Report a bug, a wrong step or an idea from the game. Type `/cg feedback` (or `/cg bug`), pick **Send feedback** in the Guides menu, or right-click a step in the list and pick **Report a problem with this step**.
+
+Describe the problem and click **Make report**. Addons can't open a web page, so you copy a link to the [issue tracker](https://github.com/apt-dzhem/wow-forever-claude-bridge/issues) with the form filled in, and paste it in your browser (you need a GitHub account). The same report is there as text too, for a report too long for a link, or for Discord.
+
+The dialog shows what goes with your report: the addon and game versions, the open guide and step, your zone and coordinates, your level, race, class and faction, lean mode and auto quest, your companion addons, and for a bug an action the game blocked. Nothing personal goes with it: no character, realm, guild or party names. The [ClaudeGuide manual](ClaudeGuide/README.md#feedback) has the details.
 
 ## For Claude users
 
@@ -168,6 +177,14 @@ Guides are typed tables in `ClaudeGuide/src/guides/`, listed in `ClaudeGuide/src
 - Never register `COMBAT_LOG_EVENT_UNFILTERED`. Forever forbids it for addons.
 - Never call `C_Map.SetUserWaypoint` or the `C_SuperTrack` setters. They taint Blizzard's map code. Post a map-pin link instead.
 - Add or extend a test in `ClaudeGuide/tests/` for every behaviour change.
+
+### Issue forms
+
+`.github/ISSUE_TEMPLATE/` holds the issue forms: `bug.yml`, `guide.yml` and `feature.yml`. `/cg feedback` fills them through a new-issue link, field by field, by each field's `id` (`ClaudeGuide/src/report.wowlua`). Rename a field in both places, and keep the guide form's problem options word for word as `PROBLEMS` there. GitHub fills only text fields from a link, so the problem dropdown stays optional.
+
+The repository is `publish.targets.github.repository` in `wowlua.json`. `REPO` in `report.wowlua` names it too: change both together.
+
+The forms label issues `bug`, `guide` and `enhancement`. GitHub only adds labels that exist in the repository, so create `guide` once.
 
 ### Release
 
