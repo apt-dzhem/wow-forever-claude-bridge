@@ -107,8 +107,8 @@ local function togetherLines(g: Guide, ei: number): LineSpec[]
                     if count then parts[#parts + 1] = `|cffffffff{count}|r` end
                 end
                 if o.item then parts[#parts + 1] = `|cffffffff{itemCount(o.item)}/{o.count ?? 1}|r` end
-                if counting(o) then
-                    local n = kills[j] ?? 0
+                local n = kills[j] ?? 0
+                if counting(o) and (o.kills or n > 0) then
                     parts[#parts + 1] = o.kills and `|cffb0b8c8{n}/{o.kills} kills|r` or `|cffb0b8c8{n} kills|r`
                 end
                 out[#out + 1] = { text = WAIT .. table.concat(parts, "  ·  "), quest = o.quest, ref = stepQuest(o) }
