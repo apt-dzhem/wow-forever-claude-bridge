@@ -290,14 +290,10 @@ local function mobPoint(g: Guide, idx: number): Target?
     if not (pc and px and py) then return nil end
     local seen = mobSeen[s] ?? {}
     mobSeen[s] = seen
+    local restarted = false
     while true do
         local n = 0
         for _ in pairs(seen) do n += 1 end
-        if n >= #pts then
-            seen = {}
-            mobSeen[s] = seen
-            n = 0
-        end
         local best: number? = nil
         local bestD: number? = nil
         for k, mp in ipairs(pts) do
@@ -308,12 +304,17 @@ local function mobPoint(g: Guide, idx: number): Target?
             end
         end
         if not best then return nil end
-        if (bestD :: number) > MOB_SEEN or n + 1 >= #pts then
-            local t = pts[best :: number].t
-            t.n, t.total, t.checked = best, #pts, n
-            return t
-        end
+        local t = pts[best :: number].t
+        t.n, t.total, t.checked = best, #pts, n
+        if (bestD :: number) > MOB_SEEN or #pts == 1 then return t end
         seen[best :: number] = true          -- passing it: looked, on to the next
+        if n + 1 >= #pts then
+            -- all looked at: start over from the one you're at; every point in reach: stay on it
+            if restarted then return t end
+            restarted = true
+            seen = { [best :: number] = true }
+            mobSeen[s] = seen
+        end
     end
 end
 
