@@ -3,10 +3,9 @@
 -- target links. No frames: ./stepcard lays it out.
 import db from "/db"
 import type Guide, Step, StepPart from "/types"
-import progress, stepDone, skipped, partDone, objectiveLines, bagLine, groupSpan, CHECK, WAIT from "/progress"
+import progress, stepDone, skipped, partDone, partShown, waitsFor, partsLeft, objectiveLines, bagLine, groupSpan, CHECK, WAIT from "/progress"
 import onQuest, objectives, itemCount, questTitle, questComplete, countText from "/quest"
 import counting from "/kills"
-import applies, classFits from "/conditions"
 import stepQuest from "/questinfo"
 import scan from "./flow"
 
@@ -38,6 +37,14 @@ export function effortText(e: Effort, killed: number?): string?
     end
     if #parts == 0 then return nil end
     return table.concat(parts, " · ")
+end
+
+-- The card's effort line for step `s`: a step with parts counts the XP of the hand-ins and accepts
+-- still to do there.
+export function stepEffort(s: Step, killed: number?): string?
+    local _, _, xp = partsLeft(s)
+    if xp == nil then return effortText(s, killed) end
+    return effortText({ kills = s.kills, xp = xp > 0 and xp or nil, drop = s.drop }, killed)
 end
 
 -- an active step's count for its row: its objective, its bag count, or its quest's objectives done
@@ -125,27 +132,6 @@ export interface LineSpec
     link?: string
     quest?: number      -- a click opens it in the quest log
     ref?: number        -- the quest a lone gold name in it is (questlinks)
-end
-
--- The hand-in of this visit an accept waits for (its onlyIf.done names a turn-in part of the step)
-local function waitsFor(s: Step, part: StepPart): number?
-    if part.kind ~= "accept" then return nil end
-    for _, d in ipairs(part.onlyIf and part.onlyIf.done or {}) do
-        for _, other in ipairs(s.parts ?? {}) do
-            if other.kind == "turnin" and other.quest == d and not partDone(other) then return d end
-        end
-    end
-    return nil
-end
-
--- Every part that's for this character is listed, so "Turn in 3" shows all 3: done, to do, skipped
--- by lean mode, a hand-in you haven't finished, an accept offered after a hand-in here. Not: a part
--- for another class, or one whose onlyIf rules it out otherwise (a catch-up you don't need).
-local function partShown(s: Step, part: StepPart): boolean
-    if part.classes and not classFits(part.classes) then return false end
-    if partDone(part) or applies(part, true) then return true end
-    if part.kind == "turnin" then return onQuest(part.quest) end
-    return waitsFor(s, part) ~= nil
 end
 
 -- One hand-in or accept at the NPC, and why it can't be done now when it can't.

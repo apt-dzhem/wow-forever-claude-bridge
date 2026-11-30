@@ -202,6 +202,8 @@ Several hand-ins and accepts at one NPC are one step with `parts`. Use kind `acc
 
 The step is done when every part that applies is. It applies while any part does. The card lists each part with a tick, or the reason it can't be done yet ("not finished: 3/8", "after First Quest"). Auto quest takes each part.
 
+Counts in a parts step's text follow what's still to do there: "Talk to X: turn in 2, accept 1", "Turn in 3 quests to X" and "Accept 2 quests from X" drop to the hand-ins and accepts not done yet, and a clause with none left goes. A quest handed in on an earlier visit doesn't read as one to accept. The step's XP on the card is the sum of the open parts' `xp`.
+
 ## Conditions: classes, onlyIf and optional
 
 A step (or part, or goal) that doesn't apply is skipped everywhere: it's never the current step, the arrow and routes never lead to it, it's left out of the list and the counts, and auto quest leaves its quest alone (unless another step that applies names the same quest). Conditions are checked again whenever the guide moves on: quest log, zone and bag changes, turn-ins, level-ups and lean mode. Once the guide has passed a skipped step it stays passed, even if it applies later.
