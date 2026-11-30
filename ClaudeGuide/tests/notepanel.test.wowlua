@@ -1,0 +1,76 @@
+-- The (i) on the step card opens the step's note in a panel beside the window.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import db from "/db"
+import guides from "/guides/index"
+import fakeWorld from "./helpers"
+
+local G: any = _G
+
+const NOTE = "Olana Brighthoof walks a loop around the inn. If she isn't there, wait a minute by the "
+    .. "well: she comes back. Hand in |cffffd100Rite of Vision|r first, then take the next one."
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    db.progress = {}
+    db.compact = false
+    db.shown = true
+end
+
+local function openNotes()
+    if G.ClaudeGuideNotePanel then G.ClaudeGuideNotePanel:Hide() end
+    table.insert(guides, { id = "test-note", title = "Notes", steps = {
+        { kind = "do", quest = 772, text = "Talk to Olana Brighthoof", note = NOTE },
+        { kind = "do", text = "Buy food", note = "The innkeeper sells it." },
+        { kind = "do", text = "Train" },
+    } })
+    app.select("test-note", true)
+    mock.waitFrames(2)
+end
+
+local function card(): any
+    return G.ClaudeGuideFrame.card
+end
+
+@test("the (i) opens the note in a panel beside the window, and closes it again")
+local function opensAndCloses()
+    openNotes()
+    expect(card().info).toBeShown()
+    expect(G.ClaudeGuideNotePanel).toBe(nil)     -- made on the first click
+    mock.click(card().info)
+    local panel = G.ClaudeGuideNotePanel
+    expect(panel).toBeShown()
+    expect(panel.label:GetText()).toBe("NOTE  ·  STEP 1")
+    expect(panel.body:GetText()).toContain("walks a loop around the inn")
+    expect(panel.body:GetText()).toContain("|Haddon:ClaudeGuide:quest:")   -- quest names are links
+    expect(panel:GetWidth()).toBe(300)
+    expect(panel:GetHeight() > 80).toBe(true)                             -- wrapped, not one line
+    local win = G.ClaudeGuideFrame
+    expect(panel:GetLeft() >= win:GetRight() or panel:GetRight() <= win:GetLeft()).toBe(true)  -- beside it
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    mock.screenshot("note")
+    mock.click(card().info)
+    expect(panel).never.toBeShown()
+    expect(mock.errors()).toEqual({})
+    table.remove(guides)
+end
+
+@test("an open note follows the card, and closes on a step without one")
+local function follows()
+    openNotes()
+    mock.click(card().info)
+    local panel = G.ClaudeGuideNotePanel
+    expect(panel).toBeShown()
+    app.step(1)
+    mock.waitFrames(2)
+    expect(panel).toBeShown()
+    expect(panel.body:GetText()).toBe("The innkeeper sells it.")
+    expect(panel.label:GetText()).toBe("NOTE  ·  STEP 2")
+    app.step(1)
+    mock.waitFrames(2)
+    expect(panel).never.toBeShown()
+    expect(card().info).never.toBeShown()
+    table.remove(guides)
+end

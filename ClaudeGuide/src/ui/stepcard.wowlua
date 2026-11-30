@@ -20,13 +20,16 @@ import type CardLines from "./cardtext"
 import LineList from "./linelist"
 import type LineRow from "./linelist"
 import CardFooter from "./cardfooter"
+import NotePanel from "./notepanel"
 
 export class StepCard extends Frame
     accent: Texture
     icon: Texture
     kind: FontString
-    info: IconButton            -- the step's note, in its tooltip
+    info: IconButton            -- opens the step's note beside the window
     noteText: string? = nil
+    notePanel: NotePanel? = nil -- made on the first click
+    noteOf: { g: Guide, s: Step, num: number }? = nil   -- the step whose note the (i) opens
     text: FontString
     flow: Flow                  -- the step's text when names in it are target links
     effort: FontString
@@ -56,7 +59,11 @@ export class StepCard extends Frame
         self.kind:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
         self.info = IconButton.new(self, 14, nil, "Interface\\FriendsFrame\\InformationIcon")
         self.info:SetPoint("LEFT", self.kind, "RIGHT", 5, 0)
-        self.info.tip = function() return self.noteText and { self.noteText :: string } or {} end
+        self.info:SetScript("OnClick", function() self:toggleNote() end)
+        self.info.tip = function()
+            local open = self.notePanel and self.notePanel:IsShown()
+            return { "Note", open and "Click to close it." or "Click to read it beside the guide." }
+        end
         enableLinks(self)                -- quest names in the step's text open the quest
         self.text = self:wrapped("GameFontHighlight")
         self.text:SetPoint("TOPLEFT", 12, -32)
@@ -146,7 +153,26 @@ export class StepCard extends Frame
         self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
         self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
         self.noteText = s.note
+        self.noteOf = s.note and { g = g, s = s, num = num } or nil
         self.info:SetShown(s.note ~= nil)
+        local panel = self.notePanel
+        if panel and panel:IsShown() then     -- open: it follows the card
+            if self.noteOf then panel:fill(g, s, num) else panel:Hide() end
+        end
+    end
+
+    -- The (i): the step's note in a panel beside the window, or closes it.
+    function toggleNote()
+        local panel = self.notePanel
+        if panel and panel:IsShown() then return panel:Hide() end
+        local n = self.noteOf
+        if not n then return end
+        if not panel then
+            panel = NotePanel.new(self)
+            self.notePanel = panel
+        end
+        panel:fill(n.g, n.s, n.num)
+        panel:Show()
     end
 
     -- The step's text under the header. The mobs and NPCs it names that no line links are target
@@ -230,6 +256,8 @@ export class StepCard extends Frame
         self.kind:SetTextColor(0.4, 1, 0.45)
         self.info:Hide()
         self.noteText = nil
+        self.noteOf = nil
+        if self.notePanel then self.notePanel:Hide() end
         local nxt = app.nextGuide()
         self.text:SetText(nxt and `Guide complete. Next: |cffffd100{nxt.title}|r`
             or "Guide complete. Pick another one under Guides.")

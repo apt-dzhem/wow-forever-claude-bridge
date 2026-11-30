@@ -1,0 +1,97 @@
+-- The step's note in a panel beside the guide window, as a readable block of text instead of a
+-- tooltip line: the (i) on the step card opens and closes it. It follows the card (the next
+-- step's note, or it closes when that step has none), its quest names are links, and Escape or
+-- its x closes it.
+import type Guide, Step from "/types"
+import stepQuest from "/questinfo"
+import KINDS, Flat, FlatButton, PAD as WINDOW_PAD from "./style"
+import linkQuests, enable as enableLinks from "./questlinks"
+
+export const NOTE_W = 300
+const PAD = 12
+const GAP = 6               -- between the window and the panel
+const TEXT_W = NOTE_W - 2 * PAD - 3
+
+export class NotePanel extends Frame
+    accent: Texture
+    label: FontString       -- "NOTE  ·  STEP 12"
+    step: FontString        -- the step's own text, for what the note is about
+    rule: Texture
+    body: FontString        -- the note
+    close: FlatButton
+    card: Frame             -- the step card it sits beside
+
+    constructor(card: Frame)
+        super("ClaudeGuideNotePanel", card)
+        self.card = card
+        self:SetWidth(NOTE_W)
+        self:EnableMouse(true)           -- clicks on it don't fall through to the world
+        self:SetClampedToScreen(true)
+        local look = Flat.new(self)
+        look:color({ 0.07, 0.08, 0.11, 0.97 }, { 0.24, 0.27, 0.33, 1 })
+        self.accent = self:CreateTexture(nil, "ARTWORK")
+        self.accent:SetPoint("TOPLEFT", 1, -1)
+        self.accent:SetPoint("BOTTOMLEFT", 1, 1)
+        self.accent:SetWidth(3)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.label:SetPoint("TOPLEFT", PAD + 3, -10)
+        self.close = FlatButton.new(self, "x", 20, 18)
+        self.close:SetPoint("TOPRIGHT", -6, -6)
+        self.close:SetScript("OnClick", function() self:Hide() end)
+        self.step = self:text("GameFontHighlightSmall")
+        self.step:SetTextColor(0.75, 0.8, 0.88)
+        self.rule = self:CreateTexture(nil, "ARTWORK")
+        self.rule:SetHeight(1)
+        self.rule:SetColorTexture(0.24, 0.27, 0.33, 1)
+        self.body = self:text("GameFontHighlight")
+        self.body:SetSpacing(3)
+        self.body:SetTextColor(0.92, 0.92, 0.92)
+        enableLinks(self)
+        self:Hide()
+        table.insert(UISpecialFrames, "ClaudeGuideNotePanel")   -- Escape closes it
+    end
+
+    function text(font: string): FontString
+        local fs = self:CreateFontString(nil, "OVERLAY", font)
+        fs:SetWidth(TEXT_W)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        return fs
+    end
+
+    -- beside the guide window: on its right, or on its left when the screen ends there
+    function place()
+        local win = self.card:GetParent() :: Frame
+        local scale = win:GetEffectiveScale()
+        local roomRight = (win:GetRight() ?? 0) * scale + (GAP + NOTE_W) * scale
+            <= UIParent:GetRight() * UIParent:GetEffectiveScale()
+        self:ClearAllPoints()
+        if roomRight then
+            self:SetPoint("TOPLEFT", self.card, "TOPRIGHT", WINDOW_PAD + GAP, 0)
+        else
+            self:SetPoint("TOPRIGHT", self.card, "TOPLEFT", -(WINDOW_PAD + GAP), 0)
+        end
+    end
+
+    -- Shows step `s` (STEP `num` of `g`)'s note.
+    function fill(g: Guide, s: Step, num: number)
+        local k = KINDS[s.kind]
+        self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
+        self.label:SetText(`NOTE  ·  STEP {num}`)
+        self.label:SetTextColor(k.color[1], k.color[2], k.color[3])
+        local q = stepQuest(s)
+        self.step:SetText(linkQuests(s.text, g, q))
+        self.step:ClearAllPoints()
+        self.step:SetPoint("TOPLEFT", PAD + 3, -30)
+        local y = 30 + self.step:GetStringHeight() + 8
+        self.rule:ClearAllPoints()
+        self.rule:SetPoint("TOPLEFT", PAD + 3, -y)
+        self.rule:SetPoint("TOPRIGHT", -PAD, -y)
+        y += 9
+        self.body:SetText(linkQuests(s.note ?? "", g, q))
+        self.body:ClearAllPoints()
+        self.body:SetPoint("TOPLEFT", PAD + 3, -y)
+        self:SetHeight(math.ceil(y + self.body:GetStringHeight() + PAD))
+        self:place()
+    end
+end

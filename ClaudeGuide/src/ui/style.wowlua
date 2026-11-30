@@ -173,7 +173,7 @@ export class IconButton extends Button
         if #lines == 0 then return end
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         for i, l in ipairs(lines) do
-            if i == 1 then GameTooltip:AddLine(l, 1, 1, 1) else GameTooltip:AddLine(l, 0.8, 0.8, 0.8, true) end
+            if i == 1 then GameTooltip:AddLine(l, 1, 1, 1, true) else GameTooltip:AddLine(l, 0.8, 0.8, 0.8, true) end
         end
         GameTooltip:Show()
     end
