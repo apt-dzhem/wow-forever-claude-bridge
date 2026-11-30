@@ -242,7 +242,7 @@ Give neighbouring steps the same `group` when they can be done in any order ("ki
 
 ## Effort hints
 
-`kills`, `xp` and `drop` show on the card as "~12 kills · 1450 XP @25%", so the player can tell what a step costs and what it's worth. `drop` is the item's drop chance in percent. A step with `targets` or `kills` (not an accept, turn-in, talk or parts step) counts kills from the XP messages: kills of its `targets`, or any kill on a step with `kills` but no targets. On such a step the count takes the estimate's place from the start: "0/12 kills", then "5/12 kills" ("5 kills" without `kills`). `/cg kills` shows the count and corrects it.
+`kills`, `xp` and `drop` show on the card as "~12 kills · 1450 XP @25%", so the player can tell what a step costs and what it's worth. `drop` is the item's drop chance in percent. A step with `targets` or `kills` (not an accept, turn-in, talk or parts step) counts kills from the XP messages: kills of its `targets`, or any kill on a step with `kills` but no targets. The count takes the estimate's place: from the start with `kills` ("0/12 kills", then "5/12 kills"), and without it once something was killed ("5 kills"), so a step whose `targets` only name an NPC to talk to shows no count. `/cg kills` shows the count and corrects it.
 
 ## Party quests: sync
 
