@@ -36,6 +36,9 @@ The guide:
 - Guide folders in the Guides menu and `/cg list`. In a folder, a finished guide goes straight on to the next one, and the Next guide button jumps there any time.
 - Right-click a step in the list to mark it as skipped or as to do. The list scrolls to the current step after a reload.
 - Checklist goals take class and other conditions too.
+- The level 55 Blood and Thunder reminder is for the Horde only, and comes once per character while you follow a steps guide.
+- `/cg <id>` opens a guide by the id `/cg list` shows; the old `/cg <number>` is gone.
+- A quest name clicked in combat opens in the quest log once the fight is over.
 
 Quests and parties:
 
@@ -47,6 +50,7 @@ Quests and parties:
 ### MobSpawns 0.3.0
 
 - An API for other addons (`MobSpawnsAPI`): count a mob's spawn points, mark them with the farm arrow on, clear the marks, and get its spawn and patrol path points. ClaudeGuide's Spawn button uses it.
+- `/spawns` with an item link says when Questie or RestedXP is missing, like a mob name does.
 
 ### Release
 
