@@ -96,6 +96,18 @@ local function itemDrops()
     expect(mock.errors()).toEqual({})
 end
 
+@test("an item link without Questie or RestedXP says what's missing instead of counting spawns")
+local function itemNoPins()
+    fakeAddons()
+    clear()
+    rawset(_G, "LibStub", nil)
+    mock.slash("/spawns |cffffffff|Hitem:8396::::::::50:::::|h[Vulture Gizzard]|h|r")
+    expect(#marked).toBe(0)
+    local out = table.concat(mock.printed(), "\n")
+    expect(out).toContain("needs Questie or RestedXP")
+    expect(string.find(out, "nothing drops", 1, true)).toBe(nil)
+end
+
 @test("MobSpawnsAPI counts a mob's spawns, marks them with the farm arrow on, and clears")
 local function api()
     local hbd = fakeAddons()

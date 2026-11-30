@@ -240,9 +240,8 @@ export function markItem(item: string | number): boolean
     return true
 end
 
--- Marks a mob by name (and the targeted NPC id), or else every mob dropping an item of that
--- name. Returns false when there was nothing to mark.
-export function mark(name: string, npcId: number?): boolean
+-- QuestieDB has the spawns and Questie or RestedXP loads the map pins; says in chat what's missing
+export function canMark(): boolean
     if not NpcDB then
         print("needs the QuestieDB addon enabled.")
         return false
@@ -251,6 +250,13 @@ export function mark(name: string, npcId: number?): boolean
         print("needs Questie or RestedXP enabled (for the map pins).")
         return false
     end
+    return true
+end
+
+-- Marks a mob by name (and the targeted NPC id), or else every mob dropping an item of that
+-- name. Returns false when there was nothing to mark.
+export function mark(name: string, npcId: number?): boolean
+    if not canMark() then return false end
     local m = collect(name, idsFor(name, npcId))
     if #m.spawns == 0 and #m.inside == 0 then
         if not npcId and markItem(name) then return true end
