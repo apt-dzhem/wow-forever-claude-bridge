@@ -1,0 +1,462 @@
+-- A feedback report for the issue tracker (ui/feedback makes them): what the player wrote, and
+-- the context that helps fix it: the versions, the open guide and step, where the player stands,
+-- the character's level, class and faction, the settings and the companion addons. Never anything
+-- personal: no character, realm, guild, party or chat names, since it goes to a public tracker.
+-- A report goes out as a GitHub new-issue link that fills the repository's issue form
+-- (.github/ISSUE_TEMPLATE/*.yml, each field by its id), and as the same report in Markdown.
+import db from "/db"
+import type BlockedAction, FeedbackReport from "/db"
+import type Guide, Step from "/types"
+import * as app from "/app"
+import progress, listed, isChecklist, guideProgress from "/progress"
+import effective, mapName from "/nav"
+import stepQuest, plainText from "/questinfo"
+import COMPANIONS, status from "/ui/welcome"
+
+-- The repository that takes the reports: the publish target in the workspace's wowlua.json.
+export const REPO = "apt-dzhem/wow-forever-claude-bridge"
+export const ISSUES = `https://github.com/{REPO}/issues`
+
+-- The longest link made: GitHub answers a longer one with "414 URI Too Long".
+export const MAX_URL = 7000
+-- Reports kept in the saved variables (db.feedback), newest last.
+export const KEEP = 20
+-- A blocked action this recent (seconds) goes with a bug report.
+export const BLOCKED_FRESH = 3600
+-- A step's text in the context is cut to this many bytes.
+const STEP_TEXT_MAX = 300
+
+export type Kind = "bug" | "guide" | "idea"
+export type Problem = "step" | "marker" | "text" | "quest" | "other"
+
+export interface KindInfo
+    label: string        -- its button
+    name: string         -- in the report
+    tag: string          -- the title's prefix
+    template: string     -- its issue form
+    field: string        -- the form's field for the description
+    hint: string         -- the description box's placeholder
+    tip: string          -- its button's tooltip
+end
+
+export const KINDS: { [Kind]: KindInfo } = {
+    bug = { label = "Bug", name = "Bug report", tag = "[Bug]", template = "bug.yml", field = "what-happened",
+            hint = "What happened, what did you expect, and how can we make it happen? Paste a Lua error from BugSack here too.",
+            tip = "Something in ClaudeGuide or MobSpawns doesn't work." },
+    guide = { label = "Guide issue", name = "Guide issue", tag = "[Guide]", template = "guide.yml", field = "details",
+              hint = "What's wrong, and what should it be?",
+              tip = "A wrong or missing step, a bad marker or route, unclear text, a wrong quest, NPC or item." },
+    idea = { label = "Idea", name = "Feature request", tag = "[Idea]", template = "feature.yml", field = "idea",
+             hint = "Your idea, and the problem it solves.",
+             tip = "Something ClaudeGuide could do better, or a guide you'd like." },
+}
+export const KIND_ORDER: Kind[] = { "bug", "guide", "idea" }
+
+export interface ProblemInfo
+    id: Problem
+    label: string        -- its button
+    name: string         -- the guide form's dropdown option, word for word
+    short?: string       -- in the title ("[Guide] Bad marker: ...")
+end
+
+export const PROBLEMS: ProblemInfo[] = {
+    { id = "step", label = "Wrong step", name = "Wrong or missing step", short = "Wrong step" },
+    { id = "marker", label = "Marker or route", name = "Bad marker, arrow or route", short = "Bad marker" },
+    { id = "text", label = "Unclear text", name = "Unclear or wrong text", short = "Unclear text" },
+    { id = "quest", label = "Quest, NPC or item", name = "Wrong quest, NPC or item", short = "Wrong quest, NPC or item" },
+    { id = "other", label = "Other", name = "Other" },
+}
+
+export function problemInfo(p: Problem?): ProblemInfo?
+    for _, info in ipairs(PROBLEMS) do
+        if info.id == p then return info end
+    end
+    return nil
+end
+
+-- What the player has put in the dialog.
+export interface Draft
+    kind: Kind
+    problem?: Problem
+    step?: number        -- the step it's about (its index in the guide), nil: none
+    title: string        -- "": the default title
+    text: string
+end
+
+export interface ContextLine
+    label: string
+    value: string
+end
+
+export interface Report
+    kind: Kind
+    title: string
+    url: string          -- the prefilled new-issue form
+    markdown: string     -- the same report, whole
+    cut: boolean         -- the link holds a shortened report
+end
+
+-- ---------------------------------------------------------------------------
+-- Text helpers
+-- ---------------------------------------------------------------------------
+
+-- a game value to show ("?" for one hidden from addons, or none)
+local function known(v: any): string
+    if v == nil or issecretvalue(v) then return "?" end
+    return tostring(v)
+end
+
+-- the first `max` bytes of `s`, never ending inside a UTF-8 character
+local function head(s: string, max: number): string
+    if #s <= max then return s end
+    local i = max
+    while i > 0 do
+        local b = string.byte(s, i + 1)
+        if b < 0x80 or b >= 0xC0 then break end   -- the next byte starts a character
+        i -= 1
+    end
+    return string.sub(s, 1, i)
+end
+
+-- `s` on one line, at most `max` bytes ("..." when cut)
+local function oneLine(s: string, max: number): string
+    local flat = strtrim((string.gsub(s, "%s+", " ")))
+    if #flat <= max then return flat end
+    return strtrim(head(flat, max - 3)) .. "..."
+end
+
+-- a byte that stays as it is in a URL (RFC 3986's unreserved characters)
+local function unreserved(b: number): boolean
+    return (b >= 48 and b <= 57) or (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+        or b == 45 or b == 46 or b == 95 or b == 126
+end
+
+-- `s` as a URL query value: every other byte as %XX, UTF-8 too
+export function encode(s: string): string
+    return (string.gsub(s, "[^%w%-%._~]", function(c: string)
+        return string.format("%%%02X", string.byte(c))
+    end))
+end
+
+-- the longest start of `s` whose encoding fits in `budget` characters, whole UTF-8 characters only
+local function fitEncoded(s: string, budget: number): string
+    local used, i = 0, 0
+    while i < #s do
+        local cost = unreserved(string.byte(s, i + 1)) and 1 or 3
+        if used + cost > budget then break end
+        used += cost
+        i += 1
+    end
+    return head(s, i)
+end
+
+-- ---------------------------------------------------------------------------
+-- The context
+-- ---------------------------------------------------------------------------
+
+-- An addon's version from its TOC, or why there's none.
+local function version(addon: string): string
+    if not C_AddOns.DoesAddOnExist(addon) then return "not installed" end
+    local v = C_AddOns.GetAddOnMetadata(addon, "Version")
+    local text = v and tostring(v) or "?"
+    if not C_AddOns.IsAddOnLoaded(addon) then text ..= " (not loaded)" end
+    return text
+end
+
+local function client(): string
+    local v, num, built, toc = GetBuildInfo()
+    return `{known(v)}, build {known(num)} ({known(built)}), interface {known(toc)}`
+end
+
+-- The step `i` as the card and the list number it ("STEP 12"): its place among the listed
+-- steps, and how many there are; nil when it isn't listed for this character.
+export function stepNumber(g: Guide, i: number): (number?, number)
+    local slot: number? = nil
+    local total = 0
+    for j = 1, #(g.steps ?? {}) do
+        if listed(g, j) then
+            total += 1
+            if j == i then slot = total end
+        end
+    end
+    return slot, total
+end
+
+-- The step a report is about when none was named: the one on the card.
+export function currentStep(): number?
+    local g = app.current()
+    if not g or isChecklist(g) then return nil end
+    local i = effective(g)
+    if (g.steps ?? {})[i] then return i end
+    return nil
+end
+
+local function place(map: number?, x: number?, y: number?): string?
+    if not (map and x and y) then return nil end
+    return string.format("%s (map %d) at %.1f, %.1f", mapName(map), map, x, y)
+end
+
+local function partQuests(s: Step): string?
+    if not s.parts then return nil end
+    local out: string[] = {}
+    for _, part in ipairs(s.parts ?? {}) do
+        out[#out + 1] = `{part.quest} ({part.kind == "turnin" and "turn in" or "accept"})`
+    end
+    return table.concat(out, ", ")
+end
+
+-- Where the player stands: zone and subzone, map and coordinates.
+local function position(): string
+    local zone = known(GetRealZoneText())
+    local sub = GetSubZoneText()
+    local where = zone
+    if sub and not issecretvalue(sub) and sub ~= "" and sub ~= zone then where = `{zone} / {sub}` end
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map or issecretvalue(map) then return `{where}, no map` end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    local x, y = nil, nil
+    if pos then x, y = pos:GetXY() end
+    if not (x and y) or issecretvalue(x) or issecretvalue(y) then
+        return `{where}, map {map}, no position (instance)`
+    end
+    return string.format("%s, map %d at %.2f, %.2f", where, map, x * 100, y * 100)
+end
+
+local function character(): string
+    local className, classFile = UnitClass("player")
+    local race = UnitRace("player")
+    local cls = known(className)
+    if classFile and not issecretvalue(classFile) then cls = `{cls} ({classFile})` end
+    return `level {known(UnitLevel("player"))} {known(race)} {cls}, {known(UnitFactionGroup("player"))}`
+end
+
+const AUTO_TEXT = { guide = "this guide's quests", all = "every quest", off = "off" }
+
+local function settings(): string
+    return `lean mode {db.lean and "on" or "off"}, auto quest: {AUTO_TEXT[db.autoQuest] ?? db.autoQuest}`
+end
+
+local function companions(): string
+    local on: string[] = {}
+    local off: string[] = {}
+    for _, c in ipairs(COMPANIONS) do
+        local st = status(c).state
+        if st == "loaded" then on[#on + 1] = c.title elseif st == "off" then off[#off + 1] = c.title end
+    end
+    local text = #on > 0 and table.concat(on, ", ") or "none"
+    if #off > 0 then text ..= `; installed but not loaded: {table.concat(off, ", ")}` end
+    return text
+end
+
+-- The last action the game blocked and blamed on ClaudeGuide, when it was recent (a report
+-- made right after it): it goes with a bug report.
+export function recentBlocked(): BlockedAction?
+    local log = db.blocked
+    local last = log[#log]
+    if last and last.at and time() - (last.at :: number) < BLOCKED_FRESH then return last end
+    return nil
+end
+
+local function blockedLine(b: BlockedAction): string
+    return `{b.func} ({b.event}) at {b.time} in {b.zone ~= "" and b.zone or "?"}{b.combat and ", in combat" or ""}`
+end
+
+-- What goes with the report, line by line (the dialog shows these): see the file's comment.
+export function context(d: Draft): ContextLine[]
+    local out: ContextLine[] = {}
+    local function add(label: string, value: string?)
+        if value then out[#out + 1] = { label = label, value = value } end
+    end
+    add("ClaudeGuide", version("ClaudeGuide"))
+    add("MobSpawns", version("MobSpawns"))
+    add("Client", client())
+    local g = app.current()
+    if g then
+        add("Guide", `{g.title} ({g.id})`)
+        if isChecklist(g) then
+            local done, total = guideProgress(g)
+            add("Checklist", `{done} of {total} quests done`)
+        end
+        local s = d.step and (g.steps ?? {})[d.step :: number]
+        if s then
+            local i = d.step :: number
+            local slot, total = stepNumber(g, i)
+            local num = slot and `{slot} of {total}` or `not in your list ({total} listed)`
+            add("Step", `{num}, index {i}, {s.kind}{progress(g).cur == i and ", current" or ""}`)
+            local q = stepQuest(s)
+            add("Quest", q and tostring(q) or partQuests(s))
+            add("Step text", oneLine(plainText(s.text), STEP_TEXT_MAX))
+            if s.note then add("Step note", oneLine(plainText(s.note :: string), STEP_TEXT_MAX)) end
+            add("Step place", place(s.map, s.x, s.y))
+        end
+    else
+        add("Guide", "none open")
+    end
+    add("Position", position())
+    add("Character", character())
+    add("Settings", settings())
+    add("Companion addons", companions())
+    if d.kind == "bug" then
+        local b = recentBlocked()
+        if b then add("Blocked action", blockedLine(b)) end
+    end
+    return out
+end
+
+-- ---------------------------------------------------------------------------
+-- The report
+-- ---------------------------------------------------------------------------
+
+-- The title when the player gave none: "[Guide] Bad marker: Rot and Regret, step 12",
+-- "[Bug] <the description's start>".
+export function defaultTitle(d: Draft): string
+    local tag = KINDS[d.kind].tag
+    if d.kind == "guide" then
+        local g = app.current()
+        local where = g and g.title or "no guide open"
+        if g and d.step then
+            local slot = stepNumber(g, d.step :: number)
+            where ..= `, step {slot ?? d.step}`
+        end
+        local p = problemInfo(d.problem)
+        if p and p.short then return `{tag} {p.short}: {where}` end
+        return `{tag} {where}`
+    end
+    local first = string.match(d.text, "[^\n]*") ?? ""
+    if strtrim(first) ~= "" then return `{tag} {oneLine(first, 70)}` end
+    if d.kind == "bug" then
+        local b = recentBlocked()
+        if b then return `{tag} The game blocked {b.func}` end
+        return `{tag} Report from in game`
+    end
+    return `{tag} Feature request`
+end
+
+export function title(d: Draft): string
+    local t = strtrim(d.title)
+    if t == "" then return defaultTitle(d) end
+    return oneLine(t, 200)
+end
+
+local function contextMarkdown(lines: ContextLine[]): string
+    local out: string[] = {}
+    for _, l in ipairs(lines) do out[#out + 1] = `- **{l.label}:** {l.value}` end
+    return table.concat(out, "\n")
+end
+
+-- the blocked action's stack, for the bug form's Lua error field
+local function blockedStack(d: Draft): string?
+    if d.kind ~= "bug" then return nil end
+    local b = recentBlocked()
+    if not b then return nil end
+    return `{b.event}: {b.func}\n{b.stack}`
+end
+
+local function description(d: Draft): string
+    local text = strtrim(d.text)
+    if d.kind == "guide" then
+        local p = problemInfo(d.problem)
+        if p then return `**Problem:** {p.name}\n\n{text}` end
+    end
+    return text
+end
+
+-- One field of the issue form in the link, and whether it may be cut to fit.
+interface Param
+    key: string
+    value: string
+    cut: boolean
+end
+
+const CUT_NOTE = "\n\n[Cut short to fit the link: the whole report is in the text from the game.]"
+
+local function link(params: Param[]): string
+    local parts: string[] = {}
+    for _, p in ipairs(params) do
+        if p.value ~= "" then parts[#parts + 1] = `{p.key}={encode(p.value)}` end
+    end
+    return `{ISSUES}/new?{table.concat(parts, "&")}`
+end
+
+-- The link, cut to MAX_URL: the cuttable fields in their order (the longest first: the stack,
+-- the description, the context), each down to what fits with a note that it was cut.
+local function fitLink(params: Param[]): (string, boolean)
+    local url = link(params)
+    local cut = false
+    for _, p in ipairs(params) do
+        if #url <= MAX_URL then break end
+        if p.cut and p.value ~= "" then
+            local over = #url - MAX_URL
+            local budget = #encode(p.value) - over - #encode(CUT_NOTE)
+            p.value = budget > 0 and (fitEncoded(p.value, budget) .. CUT_NOTE) or ""
+            cut = true
+            url = link(params)
+        end
+    end
+    return url, cut
+end
+
+-- The report for draft `d`: the new-issue link and the Markdown text.
+export function build(d: Draft): Report
+    local info = KINDS[d.kind]
+    local t = title(d)
+    local lines = context(d)
+    local ctx = contextMarkdown(lines)
+    local desc = description(d)
+    local stack = blockedStack(d)
+
+    local params: Param[] = {
+        { key = "template", value = info.template, cut = false },
+        { key = "title", value = t, cut = false },
+    }
+    local g = app.current()
+    if d.kind == "guide" then
+        params[#params + 1] = { key = "guide", value = g and `{g.title} ({g.id})` or "", cut = false }
+        local s = g and d.step and (g.steps ?? {})[d.step :: number]
+        if g and s then
+            local slot, total = stepNumber(g, d.step :: number)
+            params[#params + 1] = { key = "step", value = slot and `{slot} of {total}, index {d.step}` or `index {d.step}`, cut = false }
+        end
+    end
+    -- cut in this order when too long: the stack, the description, then the context
+    local fields: Param[] = {}
+    if stack then fields[#fields + 1] = { key = "lua-error", value = stack, cut = true } end
+    fields[#fields + 1] = { key = info.field, value = desc, cut = true }
+    fields[#fields + 1] = { key = "context", value = ctx, cut = true }
+    for _, f in ipairs(fields) do params[#params + 1] = f end
+    local url, cut = fitLink(params)
+
+    local md: string[] = { `### {t}`, "" }
+    local p = d.kind == "guide" and problemInfo(d.problem)
+    md[#md + 1] = `**{info.name}**{p and (" · " .. p.name) or ""}`
+    md[#md + 1] = ""
+    md[#md + 1] = strtrim(d.text) ~= "" and strtrim(d.text) or "_No description._"
+    if stack then
+        md[#md + 1] = ""
+        md[#md + 1] = "**Blocked action:**"
+        md[#md + 1] = "```text"
+        md[#md + 1] = stack
+        md[#md + 1] = "```"
+    end
+    md[#md + 1] = ""
+    md[#md + 1] = "**In-game context:**"
+    md[#md + 1] = ctx
+    return { kind = d.kind, title = t, url = url, markdown = table.concat(md, "\n"), cut = cut }
+end
+
+-- Keeps report `r` in the saved variables (the last KEEP), or updates `entry`, the one an
+-- earlier Make report of the same draft saved. Returns the saved entry.
+export function save(r: Report, entry: FeedbackReport?): FeedbackReport
+    local list = db.feedback ?? {}
+    db.feedback = list
+    for _, e in ipairs(list) do
+        if e == entry then
+            e.kind, e.time, e.title, e.text = r.kind, time(), r.title, r.markdown
+            return e
+        end
+    end
+    local e: FeedbackReport = { kind = r.kind, time = time(), title = r.title, text = r.markdown }
+    list[#list + 1] = e
+    while #list > KEEP do table.remove(list, 1) end
+    return e
+end

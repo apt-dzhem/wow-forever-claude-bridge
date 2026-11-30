@@ -1,5 +1,6 @@
 -- The step list under the card: a row per listed step (progress.listed), the current one
--- highlighted and kept in view. Right-click marks a step skipped or to do.
+-- highlighted and kept in view. Right-click marks a step skipped or to do, or reports a problem
+-- with it (ui/feedback).
 import type Guide, Step from "/types"
 import * as app from "/app"
 import progress, stepDone from "/progress"
@@ -7,6 +8,7 @@ import mapName from "/nav"
 import stepQuest from "/questinfo"
 import ACCENT, DONE_ICON, LIST_W, setTex, setStepIcon, stepTip from "./style"
 import linkQuests, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+import * as feedback from "./feedback"
 import after from "wowlua:timer"
 import * as menu from "wowlua:menu"
 
@@ -50,7 +52,8 @@ export class StepRow extends Button
         self:RegisterForClicks("LeftButtonUp", "RightButtonUp")
     end
 
-    -- on a quest's name: open the quest; elsewhere: go to the step; right-click: mark it
+    -- on a quest's name: open the quest; elsewhere: go to the step; right-click: mark it, or
+    -- report a problem with it
     @script("OnClick")
     function clicked(button: string)
         if button == "RightButton" then
@@ -58,6 +61,8 @@ export class StepRow extends Button
             return menu.open(self, function(m: menu.MenuBuilder)
                 m:button("Mark as skipped", function() app.markSkipped(i) end)
                 m:button("Mark as to do", function() app.markTodo(i) end)
+                m:divider()
+                m:button("Report a problem with this step", function() feedback.open("guide", i) end)
             end)
         end
         local q = hoveredQuest(self)

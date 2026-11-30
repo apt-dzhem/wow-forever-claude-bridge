@@ -36,6 +36,7 @@ const PIN_ATLAS = "Waypoint-MapPin-ChatIcon"
 const PIN_FILE = "Interface\\Icons\\INV_Misc_Map_01"
 const MOUSE_ATLAS = "newplayertutorial-icon-mouse-rightbutton"
 const QUEST_LOG_ICON = "Interface\\QuestFrame\\UI-QuestLog-BookIcon"
+const FEEDBACK_ICON = "Interface\\HelpFrame\\HelpIcon-Bug"
 
 -- ---------------------------------------------------------------------------
 -- The companion addons and their state
@@ -333,6 +334,9 @@ export class WelcomeFrame extends Frame
         end)
         y = self:line(y, `{BLUE}/cg|r opens and closes the guide. {BLUE}/cg help|r lists the rest.`, function(f: Frame)
             chip(f, `{BLUE}/cg|r`, 36):SetPoint("CENTER")
+        end)
+        y = self:line(y, `A bug, a wrong step or an idea? {BLUE}/cg feedback|r tells us.`, function(f: Frame)
+            self:icon(f, FEEDBACK_ICON, 0)
         end)
         self:rule(PAD, -(y + 2), LEFT_W)
         y = self:heading(PAD, y + 10, "ON THE CARD")
