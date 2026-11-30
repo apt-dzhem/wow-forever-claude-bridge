@@ -66,17 +66,19 @@ export interface Cond
     noItem?: number     -- this item isn't
 end
 
--- One step of a steps guide. How it finishes on its own:
+-- One step of a steps guide (docs/writing-guides.md has every field). How it finishes on its own:
 --   accept    the quest is in the log
 --   turnin    the quest is handed in
 --   complete  all objectives done, or just objective `obj`
+--   talk      its `obj` is done (with only a quest: the hand-in)
 --   go        you arrive within `radius` yards (default 12), or its `obj` is done
 --   fly       you take off on a flight while it's the current step, or you land far (200+ yards)
 --             from its flight master; arriving at the flight master doesn't finish it
+--   do        its quest is complete, or its `obj` is done
 --   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
---             reaches `level`
--- A "do" step with none of those needs the Done button; on every other step the button is Skip
--- (progress.log keeps which steps were done, skipped or passed, and when).
+--             reaches `level`; a step with `parts`: every part that applies is done
+-- The card's button is Skip on a step that can finish by itself (progress.tracked) and Done on
+-- the others (progress.log keeps which steps were done, skipped or passed, and when).
 --
 -- Conditional steps: `classes` and `onlyIf` limit a step to some characters, or to some moments.
 -- A step that doesn't apply is skipped: it's never the current step (Skip/Done and /cg back step
