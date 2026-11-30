@@ -124,6 +124,12 @@ local function zeroAndGivers()
     kill("Tok'Kar", 100)
     expect(killed(h, 1)).toBe(0)
     expect(killed(g, 1)).toBe(0)
+    -- a step that names an NPC to talk to or use an item on: no "0 kills" on its card
+    w.onQuest[703] = true
+    open({ id = "kills-talk", title = "Talk", steps = {
+        { kind = "complete", quest = 703, obj = 1, text = "Use the totem on Orokai", targets = { "Orokai" } },
+    } })
+    expect(G.ClaudeGuideFrame.card.effort).never.toBeShown()
 end
 
 @test("/cg kills tells the step's count and the last kill message")

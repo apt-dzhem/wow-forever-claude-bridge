@@ -106,7 +106,10 @@ export class StepCard extends Frame
             local lines = cardLines(g, ei)
             local inText: { [string]: boolean }
             y, inText = self:textBlock(g, s, lines)
-            local killed = counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or nil
+            -- "0/64 kills" from the start on a kill step; a talk or use-item step with targets
+            -- only once something was counted
+            local n = counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or 0
+            local killed = counting(s) and (s.kills ~= nil or n > 0) and n or nil
             y = self:placeLine(self.effort, effortText(s, killed), y)
             y = self:placeLine(self.sync, stepSync(g, s) and SYNC_TEXT or nil, y)
             y = self.lineList:draw(lines.specs, y, lines.firstTogether, self.spots)
