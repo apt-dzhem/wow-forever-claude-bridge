@@ -1,0 +1,25 @@
+name: Feature request
+description: An idea for ClaudeGuide or MobSpawns, or a guide you'd like. Easiest from in game with /cg feedback.
+title: "[Idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Easiest from in game:** type `/cg feedback` and pick **Idea**. ClaudeGuide fills in this form for you, with your addon versions and the guide you have open. Nothing personal: no character, realm, guild or party names.
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: solves
+    attributes:
+      label: What problem does it solve?
+      description: What you were doing when you missed it.
+  - type: textarea
+    id: context
+    attributes:
+      label: In-game context
+      description: Filled in by `/cg feedback`. Optional.
