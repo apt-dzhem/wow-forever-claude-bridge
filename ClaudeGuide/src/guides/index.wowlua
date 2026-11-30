@@ -55,8 +55,8 @@ export const guides: Guide[] = {
 
 export function findGuide(key: string?): Guide?
     if not key then return nil end
-    for i, g in ipairs(guides) do
-        if g.id == key or tostring(i) == key then return g end
+    for _, g in ipairs(guides) do
+        if g.id == key then return g end
     end
     return nil
 end
