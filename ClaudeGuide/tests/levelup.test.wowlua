@@ -1,26 +1,47 @@
-import test, expect from "wowlua:test"
+import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import due, check from "/levelup"
+import db from "/db"
 import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
 
-@test("the Warlord's Command reminder fires from level 55 until the quest is picked up")
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.reminded = nil
+    db.current = "speed-20-35"               -- a steps guide in use
+end
+
+@test("the Warlord's Command reminder fires once from level 55 until the quest is picked up")
 local function warlord()
-    local w = fakeWorld()
     mock.setPlayer({ factionGroup = "Horde" })
     mock.fake("UnitLevel", function() return 54 end)
     expect(#due()).toBe(0)
     mock.fake("UnitLevel", function() return 55 end)
     expect(#due()).toBe(1)
-    check()
-    expect(mock.errors()).toEqual({})
     w.onQuest[4903] = true
     expect(#due()).toBe(0)
+    w.onQuest[4903] = nil
+    check()
+    expect(mock.errors()).toEqual({})
+    expect(#due()).toBe(0)                   -- given once: no nag at every login and level-up
 end
 
 @test("a Horde reminder never fires for an Alliance character")
 local function allianceQuiet()
-    fakeWorld()
     mock.setPlayer({ factionGroup = "Alliance" })
     mock.fake("UnitLevel", function() return 60 end)
+    expect(#due()).toBe(0)
+end
+
+@test("level reminders stay quiet without a steps guide open")
+local function noGuideQuiet()
+    mock.setPlayer({ factionGroup = "Horde" })
+    mock.fake("UnitLevel", function() return 58 end)
+    db.current = nil
+    expect(#due()).toBe(0)
+    db.current = "lbrs"                      -- a checklist
     expect(#due()).toBe(0)
 end

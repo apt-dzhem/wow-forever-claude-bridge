@@ -1,9 +1,13 @@
 -- "Remind me at level N": a raid-warning alert, a chat line and a map-pin link once you reach the
--- level, at every login and level-up until the quest is in your log or handed in.
+-- level, while you follow a steps guide: once per character, at the first login or level-up it's
+-- due, and never once the quest is in your log or handed in.
 import onLogin from "wowlua:lifecycle"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 import print from "wowlua:log"
+import db from "/db"
+import findGuide from "/guides/index"
+import isChecklist from "/progress"
 import questDone, onQuest from "/quest"
 import pin from "/nav"
 
@@ -22,23 +26,38 @@ export const levelReminders: LevelReminder[] = {
       text = "Do |cffffd100Blood and Thunder|r for Warlord Goretooth in Kargath; the note he gives starts |cffffd100Warlord's Command|r (LBRS)" },
 }
 
--- the reminders due now: this character's level and faction, the quest not taken or done yet
+local function key(r: LevelReminder): string
+    return `{UnitGUID("player") ?? "?"}:{r.quest}`
+end
+
+-- a steps guide is open: someone levelling with ClaudeGuide, not just using a checklist
+local function levelling(): boolean
+    local g = db.current and findGuide(db.current)
+    return g ~= nil and not isChecklist(g)
+end
+
+-- the reminders due now: a steps guide open, this character's level and faction, the quest not
+-- taken or done yet, and not given to this character before
 export function due(): LevelReminder[]
+    local out: LevelReminder[] = {}
+    if not levelling() then return out end
     local lvl = UnitLevel("player")
     local faction = UnitFactionGroup("player")
-    local out: LevelReminder[] = {}
+    local given = db.reminded ?? {}
     for _, r in ipairs(levelReminders) do
         if lvl >= r.level and (r.faction == nil or r.faction == faction)
-            and not onQuest(r.quest) and not questDone(r.quest) then
+            and not onQuest(r.quest) and not questDone(r.quest) and not given[key(r)] then
             out[#out + 1] = r
         end
     end
     return out
 end
 
--- Raid warning, chat line and map pin for each reminder due now.
+-- Raid warning, chat line and map pin for each reminder due now; each is given once.
 export function check()
     for _, r in ipairs(due()) do
+        db.reminded = db.reminded ?? {}
+        db.reminded[key(r)] = true
         RaidNotice_AddMessage(RaidWarningFrame, `Level {r.level}: {r.text}`, { r = 1, g = 0.82, b = 0 })
         PlaySound(SOUNDKIT.RAID_WARNING)
         print(`level {r.level} reminder: {r.text}.`)
