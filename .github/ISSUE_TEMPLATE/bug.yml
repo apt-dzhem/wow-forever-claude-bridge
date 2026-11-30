@@ -1,0 +1,38 @@
+name: Bug report
+description: Something in ClaudeGuide or MobSpawns doesn't work. Easiest from in game with /cg bug.
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Easiest from in game:** type `/cg bug` (or `/cg feedback`). ClaudeGuide fills in this form for you: your addon and game versions, the open guide and step, where you stand, your settings and companion addons, and the last action the game blocked, if it just did. Nothing personal: no character, realm, guild or party names.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      placeholder: |
+        1. Open the guide with /cg <id>
+        2. Go to step 12
+        3. Talk to the quest giver
+  - type: textarea
+    id: lua-error
+    attributes:
+      label: Lua error
+      description: With BugSack and BugGrabber, copy the error from BugSack. Without them, turn on the game's own error frame with `/console scriptErrors 1`, make the error happen again and copy what it shows.
+      render: text
+  - type: textarea
+    id: context
+    attributes:
+      label: In-game context
+      description: Filled in by `/cg bug`. Without it, tell us your ClaudeGuide version, the guide and step, and which companion addons you have.

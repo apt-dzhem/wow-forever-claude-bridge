@@ -1,0 +1,616 @@
+-- The feedback dialog: a bug report, a guide issue or an idea for the issue tracker, with the
+-- context that goes with it shown (src/report builds it). Make report turns it into a GitHub
+-- new-issue link that fills the issue form, and the same report as Markdown text, both to copy:
+-- an addon can't open a browser. Every report is kept in db.feedback.
+-- It opens with /cg feedback and /cg bug, from the Guides menu (Send feedback) and from a list
+-- step's right-click (Report a problem with this step). Not a secure frame: it works in combat.
+import type FeedbackReport from "/db"
+import * as report from "/report"
+import type Kind, Problem, Draft, Report from "/report"
+import * as app from "/app"
+import ACCENT, ARROW_TEX, EYES_TEX, BTN_BG, BTN_EDGE, Flat, FlatButton from "./style"
+import UrlBox from "./welcome"
+
+const W = 560
+const PAD = 14
+const INNER = W - 2 * PAD
+const TEXT_X = PAD + 42            -- the header's title, after the logo
+const TOP = 54                     -- where the content starts, under the header
+const GAP = 12                     -- between the parts of a page
+const FOOTER = 46
+const DESC_H = 104                 -- the description box
+const COPY_H = 132                 -- the Markdown box
+
+const FIELD_BG = { 0.03, 0.04, 0.05, 1 }
+const ACCENT_EDGE = { ACCENT[1], ACCENT[2], ACCENT[3], 1 }
+const GREY = "|cff8890a0"
+const YELLOW = "|cffffd100"
+
+-- ---------------------------------------------------------------------------
+-- Widgets
+-- ---------------------------------------------------------------------------
+
+-- One of a row of choices (the kind, a guide issue's problem): the chosen one is filled and
+-- edged in the accent colour.
+export class ChoiceButton extends FlatButton
+    selected: boolean = false
+    tipText?: string = nil
+
+    constructor(parent: Frame, text: string, tipText: string?)
+        super(parent, text, 40, 22)
+        self:SetWidth(math.ceil(self.label:GetStringWidth()) + 24)
+        self.tipText = tipText
+        self:paint()
+    end
+
+    function setSelected(on: boolean)
+        self.selected = on
+        self:paint()
+    end
+
+    function paint()
+        if self.selected then
+            self.look:color({ ACCENT[1] * 0.28, ACCENT[2] * 0.28, ACCENT[3] * 0.28, 1 }, ACCENT_EDGE)
+            self.label:SetTextColor(1, 1, 1)
+        else
+            self.look:color(BTN_BG, BTN_EDGE)
+            self.label:SetTextColor(0.78, 0.8, 0.85)
+        end
+    end
+
+    override function hoverOn()
+        super:hoverOn()
+        if self.tipText then
+            GameTooltip:SetOwner(self, "ANCHOR_TOP")
+            GameTooltip:AddLine(self.tipText :: string, 1, 1, 1, true)
+            GameTooltip:Show()
+        end
+    end
+
+    override function hoverOff()
+        self:paint()
+        GameTooltip:Hide()
+    end
+end
+
+-- The one-line title: a hint (the title it gets when left empty) while it's empty, the accent
+-- edge while you type.
+export class TitleBox extends EditBox
+    look: Flat
+    hint: FontString
+    onTab: (() -> ())? = nil
+
+    constructor(parent: Frame, width: number)
+        super(nil, parent)
+        self:SetSize(width, 22)
+        self:SetAutoFocus(false)
+        self:SetFontObject(GameFontHighlightSmall)
+        self:SetTextInsets(6, 6, 0, 0)
+        self:SetMaxLetters(150)
+        self.look = Flat.new(self)
+        self.look:color(FIELD_BG, BTN_EDGE)
+        self.hint = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.hint:SetPoint("LEFT", 6, 0)
+        self.hint:SetWidth(width - 12)
+        self.hint:SetJustifyH("LEFT")
+        self.hint:SetWordWrap(false)
+    end
+
+    -- (OnTextChanged may come only later after a SetText: setTitle shows the hint at once)
+    @script("OnTextChanged")
+    function changed(_userInput: boolean)
+        self.hint:SetShown(self:GetText() == "")
+    end
+
+    function setTitle(text: string)
+        self:SetText(text)
+        self.hint:SetShown(text == "")
+    end
+
+    @script("OnEditFocusGained")
+    function focused()
+        self.look:edge(ACCENT_EDGE)
+    end
+
+    @script("OnEditFocusLost")
+    function unfocused()
+        self.look:edge(BTN_EDGE)
+    end
+
+    @script("OnEnterPressed")
+    function enter()
+        self:ClearFocus()
+    end
+
+    @script("OnEscapePressed")
+    function escape()
+        self:ClearFocus()
+    end
+
+    @script("OnTabPressed")
+    function tab()
+        if self.onTab then (self.onTab :: () -> ())() end
+    end
+end
+
+-- A multi-line text box that scrolls: the description (with a hint while it's empty), or, locked,
+-- a text to copy that a click selects whole and typing doesn't change.
+export class TextArea extends Frame
+    look: Flat
+    scroll: ScrollFrame
+    box: EditBox
+    hint: FontString
+    measure: FontString          -- the text's height at the box's width
+    locked?: string = nil        -- read-only: the text it keeps
+    onChange: (() -> ())? = nil
+
+    constructor(parent: Frame, width: number, height: number)
+        super(nil, parent)
+        self:SetSize(width, height)
+        self.look = Flat.new(self)
+        self.look:color(FIELD_BG, BTN_EDGE)
+        self.scroll = CreateFrame("ScrollFrame", nil, self, "UIPanelScrollFrameTemplate")
+        self.scroll:SetPoint("TOPLEFT", 7, -6)
+        self.scroll:SetPoint("BOTTOMRIGHT", -27, 6)   -- the scroll bar sits in the last 22 px
+        local textW = width - 34
+        self.box = CreateFrame("EditBox", nil, self.scroll)
+        self.box:SetMultiLine(true)
+        self.box:SetAutoFocus(false)
+        self.box:SetFontObject(GameFontHighlightSmall)
+        self.box:SetJustifyV("TOP")
+        self.box:SetWidth(textW)
+        self.box:SetHeight(height - 12)
+        self.box:SetMaxLetters(0)
+        self.scroll:SetScrollChild(self.box)
+        self.measure = self:CreateFontString(nil, "BACKGROUND", "GameFontHighlightSmall")
+        self.measure:SetWidth(textW)
+        self.measure:SetWordWrap(true)
+        self.measure:Hide()
+        self.hint = self.box:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.hint:SetPoint("TOPLEFT", 0, 0)
+        self.hint:SetWidth(textW)
+        self.hint:SetJustifyH("LEFT")
+        self.hint:SetWordWrap(true)
+        self.hint:Hide()
+        -- a click on the frame's edge goes to the text too
+        self:EnableMouse(true)
+        self:SetScript("OnMouseDown", function() self.box:SetFocus() end)
+
+        self.box:SetScript("OnTextChanged", function(_: EditBox, userInput: boolean)
+            if self.locked and userInput and self.box:GetText() ~= self.locked then
+                self.box:SetText(self.locked :: string)
+                self.box:HighlightText()
+                return
+            end
+            self:fit()
+            if self.onChange then (self.onChange :: () -> ())() end
+        end)
+        -- the line with the cursor stays in view
+        self.box:SetScript("OnCursorChanged", function(_: EditBox, _x: number, y: number, _w: number, h: number)
+            local top = -y
+            local off = self.scroll:GetVerticalScroll()
+            local view = self.scroll:GetHeight()
+            if top < off then
+                self.scroll:SetVerticalScroll(math.max(0, top))
+            elseif top + h > off + view then
+                self.scroll:SetVerticalScroll(math.min(top + h - view, self.scroll:GetVerticalScrollRange()))
+            end
+        end)
+        self.box:SetScript("OnEditFocusGained", function()
+            self.look:edge(ACCENT_EDGE)
+            if self.locked then self.box:HighlightText() end
+        end)
+        self.box:SetScript("OnEditFocusLost", function()
+            self.look:edge(BTN_EDGE)
+            if self.locked then self.box:HighlightText(0, 0) end
+        end)
+        self.box:SetScript("OnEscapePressed", function() self.box:ClearFocus() end)
+    end
+
+    function text(): string
+        return self.box:GetText()
+    end
+
+    function setText(text: string)
+        self.box:SetText(text)
+        self:fit()
+    end
+
+    function setHint(text: string)
+        self.hint:SetText(text)
+        self:fit()
+    end
+
+    -- read-only from now on, holding `text`, scrolled to its top
+    function lock(text: string)
+        self.locked = text
+        self.box:SetText(text)
+        self.box:SetCursorPosition(0)
+        self:fit()
+        self.scroll:SetVerticalScroll(0)
+    end
+
+    -- the box as tall as its text (at least the view), so it scrolls and takes clicks everywhere
+    function fit()
+        local text = self.box:GetText()
+        self.hint:SetShown(text == "" and not self.locked)
+        self.measure:SetText(text .. " ")
+        local h = math.ceil(self.measure:GetStringHeight()) + 6
+        self.box:SetHeight(math.max(self.scroll:GetHeight(), h))
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- The dialog
+-- ---------------------------------------------------------------------------
+
+export class FeedbackFrame extends Frame
+    kind: Kind = "guide"
+    problem?: Problem = nil
+    step?: number = nil
+    stepGuide?: string = nil           -- the guide `step` is in
+    made: boolean = false              -- a report was made: the next opening starts a new one
+    entry?: FeedbackReport = nil       -- where that report was saved (Make report again updates it)
+    last?: Report = nil
+    since: number = 0                  -- the context's last refresh (GetTime)
+
+    form: Frame
+    result: Frame
+    close: FlatButton
+    kindHeading: FontString
+    kindButtons: { [Kind]: ChoiceButton } = {}
+    problemHeading: FontString
+    problemButtons: ChoiceButton[] = {}
+    titleHeading: FontString
+    titleBox: TitleBox
+    descHeading: FontString
+    desc: TextArea
+    ctxHeading: FontString
+    ctxText: FontString
+    privacy: FontString
+    make: FlatButton
+    cancel: FlatButton
+
+    urlHeading: FontString
+    urlHelp: FontString
+    url: UrlBox
+    cutNote: FontString
+    copyHeading: FontString
+    copyHelp: FontString
+    copy: TextArea
+    savedNote: FontString
+    back: FlatButton
+    done: FlatButton
+
+    constructor()
+        super("ClaudeGuideFeedback", UIParent)
+        self:SetWidth(W)
+        self:SetFrameStrata("HIGH")      -- as the welcome screen: over the window, under menus
+        self:SetToplevel(true)
+        self:SetClampedToScreen(true)
+        self:SetMovable(true)
+        self:EnableMouse(true)
+        self:RegisterForDrag("LeftButton")
+        self:SetPoint("CENTER", UIParent, "CENTER", 0, 40)
+        tinsert(UISpecialFrames, "ClaudeGuideFeedback")   -- Escape closes it
+        local look = Flat.new(self)
+        look:color({ 0.06, 0.07, 0.09, 0.97 }, { ACCENT[1], ACCENT[2], ACCENT[3], 0.6 })
+
+        -- header: the guide's arrow, the name, and the close button
+        local logo = self:CreateTexture(nil, "ARTWORK")
+        logo:SetTexture(ARROW_TEX)
+        logo:SetVertexColor(ACCENT[1], ACCENT[2], ACCENT[3])
+        logo:SetSize(30, 30)
+        logo:SetPoint("TOPLEFT", PAD, -10)
+        local eyes = self:CreateTexture(nil, "OVERLAY")
+        eyes:SetTexture(EYES_TEX)
+        eyes:SetAllPoints(logo)
+        local title = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        title:SetPoint("TOPLEFT", TEXT_X, -12)
+        title:SetTextColor(1, 1, 1)
+        title:SetText("Send feedback")
+        local sub = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        sub:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -3)
+        sub:SetText("A bug, a problem with a guide, or an idea: it goes to ClaudeGuide's issue tracker on GitHub.")
+        self.close = FlatButton.new(self, "x", 22, 20)
+        self.close:SetPoint("TOPRIGHT", -PAD + 4, -10)
+        self.close:SetScript("OnClick", function() self:Hide() end)
+        local rule = self:CreateTexture(nil, "ARTWORK")
+        rule:SetPoint("TOPLEFT", PAD, -TOP + 4)
+        rule:SetSize(INNER, 1)
+        rule:SetColorTexture(1, 1, 1, 0.08)
+
+        -- the form
+        self.form = CreateFrame("Frame", nil, self)
+        self.form:SetAllPoints()
+        local form = self.form
+        self.kindHeading = self:heading(form, "WHAT IS IT?")
+        for _, k in ipairs(report.KIND_ORDER) do
+            local b = ChoiceButton.new(form, report.KINDS[k].label, report.KINDS[k].tip)
+            b:SetWidth(math.max(b:GetWidth(), 96))
+            b:SetScript("OnClick", function() self:setKind(k) end)
+            self.kindButtons[k] = b
+        end
+        self.problemHeading = self:heading(form, "WHAT'S WRONG?")
+        for i, p in ipairs(report.PROBLEMS) do
+            local b = ChoiceButton.new(form, p.label, p.name)
+            b:SetScript("OnClick", function() self:setProblem(p.id) end)
+            self.problemButtons[i] = b
+        end
+        self.titleHeading = self:heading(form, `TITLE  {GREY}optional: left empty, it gets the one shown|r`)
+        self.titleBox = TitleBox.new(form, INNER)
+        self.descHeading = self:heading(form, "DESCRIPTION")
+        self.desc = TextArea.new(form, INNER, DESC_H)
+        self.desc.onChange = function() self:refreshTitleHint() end
+        self.titleBox.onTab = function() self.desc.box:SetFocus() end
+        self.desc.box:SetScript("OnTabPressed", function() self.titleBox:SetFocus() end)
+        self.ctxHeading = self:heading(form, "SENT WITH IT")
+        self.ctxText = form:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.ctxText:SetWidth(INNER)
+        self.ctxText:SetJustifyH("LEFT")
+        self.ctxText:SetWordWrap(true)
+        self.ctxText:SetSpacing(2)
+        self.ctxText:SetTextColor(0.6, 0.62, 0.67)
+        self.privacy = form:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.privacy:SetWidth(INNER)
+        self.privacy:SetJustifyH("LEFT")
+        self.privacy:SetText("Nothing personal goes with it: no character, realm, guild or party names.")
+        self.make = FlatButton.new(form, "Make report", 104, 22)
+        self.make:SetPoint("BOTTOMRIGHT", -PAD, 14)
+        self.make.look:edge(ACCENT_EDGE)
+        self.make:HookScript("OnLeave", function() self.make.look:edge(ACCENT_EDGE) end)   -- stays accented
+        self.make:SetScript("OnClick", function() self:makeReport() end)
+        self.cancel = FlatButton.new(form, "Cancel", 76, 22)
+        self.cancel:SetPoint("RIGHT", self.make, "LEFT", -8, 0)
+        self.cancel:SetScript("OnClick", function() self:Hide() end)
+
+        -- the result: the link and the text to copy
+        self.result = CreateFrame("Frame", nil, self)
+        self.result:SetAllPoints()
+        local res = self.result
+        self.urlHeading = self:heading(res, "1. OPEN THE ISSUE FORM")
+        self.urlHelp = self:note(res, "Press Ctrl+C, then paste it in your browser. The link opens GitHub's issue form with your report filled in (you need a GitHub account).")
+        self.url = UrlBox.new(res)
+        self.url:SetSize(INNER, 22)
+        self.url:SetMaxLetters(0)
+        self.cutNote = self:note(res, `{YELLOW}The report was too long for a link, so the link holds a shortened one. Paste the text below into the issue too.|r`)
+        self.copyHeading = self:heading(res, "2. OR COPY THE REPORT AS TEXT")
+        self.copyHelp = self:note(res, "For a long report, for Discord, or when the browser tab is gone: click the box, press Ctrl+C, and paste it.")
+        self.copy = TextArea.new(res, INNER, COPY_H)
+        self.savedNote = self:note(res, `{GREY}Also kept in your saved variables (ClaudeGuideDB), with your last {report.KEEP} reports.|r`)
+        self.done = FlatButton.new(res, "Done", 76, 22)
+        self.done:SetPoint("BOTTOMRIGHT", -PAD, 14)
+        self.done.look:edge(ACCENT_EDGE)
+        self.done:HookScript("OnLeave", function() self.done.look:edge(ACCENT_EDGE) end)
+        self.done:SetScript("OnClick", function() self:Hide() end)
+        self.back = FlatButton.new(res, "< Edit", 76, 22)
+        self.back:SetPoint("RIGHT", self.done, "LEFT", -8, 0)
+        self.back:SetScript("OnClick", function() self:showForm() end)
+
+        self.result:Hide()
+        self:Hide()
+    end
+
+    -- a section's heading (placed by the layout)
+    function heading(parent: Frame, text: string): FontString
+        local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        fs:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+        fs:SetText(text)
+        return fs
+    end
+
+    -- a wrapped line of small text the width of the page (placed by the layout)
+    function note(parent: Frame, text: string): FontString
+        local fs = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetWidth(INNER)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        fs:SetTextColor(0.8, 0.82, 0.86)
+        fs:SetText(text)
+        return fs
+    end
+
+    function draft(): Draft
+        return { kind = self.kind, problem = self.problem, step = self.step,
+                 title = self.titleBox:GetText(), text = self.desc:text() }
+    end
+
+    -- Opens it for a report of `kind` about step `step` (index in the open guide). A draft not
+    -- made into a report yet is kept; after a report, it starts a new one.
+    function start(kind: Kind?, step: number?)
+        if self.made then
+            self.made = false
+            self.entry = nil
+            self.problem = nil
+            self.titleBox:setTitle("")
+            self.desc:setText("")
+        end
+        local fresh = self.titleBox:GetText() == "" and self.desc:text() == "" and self.problem == nil
+        local g = app.current()
+        local here = g and g.id
+        if step then
+            self.step = step
+        elseif fresh or not self.step or self.stepGuide ~= here then
+            self.step = report.currentStep()
+        end
+        self.stepGuide = here
+        if kind then
+            self.kind = kind
+        elseif fresh then
+            self.kind = (step and "guide") or (report.recentBlocked() and "bug") or (g and "guide") or "bug"
+        end
+        self:showForm()
+        self:Show()
+        self:Raise()
+    end
+
+    function setKind(k: Kind)
+        self.kind = k
+        self:refresh()
+    end
+
+    function setProblem(p: Problem)
+        self.problem = p
+        self:refresh()
+    end
+
+    -- the default title in the title box's hint
+    function refreshTitleHint()
+        self.titleBox.hint:SetText(report.defaultTitle(self:draft()))
+        self.titleBox.hint:SetShown(self.titleBox:GetText() == "")
+    end
+
+    -- the context lines as they are now; lays the form out again when its height changed
+    function refreshContext()
+        local lines: string[] = {}
+        for _, l in ipairs(report.context(self:draft())) do
+            lines[#lines + 1] = `|cffb4b9c4{l.label}:|r {l.value}`
+        end
+        local before = self.ctxText:GetStringHeight()
+        self.ctxText:SetText(table.concat(lines, "\n"))
+        self.since = GetTime()
+        if self.form:IsShown() and math.abs(self.ctxText:GetStringHeight() - before) > 0.5 then self:layoutForm() end
+    end
+
+    -- the form for the chosen kind
+    function refresh()
+        for k, b in pairs(self.kindButtons) do b:setSelected(k == self.kind) end
+        for i, p in ipairs(report.PROBLEMS) do self.problemButtons[i]:setSelected(p.id == self.problem) end
+        self.desc:setHint(report.KINDS[self.kind].hint)
+        self:refreshTitleHint()
+        self:refreshContext()
+        self:layoutForm()
+    end
+
+    -- places `r` at `y` pixels down; returns where the next part goes
+    function put(r: Region, y: number, x: number?): number
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", x ?? PAD, -y)
+        return y + math.ceil(r:GetHeight())
+    end
+
+    function putText(fs: FontString, y: number): number
+        fs:ClearAllPoints()
+        fs:SetPoint("TOPLEFT", PAD, -y)
+        return y + math.ceil(fs:GetStringHeight())
+    end
+
+    -- the buttons side by side from the left at `y`; returns where the next part goes
+    function row(buttons: ChoiceButton[], y: number): number
+        local x = PAD
+        for _, b in ipairs(buttons) do
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, -y)
+            x += b:GetWidth() + 6
+        end
+        return y + 22
+    end
+
+    function layoutForm()
+        local y = TOP + 6
+        y = self:putText(self.kindHeading, y) + 6
+        local kinds: ChoiceButton[] = {}
+        for _, k in ipairs(report.KIND_ORDER) do kinds[#kinds + 1] = self.kindButtons[k] end
+        y = self:row(kinds, y) + GAP
+        local guide = self.kind == "guide"
+        self.problemHeading:SetShown(guide)
+        for _, b in ipairs(self.problemButtons) do b:SetShown(guide) end
+        if guide then
+            y = self:putText(self.problemHeading, y) + 6
+            y = self:row(self.problemButtons, y) + GAP
+        end
+        y = self:putText(self.titleHeading, y) + 6
+        y = self:put(self.titleBox, y) + GAP
+        y = self:putText(self.descHeading, y) + 6
+        y = self:put(self.desc, y) + GAP
+        y = self:putText(self.ctxHeading, y) + 6
+        y = self:putText(self.ctxText, y) + 8
+        y = self:putText(self.privacy, y)
+        self:SetHeight(y + FOOTER)
+    end
+
+    function layoutResult()
+        local y = TOP + 6
+        y = self:putText(self.urlHeading, y) + 4
+        y = self:putText(self.urlHelp, y) + 6
+        y = self:put(self.url, y)
+        if self.cutNote:IsShown() then y = self:putText(self.cutNote, y + 6) end
+        y += GAP + 4
+        y = self:putText(self.copyHeading, y) + 4
+        y = self:putText(self.copyHelp, y) + 6
+        y = self:put(self.copy, y) + 8
+        y = self:putText(self.savedNote, y)
+        self:SetHeight(y + FOOTER)
+    end
+
+    function showForm()
+        self.result:Hide()
+        self.form:Show()
+        self:refresh()
+    end
+
+    -- Make report: the link and the text, saved, and shown to copy (the link selected)
+    function makeReport()
+        local r = report.build(self:draft())
+        self.entry = report.save(r, self.entry)
+        self.made = true
+        self.last = r
+        self.form:Hide()
+        self.result:Show()
+        self.url:setUrl(r.url)
+        self.cutNote:SetShown(r.cut)
+        self.copy:lock(r.markdown)
+        self:layoutResult()
+        self.url:SetFocus()
+    end
+
+    @script("OnUpdate")
+    function tick(_elapsed: number)
+        -- the context follows you (the position, a step done) while the form is open
+        if self.form:IsShown() and GetTime() - self.since > 1 then self:refreshContext() end
+    end
+
+    @script("OnHide")
+    function hidden()
+        self.titleBox:ClearFocus()
+        self.desc.box:ClearFocus()
+        self.url:ClearFocus()
+        self.copy.box:ClearFocus()
+    end
+
+    @script("OnDragStart")
+    function dragStart()
+        self:StartMoving()
+    end
+
+    @script("OnDragStop")
+    function dragStop()
+        self:StopMovingOrSizing()
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Module API
+-- ---------------------------------------------------------------------------
+
+local dialog: FeedbackFrame? = nil
+
+export function frame(): FeedbackFrame?
+    return dialog
+end
+
+export function isShown(): boolean
+    return dialog ~= nil and dialog:IsShown()
+end
+
+-- Opens the dialog: for a report of `kind` (the default: a guide issue with a guide open, a bug
+-- right after a blocked action), about step `stepIndex` of the open guide (the default: the
+-- step on the card). The step card's and the list's entries call this.
+export function open(kind: Kind?, stepIndex: number?)
+    dialog ??= FeedbackFrame.new()
+    dialog:start(kind, stepIndex)
+end
+
+export function hide()
+    if dialog then dialog:Hide() end
+end

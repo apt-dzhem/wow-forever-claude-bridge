@@ -1,5 +1,5 @@
 -- The Guides menu beside the window: every guide with its progress, folders that expand in place
--- (db.openFolders remembers which), Reset for the open guide, and the welcome screen.
+-- (db.openFolders remembers which), Reset for the open guide, the welcome screen and feedback.
 import db from "/db"
 import type Guide from "/types"
 import * as app from "/app"
@@ -9,6 +9,7 @@ import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
 import ACCENT, Flat from "./style"
 import * as welcome from "./welcome"
+import * as feedback from "./feedback"
 
 class MenuItem extends Button
     label: FontString
@@ -46,7 +47,7 @@ export class GuideMenu extends Frame
         self:Hide()
     end
 
-    -- the rows: each guide (folders open or closed), then Reset and Welcome
+    -- the rows: each guide (folders open or closed), then Reset, Welcome and Send feedback
     function refresh()
         for _, it in ipairs(self.items) do it:Hide() end
         local n = 0
@@ -96,6 +97,7 @@ export class GuideMenu extends Frame
             add("|cffff7070Reset this guide's progress|r", function() app.reset() end, 0)
         end
         add("|cff59c7ffWelcome & addons|r", function() welcome.show() end, 0)
+        add("|cff59c7ffSend feedback|r", function() feedback.open() end, 0)
         self:SetSize(306, 16 + n * 20)
     end
 

@@ -12,6 +12,7 @@ Getting started:
 
 - A welcome screen on the first login (and `/cg welcome`) lists the companion addons and which of them you have.
 - The texts no longer assume Claude or ClaudeBridge. `/cb guide` still opens the window when ClaudeBridge is installed.
+- Send feedback from the game: `/cg feedback` (or `/cg bug`, Guides > Send feedback, or Report a problem with this step in a list step's right-click menu) makes a bug report, guide issue or idea. You copy a GitHub link that fills the issue form with the guide, step, versions and addons, and nothing personal, or the same report as text. A blocked action in chat now points there.
 
 The step card:
 
@@ -57,6 +58,7 @@ Quests and parties:
 - Release zips on GitHub Releases, built by CI on every version tag. ClaudeBridge is attached as its own zip.
 - `OptionalDeps` on the companion addons, so the game loads them before ClaudeGuide.
 - Player docs, a guide-writing reference and an MIT license.
+- Issue forms on GitHub for bug reports, guide issues and feature requests.
 
 ## 0.2.0
 
