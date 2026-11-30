@@ -2,12 +2,13 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import db from "/db"
-import cardLines from "/ui/cardtext"
+import cardLines, stepEffort from "/ui/cardtext"
+import stepText from "/progress"
 import targetLabel, mapName from "/nav"
 import checklistOrder from "/ui/checklistview"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
-import type Guide, Target from "/types"
+import type Guide, Step, Target from "/types"
 
 local w: FakeWorld
 
@@ -93,4 +94,38 @@ local function order()
     expect(titles).toEqual({ "In the hall", "Missing", "Elsewhere", "Done" })
     expect(states).toEqual({ "active", "missing", "active", "done" })
     expect(counts).toEqual({ ready = 0, active = 2, missing = 1, done = 1 })
+end
+
+@test("a step with parts counts only what's left at the NPC: a quest handed in long ago isn't one to accept")
+local function partsCounts()
+    local talk: Step = { kind = "talk", xp = 7520, text = "Talk to the Witch Doctor: turn in 1, accept 1", parts = {
+        { kind = "accept", quest = 9301, xp = 6550, text = "Accept Temple" },
+        { kind = "turnin", quest = 9302, xp = 970, text = "Turn in Delivery", onlyIf = { onQuest = { 9302 } } },
+    } }
+    w.onQuest[9302], w.complete[9302] = true, true
+    expect(stepText(talk)).toBe("Talk to the Witch Doctor: turn in 1, accept 1")
+    expect(stepEffort(talk, nil)).toBe("7520 XP")
+    w.done[9301] = true                              -- Temple handed in on an earlier visit
+    expect(stepText(talk)).toBe("Talk to the Witch Doctor: turn in 1")
+    expect(stepEffort(talk, nil)).toBe("970 XP")
+    w.onQuest[9302], w.done[9302] = nil, true        -- and now the delivery: the step keeps its text
+    expect(stepText(talk)).toBe("Talk to the Witch Doctor: turn in 1, accept 1")
+
+    local accepts: Step = { kind = "accept", text = "Accept 3 quests from Talo", parts = {
+        { kind = "accept", quest = 9311, text = "Accept A" },
+        { kind = "accept", quest = 9312, text = "Accept B" },
+        { kind = "accept", quest = 9313, text = "Accept C" },
+    } }
+    w.onQuest[9311] = true
+    expect(stepText(accepts)).toBe("Accept 2 quests from Talo")
+    w.onQuest[9312] = true
+    expect(stepText(accepts)).toBe("Accept 1 quest from Talo")
+
+    local turnins: Step = { kind = "turnin", text = "Turn in 2 quests to Rok", parts = {
+        { kind = "turnin", quest = 9321, text = "Turn in A" },
+        { kind = "turnin", quest = 9322, text = "Turn in B" },
+    } }
+    w.onQuest[9321], w.onQuest[9322], w.done[9321] = nil, true, true
+    expect(stepText(turnins)).toBe("Turn in 1 quest to Rok")
+    expect(stepText({ kind = "go", text = "Accept 2 quests later" })).toBe("Accept 2 quests later")  -- no parts: as written
 end

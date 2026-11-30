@@ -3,7 +3,7 @@ import db from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
-import applies from "/conditions"
+import applies, classFits from "/conditions"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
@@ -80,6 +80,68 @@ end
 export function partDone(p: StepPart): boolean
     if p.kind == "accept" then return onQuest(p.quest) or questDone(p.quest) end
     return questDone(p.quest)
+end
+
+-- The hand-in of this visit an accept waits for (its onlyIf.done names a turn-in part of the step)
+export function waitsFor(s: Step, part: StepPart): number?
+    if part.kind ~= "accept" then return nil end
+    for _, d in ipairs(part.onlyIf and part.onlyIf.done or {}) do
+        for _, other in ipairs(s.parts ?? {}) do
+            if other.kind == "turnin" and other.quest == d and not partDone(other) then return d end
+        end
+    end
+    return nil
+end
+
+-- Every part that's for this character is listed, so "Turn in 3" shows all 3: done, to do, skipped
+-- by lean mode, a hand-in you haven't finished, an accept offered after a hand-in here. Not: a part
+-- for another class, or one whose onlyIf rules it out otherwise (a catch-up you don't need).
+export function partShown(s: Step, part: StepPart): boolean
+    if part.classes and not classFits(part.classes) then return false end
+    if partDone(part) or applies(part, true) then return true end
+    if part.kind == "turnin" then return onQuest(part.quest) end
+    return waitsFor(s, part) ~= nil
+end
+
+-- What a step with parts still has to do at its NPC: the hand-ins and the accepts that are listed
+-- (partShown) and not done yet, and the XP they pay (nil when its parts give none).
+export function partsLeft(s: Step): (number, number, number?)
+    local turnins, accepts, xp, paid = 0, 0, 0, false
+    for _, part in ipairs(s.parts ?? {}) do
+        if part.xp then paid = true end
+        if partShown(s, part) and not partDone(part) then
+            if part.kind == "turnin" then turnins += 1 else accepts += 1 end
+            xp += part.xp ?? 0
+        end
+    end
+    return turnins, accepts, paid and xp or nil
+end
+
+-- A step's text as the card, the list and party chat show it. A step with parts gives its counts
+-- in the text ("Talk to X: turn in 2, accept 1", "Turn in 3 quests to X", "Accept 2 quests from
+-- X"): they're brought down to what's still to do there, so a quest handed in long ago doesn't
+-- read as one to take, and a clause with nothing left goes. A finished step keeps its text.
+export function stepText(s: Step): string
+    local text = s.text
+    if not s.parts then return text end
+    local turnins, accepts = partsLeft(s)
+    if turnins + accepts == 0 then return text end
+    local function quests(n: number): string return n == 1 and "quest" or "quests" end
+    if turnins > 0 then
+        text = string.gsub(text, "^([Tt]urn in )%d+ quests?", function(w: string) return `{w}{turnins} {quests(turnins)}` end)
+    end
+    if accepts > 0 then
+        text = string.gsub(text, "^([Aa]ccept )%d+ quests?", function(w: string) return `{w}{accepts} {quests(accepts)}` end)
+    end
+    local head = string.match(text, "^(.-): turn in %d+, accept %d+$") or string.match(text, "^(.-): turn in %d+$")
+        or string.match(text, "^(.-): accept %d+$")
+    if head then
+        local left: string[] = {}
+        if turnins > 0 then left[#left + 1] = `turn in {turnins}` end
+        if accepts > 0 then left[#left + 1] = `accept {accepts}` end
+        text = `{head}: {table.concat(left, ", ")}`
+    end
+    return text
 end
 
 -- Every part that applies is done (and at least one applies).

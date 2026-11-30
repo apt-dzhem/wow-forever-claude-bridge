@@ -4,6 +4,7 @@
 -- its x closes it.
 import type Guide, Step from "/types"
 import stepQuest from "/questinfo"
+import stepText from "/progress"
 import KINDS, Flat, FlatButton, PAD as WINDOW_PAD from "./style"
 import linkQuests, enable as enableLinks from "./questlinks"
 
@@ -80,7 +81,7 @@ export class NotePanel extends Frame
         self.label:SetText(`NOTE  ·  STEP {num}`)
         self.label:SetTextColor(k.color[1], k.color[2], k.color[3])
         local q = stepQuest(s)
-        self.step:SetText(linkQuests(s.text, g, q))
+        self.step:SetText(linkQuests(stepText(s), g, q))
         self.step:ClearAllPoints()
         self.step:SetPoint("TOPLEFT", PAD + 3, -30)
         local y = 30 + self.step:GetStringHeight() + 8

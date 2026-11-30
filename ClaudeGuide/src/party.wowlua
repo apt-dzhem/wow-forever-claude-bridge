@@ -9,7 +9,7 @@
 import db from "/db"
 import findGuide from "/guides/index"
 import type Guide, Step, Target from "/types"
-import isChecklist from "/progress"
+import isChecklist, stepText from "/progress"
 import effective, target, pinLink, caveTarget from "/nav"
 import onQuest, objectives, itemCount, itemName, questDone, questComplete from "/quest"
 import render from "/ui/window"
@@ -68,15 +68,16 @@ end
 -- "[Quest]: what to do (objective 3/8)", quests and items as the game's links. Too long for one
 -- chat line with them: plain text (a link cut in half would get the message blocked).
 export function stepMessage(s: Step, g: Guide?): string
-    local text = chatText(s.text, g, stepQuest(s))
+    local said = stepText(s)
+    local text = chatText(said, g, stepQuest(s))
     local title = s.quest and C_QuestLog.GetTitleForQuestID(s.quest)
-    if title and not string.find(plain(s.text), title, 1, true) then
+    if title and not string.find(plain(said), title, 1, true) then
         text = `{chatQuestLink(s.quest :: number, title)}: {text}`
     end
     local prog = progressOf(s)
     if prog then text = `{text} ({s.item and prog or plain(prog)})` end
     if #text > 200 then
-        text = plain(s.text)
+        text = plain(said)
         if title and not string.find(text, title, 1, true) then text = `{title}: {text}` end
         if prog then text = `{text} ({plain(prog)})` end
         text = clip(text, 200)
