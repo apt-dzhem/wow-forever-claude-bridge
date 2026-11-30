@@ -94,6 +94,21 @@ local function slashWelcome()
     expect(welcome.isShown()).toBe(false)
 end
 
+@test("it tells where to send feedback")
+local function feedbackLine()
+    welcome.show()
+    local found = false
+    for _, r in ipairs({ screen():GetRegions() }) do
+        local region = r :: any
+        if region:GetObjectType() == "FontString" and string.find(region:GetText() ?? "", "/cg feedback", 1, true) then
+            found = true
+            expect(region:GetBottom() > screen():GetBottom() + 44).toBe(true)   -- above the footer
+        end
+    end
+    expect(found).toBe(true)
+    welcome.hide()
+end
+
 @test("Pick a guide opens the guide window with its Guides menu")
 local function pickAGuide()
     welcome.show()
