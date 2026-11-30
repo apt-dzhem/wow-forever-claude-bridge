@@ -5,6 +5,7 @@ import guides from "/guides/index"
 import * as app from "/app"
 import * as window from "/ui/window"
 import * as welcome from "/ui/welcome"
+import * as feedback from "/ui/feedback"
 import guideProgress, finished, progress, isChecklist from "/progress"
 import killed, last as killsLast from "/kills"
 import effective from "/nav"
@@ -45,6 +46,8 @@ export function run(msg: string)
     if cmd == "route" then return app.routeCurrent() end
     if cmd == "share" then return app.shareCurrent() end
     if cmd == "welcome" then return welcome.show() end
+    if cmd == "feedback" then return feedback.open() end
+    if cmd == "bug" then return feedback.open("bug") end
     local sign, num = string.match(cmd, "^kills%s+([%+%-]?)(%d+)$")
     if num then
         -- kills from before the count started (or a correction): "+14" adds, "20" sets, on the
@@ -93,7 +96,7 @@ export function run(msg: string)
         return print(`auto accept/turn-in {MODE_TEXT[db.autoQuest]}. Hold Shift while talking to skip it.`)
     end
     if cmd == "help" then
-        return print("/cg toggles. /cg list, /cg <id>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg share (to party chat), /cg arrow, /cg lock, /cg auto, /cg lean (skip optional steps), /cg kills (kills counted on this step; /cg kills +N or -N corrects it, /cg kills N sets it), /cg reset, /cg welcome (tips and companion addons).")
+        return print("/cg toggles. /cg list, /cg <id>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg share (to party chat), /cg arrow, /cg lock, /cg auto, /cg lean (skip optional steps), /cg kills (kills counted on this step; /cg kills +N or -N corrects it, /cg kills N sets it), /cg reset, /cg welcome (tips and companion addons), /cg feedback (report a bug, a problem with a guide, or an idea; /cg bug for a bug).")
     end
     app.select(msg)
 end

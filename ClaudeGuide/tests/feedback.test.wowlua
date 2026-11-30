@@ -1,0 +1,449 @@
+-- The feedback dialog: /cg feedback, /cg bug, the Guides menu and a list step's right-click open
+-- it; what the report says about the game, and never anything personal; the link's encoding and
+-- its length; the reports kept in the saved variables; and all of it in combat.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import db from "/db"
+import guides from "/guides/index"
+import * as feedback from "/ui/feedback"
+import type FeedbackFrame from "/ui/feedback"
+import * as report from "/report"
+import type Draft from "/report"
+import * as welcome from "/ui/welcome"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+
+-- the issue forms' field ids (.github/ISSUE_TEMPLATE/*.yml): the link may only fill these
+const FORM_FIELDS: { [string]: { [string]: boolean } } = {
+    ["guide.yml"] = { guide = true, step = true, problem = true, details = true, context = true },
+    ["bug.yml"] = { ["what-happened"] = true, expected = true, steps = true, ["lua-error"] = true, context = true },
+    ["feature.yml"] = { idea = true, solves = true, context = true },
+}
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    db.feedback = nil
+    db.blocked = {}
+    db.welcomed = welcome.EDITION
+    welcome.hide()
+    feedback.hide()
+    local f = feedback.frame()
+    if f then                          -- no draft left from the test before
+        f.titleBox:setTitle("")
+        f.desc:setText("")
+        f.problem = nil
+    end
+    w.onQuest[9701] = true            -- the guide's first step is on the card, not behind it
+    w.objectives[9701] = { { text = "Bandit slain: 0/8", finished = false } }
+end
+
+local function openGuide()
+    if not app.current() or (app.current() :: any).id ~= "test-feedback" then
+        table.insert(guides, { id = "test-feedback", title = "Test feedback", steps = {
+            { kind = "complete", quest = 9701, obj = 1, text = "Kill |cffff8c73Bandits|r for |cffffd100Rot and Regret|r",
+              note = "They camp by the |cffffffffold mill|r.", map = 2652, x = 45.2, y = 33.1 },
+            { kind = "talk", text = "Talk to Bob at the camp", map = 2652, x = 50, y = 60 },
+            { kind = "turnin", quest = 9701, text = "Turn in Rot and Regret" },
+        } })
+    end
+    app.select("test-feedback", true)
+end
+
+local function dialog(): FeedbackFrame
+    return feedback.frame() :: FeedbackFrame
+end
+
+local function draft(d: { [string]: any }): Draft
+    return { kind = d.kind ?? "guide", problem = d.problem, step = d.step, title = d.title ?? "", text = d.text ?? "" }
+end
+
+local function contextText(d: Draft): string
+    local out: string[] = {}
+    for _, l in ipairs(report.context(d)) do out[#out + 1] = `{l.label}: {l.value}` end
+    return table.concat(out, "\n")
+end
+
+local function decode(s: string): string
+    return (string.gsub(s, "%%(%x%x)", function(h: string) return string.char(tonumber(h, 16) :: number) end))
+end
+
+-- the link's query as a table, decoded
+local function query(url: string): { [string]: string }
+    local q: { [string]: string } = {}
+    local rest = string.match(url, "%?(.*)$") ?? ""
+    for key, value in string.gmatch(rest, "([^&=]+)=([^&]*)") do q[key] = decode(value) end
+    return q
+end
+
+-- the visible button of the game's open menu whose text is `text`
+local function menuEntry(text: string): any
+    for _, f in ipairs(mock.frames()) do
+        local any = f :: any
+        local ok, label = pcall(function()
+            if not (any:IsVisible() and any:GetObjectType() == "Button") then return nil end
+            local fs = any.fontString ?? any:GetFontString()
+            return fs and fs:GetText()
+        end)
+        if ok and label == text then return any end
+    end
+    return nil
+end
+
+@test("/cg feedback opens it for the step on the card, /cg bug for a bug, and Escape or x closes it")
+local function slashOpens()
+    openGuide()
+    mock.slash("/cg feedback")
+    expect(feedback.isShown()).toBe(true)
+    expect(dialog().kind).toBe("guide")
+    expect(dialog().step).toBe(1)
+    expect(dialog().kindButtons.guide.selected).toBe(true)
+    expect(dialog().problemButtons[1]).toBeVisible()
+    expect(dialog().titleBox.hint:GetText()).toBe("[Guide] Test feedback, step 1")
+    mock.click(dialog().close)
+    expect(feedback.isShown()).toBe(false)
+
+    mock.slash("/cg bug")
+    expect(feedback.isShown()).toBe(true)
+    expect(dialog().kind).toBe("bug")
+    expect(dialog().problemButtons[1]).never.toBeVisible()
+    expect(dialog().titleBox.hint:GetText()).toBe("[Bug] Report from in game")
+    mock.pressKey("ESCAPE")
+    expect(feedback.isShown()).toBe(false)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("the Guides menu has Send feedback, after Welcome & addons")
+local function fromMenu()
+    openGuide()
+    local menu = G.ClaudeGuideFrame.menu
+    menu:toggle()
+    local welcomeAt, item, at = 0, nil :: any, 0
+    for i, it in ipairs(menu.items) do
+        local label = it:IsShown() and it.label:GetText() or ""
+        if string.find(label, "Welcome & addons", 1, true) then welcomeAt = i end
+        if string.find(label, "Send feedback", 1, true) then item, at = it, i end
+    end
+    expect(item).toBeTruthy()
+    expect(at).toBe(welcomeAt + 1)
+    mock.click(item)
+    expect(menu).never.toBeShown()
+    expect(feedback.isShown()).toBe(true)
+    expect(dialog().kind).toBe("guide")
+    feedback.hide()
+end
+
+@test("a list step's right-click reports a problem with that step")
+local function fromStepList()
+    openGuide()
+    mock.waitFrames(1)
+    local rows = G.ClaudeGuideFrame.rows
+    mock.click(rows[2], "RightButton")
+    local entry = menuEntry("Report a problem with this step")
+    expect(entry).toBeTruthy()
+    mock.click(entry)
+    expect(feedback.isShown()).toBe(true)
+    local f = dialog()
+    expect(f.kind).toBe("guide")
+    expect(f.step).toBe(2)
+    expect(f.titleBox.hint:GetText()).toBe("[Guide] Test feedback, step 2")
+    expect(f.ctxText:GetText()).toContain("Talk to Bob at the camp")
+    mock.click(f.problemButtons[2])            -- Marker or route
+    expect(f.problem).toBe("marker")
+    expect(f.problemButtons[2].selected).toBe(true)
+    expect(f.titleBox.hint:GetText()).toBe("[Guide] Bad marker: Test feedback, step 2")
+    -- the guide moved on meanwhile: the report stays about step 2
+    app.jump(3)
+    feedback.open()
+    expect(f.step).toBe(2)
+    -- but not once another guide is open: its step on the card, then
+    app.select("rot-and-regret", true)
+    feedback.open()
+    expect(f.step).toBe(report.currentStep())
+    expect(f.ctxText:GetText()).toContain("Rot and Regret (rot-and-regret)")
+    expect(mock.errors()).toEqual({})
+    feedback.hide()
+end
+
+@test("the context: versions, the guide and step, where you are, the character, settings and addons")
+local function context()
+    openGuide()
+    w.x, w.y = 0.45234, 0.331
+    mock.setPlayer({ name = "Ally", level = 30, class = "HUNTER", race = "Orc" })
+    db.lean, db.autoQuest = true, "guide"
+    local text = contextText(draft({ kind = "guide", step = 1 }))
+    expect(text).toContain(`ClaudeGuide: {C_AddOns.GetAddOnMetadata("ClaudeGuide", "Version")}`)
+    expect(text).toContain("MobSpawns: not installed")        -- a package of its own in tests
+    local v, build = GetBuildInfo()
+    expect(text).toContain(`Client: {v}, build {build}`)
+    expect(text).toContain("Guide: Test feedback (test-feedback)")
+    expect(text).toContain("Step: 1 of 3, index 1, complete, current")
+    expect(text).toContain("Quest: 9701")
+    expect(text).toContain("Step text: Kill Bandits for Rot and Regret")   -- colours and links stripped
+    expect(text).toContain("Step note: They camp by the old mill.")
+    expect(text).toContain("(map 2652) at 45.2, 33.1")
+    expect(text).toContain("map 2652 at 45.23, 33.10")
+    expect(text).toContain(GetRealZoneText())
+    expect(text).toContain("Character: level 30 Orc Hunter (HUNTER), Horde")
+    expect(text).toContain("Settings: lean mode on, auto quest: this guide's quests")
+    expect(text).toContain("Companion addons: none")
+    -- the dialog shows the same lines
+    feedback.open("guide", 1)
+    expect(dialog().ctxText:GetText()).toContain("Kill Bandits for Rot and Regret")
+    expect(dialog().ctxText:GetText()).toContain("45.23, 33.10")
+    -- and follows you as you move
+    w.x = 0.6
+    mock.waitSeconds(1.2)
+    expect(dialog().ctxText:GetText()).toContain("60.00, 33.10")
+    feedback.hide()
+    -- no guide open
+    db.current = nil
+    expect(contextText(draft({ kind = "idea" }))).toContain("Guide: none open")
+end
+
+@test("nothing personal: no character name, realm, guild or party names")
+local function nothingPersonal()
+    openGuide()
+    mock.setPlayer({ name = "Ally", level = 30, class = "HUNTER", race = "Orc", realm = "Testrealm" })
+    mock.fake("GetRealmName", function() return "Testrealm" end)
+    mock.fake("GetNormalizedRealmName", function() return "Testrealm" end)
+    mock.fake("GetGuildInfo", function() return "Test Guild", "Member", 1, "Testrealm" end)
+    expect(UnitName("player")).toBe("Ally")
+    mock.fireEvent("ADDON_ACTION_BLOCKED", "ClaudeGuide", "UseAction()")
+    for _, kind in ipairs(report.KIND_ORDER) do
+        local r = report.build(draft({ kind = kind, step = 1, problem = "text", text = "The text is wrong." }))
+        local saved = report.save(r, nil)
+        for _, s in ipairs({ decode(r.url), r.markdown, r.title, saved.text, contextText(draft({ kind = kind, step = 1 })) }) do
+            expect(s).never.toContain("Ally")
+            expect(s).never.toContain("Testrealm")
+            expect(s).never.toContain("Test Guild")
+        end
+    end
+    feedback.open("bug")
+    expect(dialog().ctxText:GetText()).never.toContain("Ally")
+    expect(dialog().ctxText:GetText()).never.toContain("Testrealm")
+    feedback.hide()
+end
+
+@test("the link fills the issue form by its field ids, URL-encoded")
+local function link()
+    expect(report.encode("a b&c=d/é\n?#+%")).toBe("a%20b%26c%3Dd%2F%C3%A9%0A%3F%23%2B%25")
+    expect(report.encode("safe-_.~AZaz09")).toBe("safe-_.~AZaz09")
+    openGuide()
+    local text = "The arrow points at the old camp & Bob isn't there.\nHe's at 50.1, 61.2 now."
+    local r = report.build(draft({ kind = "guide", step = 1, problem = "marker", text = text }))
+    expect(string.sub(r.url, 1, #report.ISSUES)).toBe("https://github.com/apt-dzhem/wow-forever-claude-bridge/issues")
+    expect(r.url).toContain("/issues/new?template=guide.yml&title=%5BGuide%5D%20Bad%20marker%3A%20Test%20feedback%2C%20step%201&")
+    expect(string.find(r.url, "[^%w%-%._~%%&=%?/:]")).toBeNil()        -- nothing left unencoded
+    local q = query(r.url)
+    expect(q.template).toBe("guide.yml")
+    expect(q.title).toBe("[Guide] Bad marker: Test feedback, step 1")
+    expect(q.guide).toBe("Test feedback (test-feedback)")
+    expect(q.step).toBe("1 of 3, index 1")
+    -- a dropdown can't be filled from a link: the problem is in the title and the details
+    expect(q.problem).toBeNil()
+    expect(q.details).toBe("**Problem:** Bad marker, arrow or route\n\n" .. text)
+    expect(q.context).toContain("- **Step text:** Kill Bandits for Rot and Regret")
+    expect(r.cut).toBe(false)
+    -- every kind fills only its own form's fields
+    for _, kind in ipairs(report.KIND_ORDER) do
+        local rk = report.build(draft({ kind = kind, step = 1, text = "Something." }))
+        local qk = query(rk.url)
+        local fields = FORM_FIELDS[qk.template]
+        expect(fields).toBeTruthy()
+        expect(qk.template).toBe(report.KINDS[kind].template)
+        for key in pairs(qk) do
+            if key ~= "template" and key ~= "title" then expect(fields[key]).toBe(true) end
+        end
+        expect(qk[report.KINDS[kind].field]).toContain("Something.")
+    end
+    -- the Markdown text has the same report
+    expect(r.markdown).toContain("### [Guide] Bad marker: Test feedback, step 1")
+    expect(r.markdown).toContain("**Guide issue** · Bad marker, arrow or route")
+    expect(r.markdown).toContain(text)
+    expect(r.markdown).toContain("- **Guide:** Test feedback (test-feedback)")
+    -- a title of your own
+    local own = report.build(draft({ kind = "idea", title = "  Show the  XP per hour  ", text = "Please." }))
+    expect(query(own.url).title).toBe("Show the XP per hour")
+    expect(report.defaultTitle(draft({ kind = "idea", text = "Show the XP per hour\nmore lines" }))).toBe("[Idea] Show the XP per hour")
+end
+
+@test("a long report is cut to fit the link, and says so; the text keeps it whole")
+local function lengthCap()
+    openGuide()
+    local long = string.rep("Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich. ", 300)
+    local r = report.build(draft({ kind = "guide", step = 1, problem = "other", text = long }))
+    expect(#r.url <= report.MAX_URL).toBe(true)
+    expect(#r.url > report.MAX_URL - 40).toBe(true)          -- it uses the room it has
+    expect(r.cut).toBe(true)
+    local q = query(r.url)
+    expect(q.context).toContain("- **Guide:** Test feedback")   -- the context stays whole
+    local details = q.details
+    expect(details).toContain("[Cut short to fit the link")
+    local kept = string.match(details, "^%*%*Problem:%*%* Other\n\n(.-)\n\n%[Cut short") :: string
+    expect(#kept > 1000).toBe(true)
+    expect(string.sub(long, 1, #kept)).toBe(kept)
+    local nextByte = string.byte(long, #kept + 1)
+    expect(nextByte < 0x80 or nextByte >= 0xC0).toBe(true)  -- never inside a character
+    expect(r.markdown).toContain(strtrim(long))
+    -- the dialog says so
+    feedback.open("guide", 1)
+    dialog().desc:setText(long)
+    mock.click(dialog().make)
+    expect(dialog().cutNote).toBeVisible()
+    expect(#dialog().url:GetText() <= report.MAX_URL).toBe(true)
+    feedback.hide()
+end
+
+@test("Make report shows the link and the text to copy, and keeps the last 20 reports")
+local function makeAndSave()
+    openGuide()
+    feedback.open("guide", 1)
+    local f = dialog()
+    mock.click(f.problemButtons[1])
+    mock.typeText(f.desc.box, "The step says Bandits, they are Thieves.")
+    mock.click(f.make)
+    expect(f.result).toBeVisible()
+    expect(f.form).never.toBeVisible()
+    local r = f.last :: any
+    expect(f.url:GetText()).toBe(r.url)
+    expect(f.copy:text()).toBe(r.markdown)
+    expect(f.urlHelp:GetText()).toContain("Press Ctrl+C, then paste it in your browser")
+    expect(f.cutNote).never.toBeVisible()
+    -- the boxes are there to copy from: typing doesn't change them
+    mock.typeText(f.copy.box, "x")
+    expect(f.copy:text()).toBe(r.markdown)
+    mock.typeText(f.url, "x")
+    expect(f.url:GetText()).toBe(r.url)
+    f.url:ClearFocus()
+    f.copy.box:ClearFocus()
+    -- saved
+    local list = db.feedback :: any
+    expect(#list).toBe(1)
+    expect(list[1].kind).toBe("guide")
+    expect(list[1].title).toBe("[Guide] Wrong step: Test feedback, step 1")
+    expect(list[1].text).toBe(r.markdown)
+    expect(type(list[1].time)).toBe("number")
+    -- back to edit, and again: the same entry, updated
+    mock.click(f.back)
+    expect(f.form).toBeVisible()
+    expect(f.desc:text()).toBe("The step says Bandits, they are Thieves.")
+    mock.typeText(f.titleBox, "Bandits are Thieves")
+    mock.click(f.make)
+    expect(#list).toBe(1)
+    expect(list[1].title).toBe("Bandits are Thieves")
+    mock.click(f.done)
+    expect(feedback.isShown()).toBe(false)
+    -- the next one starts afresh
+    feedback.open()
+    expect(f.desc:text()).toBe("")
+    expect(f.titleBox:GetText()).toBe("")
+    expect(f.titleBox.hint).toBeVisible()
+    expect(f.problem).toBeNil()
+    -- an unfinished draft is kept when closed
+    mock.typeText(f.desc.box, "half a thought")
+    mock.click(f.close)
+    feedback.open()
+    expect(f.desc:text()).toBe("half a thought")
+    feedback.hide()
+    -- only the last 20 are kept
+    for i = 1, 25 do
+        report.save({ kind = "idea", title = `idea {i}`, url = "", markdown = "", cut = false }, nil)
+    end
+    expect(#list).toBe(report.KEEP)
+    expect(list[1].title).toBe("idea 6")
+    expect(list[20].title).toBe("idea 25")
+end
+
+@test("a bug report right after a blocked action takes it along")
+local function blockedAction()
+    openGuide()
+    mock.fireEvent("ADDON_ACTION_BLOCKED", "ClaudeGuide", "UseAction()")
+    local said = false
+    for _, line in ipairs(mock.printed()) do
+        if string.find(line, "UseAction", 1, true) then
+            said = true
+            expect(line).toContain("/cg feedback")
+            expect(line).never.toContain("with this message")
+        end
+    end
+    expect(said).toBe(true)
+    feedback.open()                              -- a bug, now
+    local f = dialog()
+    expect(f.kind).toBe("bug")
+    expect(f.titleBox.hint:GetText()).toBe("[Bug] The game blocked UseAction()")
+    expect(f.ctxText:GetText()).toContain("Blocked action:")
+    expect(f.ctxText:GetText()).toContain("UseAction() (ADDON_ACTION_BLOCKED)")
+    local r = report.build(f:draft())
+    expect(query(r.url)["lua-error"]).toContain("ADDON_ACTION_BLOCKED: UseAction()")
+    expect(r.markdown).toContain("**Blocked action:**")
+    -- not with a guide issue or an idea
+    expect(contextText(draft({ kind = "guide", step = 1 }))).never.toContain("Blocked action")
+    feedback.hide()
+    -- one from long ago stays out
+    db.blocked[#db.blocked].at = time() - 2 * report.BLOCKED_FRESH
+    expect(report.recentBlocked()).toBeNil()
+    expect(contextText(draft({ kind = "bug" }))).never.toContain("Blocked action")
+end
+
+@test("it all works in combat")
+local function inCombat()
+    openGuide()
+    mock.waitFrames(1)
+    mock.player:enterCombat()
+    mock.slash("/cg feedback")
+    local f = dialog()
+    mock.click(f.kindButtons.bug)
+    mock.click(f.kindButtons.idea)
+    mock.click(f.kindButtons.guide)
+    mock.click(f.problemButtons[3])
+    mock.typeText(f.titleBox, "In combat")
+    mock.typeText(f.desc.box, "Typed in a fight.")
+    mock.click(f.make)
+    expect(f.result).toBeVisible()
+    mock.click(f.back)
+    mock.click(f.make)
+    mock.click(f.done)
+    mock.click(G.ClaudeGuideFrame.rows[2], "RightButton")
+    mock.click(menuEntry("Report a problem with this step"))
+    expect(feedback.isShown()).toBe(true)
+    mock.pressKey("ESCAPE")
+    mock.waitFrames(2)
+    mock.player:leaveCombat()
+    expect(mock.errors()).toEqual({})
+    expect(#mock.refusals()).toBe(0)
+    feedback.hide()
+end
+
+@test("the dialog")
+local function looks()
+    openGuide()
+    mock.setPlayer({ name = "Ally", level = 30, class = "HUNTER", race = "Orc" })
+    feedback.open("guide", 1)
+    local f = dialog()
+    mock.click(f.problemButtons[2])
+    f.desc:setText("The arrow points at the old camp, but the Bandits moved to the mill.\nThey are at 50.1, 61.2 now.")
+    mock.screenshot("guide issue", f)
+    mock.click(f.kindButtons.bug)
+    f.desc:setText("")
+    mock.fireEvent("ADDON_ACTION_BLOCKED", "ClaudeGuide", "UseAction()")
+    f:refresh()
+    mock.screenshot("bug", f)
+    mock.click(f.kindButtons.idea)
+    mock.screenshot("idea", f)
+    f.desc:setText("Show the XP per hour of each step, so I can pick the best ones.")
+    mock.click(f.make)
+    mock.screenshot("report", f)
+    feedback.hide()
+    feedback.open("guide", 1)
+    f.desc:setText(string.rep("A very long report about a step. ", 400))
+    mock.click(f.make)
+    mock.screenshot("report cut short", f)
+    feedback.hide()
+    expect(mock.errors()).toEqual({})
+end
