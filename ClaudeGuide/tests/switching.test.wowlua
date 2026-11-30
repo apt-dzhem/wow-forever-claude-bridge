@@ -62,3 +62,24 @@ local function toNothing()
     expect(G.ClaudeGuideFrame:GetHeight()).toBe(60)
     table.remove(guides)
 end
+
+@test("Back after an Also active click goes back from the guide's place, not the clicked step")
+local function backDropsFocus()
+    table.insert(guides, { id = "test-back-focus", title = "Back focus", steps = {
+        { kind = "do", text = "Buy a mount" },
+        { kind = "complete", quest = 9411, obj = 1, map = 2652, x = 50, y = 50, text = "Kill bandits" },
+        { kind = "complete", quest = 9412, obj = 1, map = 2652, x = 55, y = 50, text = "Collect pouches" },
+    } })
+    w.onQuest[9411], w.onQuest[9412] = true, true
+    app.select("test-back-focus", true)
+    app.step(1)                              -- Done on step 1
+    local p = db.progress["test-back-focus"]
+    expect(p.cur).toBe(2)
+    app.focus(3)                             -- an Also active row
+    app.step(-1)
+    expect(p.cur).toBe(1)
+    expect(p.focus).toBe(nil)
+    mock.waitFrames(2)
+    expect(G.ClaudeGuideFrame.card.text:GetText()).toContain("Buy a mount")
+    table.remove(guides)
+end
