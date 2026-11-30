@@ -194,9 +194,14 @@ local function mobSearch()
     w.x, w.y = 0.3, 0.1
     t = target(g) :: any
     expect(t.x).toBe(50)
-    w.x, w.y = 0.5, 0.1                      -- all looked at: the search starts over
+    w.x, w.y = 0.5, 0.1                      -- all looked at: the search starts over from here
     t = target(g) :: any
     expect(t.isMob).toBe(true)
+    expect(t.x).toBe(30)
+    expect(t.checked).toBe(1)
+    w.x, w.y = 0.3, 0.1                      -- and goes round again
+    t = target(g) :: any
+    expect(t.x).toBe(10)
     mock.waitFrames(1)
     expect(_G.ClaudeGuideFrame.card.loc:GetText()).toContain("Searching Gammerita")
     rawset(_G, "MobSpawnsAPI", nil)
