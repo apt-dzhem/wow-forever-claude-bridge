@@ -92,7 +92,8 @@ end
 -- Effort hints: `kills`, `xp` and `drop` only show on the step card, as "~12 kills · 1450 XP @25%",
 -- so you can tell what a step costs and what it's worth. Kills on the current step are counted
 -- from the XP messages (kills.wowlua): the step's `targets`, or any kill on a step with `kills` but no
--- targets; the card adds "killed 12 (2760 XP)". `optional = true` marks a low-value
+-- targets; the card shows that count in the estimate's place: "5/12 kills" ("5 kills" without
+-- `kills`). `optional = true` marks a low-value
 -- step: while lean mode is on (the default; /cg lean toggles it) it's skipped exactly like a step
 -- whose classes or onlyIf don't fit.
 --

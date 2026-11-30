@@ -33,7 +33,7 @@ The [ClaudeGuide manual](ClaudeGuide/README.md) explains every part of the windo
 
 ### MobSpawns
 
-Target a mob and click **Spawns**: every spawn of it is marked on the world map and minimap, and an arrow leads you through them, waiting for respawns. Needs QuestieDB, and Questie for the map pins. See the [MobSpawns readme](MobSpawns/README.md).
+Target a mob and click **Spawns**: every spawn of it is marked on the world map and minimap, and an arrow leads you through them, waiting for respawns. Needs QuestieDB, and Questie (or RestedXP) for the map marks: without one of them it marks nothing. See the [MobSpawns readme](MobSpawns/README.md).
 
 ### Install
 
@@ -51,7 +51,7 @@ ClaudeGuide works without them. Each one adds something:
 
 | Addon | Folder | What it adds | Get it |
 |-------|--------|--------------|--------|
-| Questie | `Questie` | Quest markers on the map. MobSpawns draws its pins with it. | [CurseForge](https://www.curseforge.com/wow/addons/questie) |
+| Questie | `Questie` | Quest markers on the map. MobSpawns needs it (or RestedXP) to mark spawns. | [CurseForge](https://www.curseforge.com/wow/addons/questie) |
 | QuestieDB | `QuestieDB` | Quest levels and class tags in ClaudeGuide. MobSpawns needs it. | [CurseForge](https://www.curseforge.com/wow/addons/questiedb) |
 | DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
 | ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
@@ -65,7 +65,7 @@ ClaudeGuide works without them. Each one adds something:
 | Command | What it does |
 |---------|--------------|
 | `/cg` | Opens or closes the guide window. |
-| `/cg list` | Lists every guide with your progress. `/cg <id>` opens one. |
+| `/cg list` | Lists every guide with its id and your progress. `/cg <id>` opens one. |
 | `/cg next`, `/cg back` | Skips the step, or goes back one. |
 | `/cg auto` | Auto quest: this guide's quests, every quest, or off. |
 | `/cg lean` | Lean mode on or off (skips optional steps). |
@@ -171,13 +171,13 @@ Guides are typed tables in `ClaudeGuide/src/guides/`, listed in `ClaudeGuide/src
 
 ### Release
 
-Bump `package.version` in `ClaudeGuide/wowlua.json` (and in `MobSpawns/wowlua.json` when it changed), add a section to [`CHANGELOG.md`](CHANGELOG.md), then tag the commit with ClaudeGuide's version and push the tag:
+Set `package.version` in both `ClaudeGuide/wowlua.json` and `MobSpawns/wowlua.json` to the release's version, also when MobSpawns didn't change. One zip ships both addons, and a package whose version doesn't match the tag ships with a dev version such as `0.3.0-alpha+<hash>`. Add a section for the release to [`CHANGELOG.md`](CHANGELOG.md), then tag the commit with that version and push the tag:
 
 ```sh
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
-The CI workflow (`.github/workflows/ci.yml`) checks, tests and builds every push to `main` and every pull request. On a `v*` tag it runs `wowlua publish`, which makes one GitHub release with `ClaudeGuide-<version>.zip` (both addons), and attaches `ClaudeBridge-<version>.zip`. `wowlua publish --dry-run` shows what a release would get without uploading anything.
+The CI workflow (`.github/workflows/ci.yml`) checks, tests and builds every push to `main` and every pull request. On a `v*` tag it runs `wowlua publish`, which makes one GitHub release with `ClaudeGuide-<version>.zip` (both addons), and attaches `ClaudeBridge-<version>.zip`. ClaudeBridge keeps its own version, the `## Version` line of `ClaudeBridge/ClaudeBridge.toc`. `wowlua publish --dry-run` shows what a release would get without uploading anything.
 
 ## License
 

@@ -36,10 +36,10 @@ The welcome screen opens on your first login with ClaudeGuide. It lists the [com
 | Part | What it does |
 |------|--------------|
 | Title and "Step 12 of 80" | The open guide and where you are in it (a checklist counts its quests instead). The thin bar under it is your progress. |
-| **Guides** | The guide menu: every guide, in folders, with how far you are in each. The last line resets the open guide. |
+| **Guides** | The guide menu: every guide, in folders, with how far you are in each. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last line, **Welcome & addons**, opens the welcome screen. |
 | **-** / **+** | Folds the window down to the step card, or opens it again. |
 | **x** | Closes the window. |
-| **Next guide >** | Shows when the guide is in a folder with a guide after it. Jumps to that guide. |
+| **Next guide >** | Shows when the guide is in a folder with an unfinished guide after it. Jumps to that guide. |
 
 ### The step card
 
@@ -54,10 +54,10 @@ The card shows the current step.
 | The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
 | "[49D]" before a quest | The quest's level, in its difficulty colour, and its type: `+` elite or group, `D` dungeon, `R` raid, `C` class quest. |
 | Names with a crosshair | NPC and mob names you can click: ClaudeGuide targets that NPC or mob when it's nearby and marks it with a cross. When it isn't nearby your target stays as it was. |
-| "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. While you kill, it counts: "5/12 kills". |
+| "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. On a step where you kill, your count takes the place of the estimate: "5/12 kills". |
 | "Start together: wait for everyone" | An escort or event the whole party has to start at the same moment. See [Auto quest](#auto-quest). |
 | Objective lines | The quest's objectives with live counts, and items in your bags ("Tough Tusk: 3/8"). A tick means done. Click a line to open the quest. |
-| Place and coordinates | Where the step happens: the zone and x, y, or "Checkpoint 2/4", "Spot 1/3" or the cave entrance while the arrow leads you there. |
+| Place and coordinates | Where the step happens: the zone and x, y, or "Checkpoint 2/4", "Spot 1/3", the cave entrance or "Searching Mob Name" while the arrow leads you there. |
 | Route icon | Shows with [Mapzeroth](#companion-addons): plans the trip there by flights, boats and your hearth. |
 | Pin icon | Posts a map pin of the spot in your chat. Click the pin link to put it on your map. |
 
@@ -71,7 +71,7 @@ The bottom row of the card shows only what the step needs:
 | Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
 | Share icon | Shares the step's quest with your party when someone is missing it, else opens it in your quest log. |
-| Spawn icon | On a step to kill one unique enemy (a named or rare mob): marks its spawn points on the map and lets MobSpawns' arrow lead you through them. Right-click clears the marks. Needs [MobSpawns](../MobSpawns/README.md). |
+| Spawn icon | On a step to kill one unique enemy (a named or rare mob): marks its spawn points on the map and lets MobSpawns' arrow lead you through them. Right-click clears the marks. Needs [MobSpawns](../MobSpawns/README.md), and Questie or RestedXP for the marks. Without one of them it only says so in chat. |
 | Chat icon | Posts the step to party chat: the quest, what to do with its live count, and a map pin. |
 
 ### Also active
@@ -105,12 +105,13 @@ Drag the arrow to move it. Right-click it to open or close the window. `/cg arro
 
 ## Guides and folders
 
-Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder in the menu to open it. Each guide shows how many of its steps are done.
+Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder in the menu to open it. Each guide shows how many of its steps are done (a checklist: its quests).
 
-- `/cg <id>` or `/cg <number>` opens a guide by its id or its place in `/cg list`.
+- `/cg <id>` opens a guide by its id. `/cg list` shows each guide as "Title (id), 3/12".
 - In a folder, a finished guide goes straight on to the next guide in that folder. The **Next guide >** button jumps there any time.
 - A finished guide in a folder stays in the list with a tick. A one-time guide outside a folder disappears once it's done.
 - A new guide opens by itself after an update when it fits your level. Others are announced in chat.
+- At level 55 a Horde character with a guide open (not a dungeon checklist) gets one reminder to pick up Blood and Thunder from Warlord Goretooth in Kargath. The note he gives starts Warlord's Command, a Lower Blackrock Spire quest.
 
 Most of the guides that ship with ClaudeGuide follow Horde routes: dungeon quest runs (Blackrock Depths, Lower Blackrock Spire, Dire Maul East, Maraudon, Sunken Temple, Blackmaw Hold), a 1-35 Orc Hunter speed route, attunements and endgame errands. You can [write your own](docs/writing-guides.md).
 
@@ -121,10 +122,10 @@ A checklist shows every quest of a dungeon at once instead of one step at a time
 - Each quest is a card: **PICK UP**, **IN PROGRESS**, **TURN IN** or **DONE**, with its live objectives, the items it needs from your bags, where to pick it up or hand it in, and a tip.
 - The quests of the room you're in come first, then the rest still open, then what's done.
 - Click a quest's name to open it. Click the rest of the card to post a map pin of where to pick it up or hand it in.
-- Alerts tell you what to do at the right moment: when you see or target a unit, pull or kill a boss, or enter a room ("loot the key", "talk to the spirit now"). They show as a raid warning with a sound and a chat line, and stay on top of the checklist for a few minutes.
+- Alerts tell you what to do at the right moment: when you see or target a unit, pull or kill a boss, see your target die, or enter a room ("loot the key", "talk to the spirit now"). They show as a raid warning with a sound and a chat line, and stay on top of the checklist for a few minutes.
 - Before you leave (after a boss kill, or when you cast your Hearthstone) it lists the quests you hand in inside.
 - A target button and a use-item button show at the top while a quest needs them.
-- The arrow points at the nearest unfinished spot of your quests in the open world around the dungeon.
+- The arrow points at the nearest unfinished spot of your quests in the open world around the dungeon. Without one it points at a quest to hand in, then at one to pick up.
 
 ## Auto quest
 
@@ -163,7 +164,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 
 | Addon | Folder | What it adds | Get it |
 |-------|--------|--------------|--------|
-| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB. MobSpawns needs both. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
+| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB. MobSpawns needs QuestieDB, and Questie (or RestedXP) to mark the map. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
 | DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
 | ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
 | ForeverGuide | `ForeverClassGuide` | A class guide: talents, trainer abilities, buff food, professions. | [CurseForge](https://www.curseforge.com/wow/addons/foreverguide) |
@@ -179,19 +180,19 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 |---------|--------------|
 | `/cg` | Opens or closes the window. |
 | `/cg welcome` | Opens the welcome screen. |
-| `/cg list` | Lists every guide, by folder, with your progress. |
-| `/cg <id>` or `/cg <number>` | Opens a guide. |
+| `/cg list` | Lists every guide, by folder, with its id and your progress. |
+| `/cg <id>` | Opens the guide with that id. |
 | `/cg next` | Skips the current step (Skip / Done). |
 | `/cg back` | Goes back one step. |
 | `/cg pin` | Posts a map pin of the current spot in your chat. |
 | `/cg route` | Mapzeroth plans the trip to the current step. |
 | `/cg share` | Posts the current step to party chat. |
-| `/cg kills` | Shows the kills counted on this step. `/cg kills +5` adds 5, `/cg kills 20` sets the count. |
+| `/cg kills` | Shows the kills counted on this step. `/cg kills +5` adds 5, `/cg kills -5` takes 5 off, `/cg kills 20` sets the count. |
 | `/cg arrow` | Hides or shows the floating arrow. |
 | `/cg lock` | Locks or unlocks the arrow. |
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
 | `/cg lean` | Turns lean mode on or off. |
-| `/cg reset` | Resets the open guide's progress. |
+| `/cg reset` | Resets the open guide's progress (not a dungeon checklist's). |
 | `/cg help` | Lists the commands in chat. |
 
 ## Your progress and settings
