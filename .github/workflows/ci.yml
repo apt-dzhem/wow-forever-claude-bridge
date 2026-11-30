@@ -18,6 +18,8 @@ jobs:
         with:
           path: ~/.wowlua/cache
           key: wowlua-${{ hashFiles('wowlua.lock') }}
+      # tests take screenshots (mock.screenshot); the runner has no GPU, lavapipe draws in software
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers
       - run: wowlua check --locked --message-format github
       - run: wowlua test --locked --message-format github
       - run: wowlua build --release --locked
