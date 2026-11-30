@@ -1,0 +1,46 @@
+name: Guide issue
+description: A wrong or missing step, a bad marker or route, unclear text, or a wrong quest, NPC or item. Easiest from in game with /cg feedback.
+title: "[Guide] "
+labels: ["guide"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Easiest from in game:** right-click the step in ClaudeGuide's step list and pick **Report a problem with this step**, or type `/cg feedback`. ClaudeGuide fills in this form for you: the guide, the step, where you stand, your level, class and faction, and your addon versions. Nothing personal: no character, realm, guild or party names.
+  - type: input
+    id: guide
+    attributes:
+      label: Guide
+      description: The guide's title and id, as `/cg list` shows them.
+      placeholder: "Rot and Regret (rot-and-regret)"
+    validations:
+      required: true
+  - type: input
+    id: step
+    attributes:
+      label: Step
+      description: The step's number on the card ("STEP 12") and how many the guide has.
+      placeholder: "12 of 80"
+  - type: dropdown
+    id: problem
+    attributes:
+      label: Problem
+      description: A report from the game names the problem in the title and in the description below, so you can leave this as it is.
+      options:
+        - Wrong or missing step
+        - Bad marker, arrow or route
+        - Unclear or wrong text
+        - Wrong quest, NPC or item
+        - Other
+  - type: textarea
+    id: details
+    attributes:
+      label: What's wrong, and what should it be?
+      placeholder: "The arrow points at the old camp, but the mobs are at the mill now (50.1, 61.2)."
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: In-game context
+      description: Filled in by `/cg feedback`. Without it, tell us your level, class, faction, and where you were (`/cg pin` posts your spot in chat).

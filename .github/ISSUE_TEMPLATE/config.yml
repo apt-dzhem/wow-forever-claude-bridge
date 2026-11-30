@@ -1,0 +1,6 @@
+# The template chooser: the forms above, and a pointer to the easiest way, from in game.
+blank_issues_enabled: true
+contact_links:
+  - name: Report from in game with /cg feedback
+    url: https://github.com/apt-dzhem/wow-forever-claude-bridge/blob/main/ClaudeGuide/README.md#feedback
+    about: The easiest way. Type /cg feedback in game (or right-click a step in the list). ClaudeGuide fills in the form with your guide, step and versions, and nothing personal.
