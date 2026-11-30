@@ -92,7 +92,7 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | Field | Type | What it does |
 |-------|------|--------------|
 | `text` | string | What to do. See [Text, notes and links](#text-notes-and-links). |
-| `note` | string | A tip in the card's info icon. |
+| `note` | string | A tip behind the card's info icon: a click opens it in a panel beside the guide. |
 | `quest` | number | The quest ID the step is about. |
 | `obj` | number | One objective of `quest`, by its position in the quest log (1, 2, ...). |
 | `item`, `count` | number | An item to collect and how many (default 1). The card shows the bag count. |
@@ -140,7 +140,7 @@ A later quest step that's already done moves the guide past the steps before it.
 - So: write `|cffffd100Quest Name|r` in every accept and turn-in text, one quest per text. When another step is about a quest, start its text with the gold name: `|cffffd100Quest Name|r: loot the bones`.
 - Use gold for quest names only, never for items or places. A gold item name on a step with a `quest` becomes a link to that quest, and a text that starts with one teaches the guide the item's name as the quest's.
 - Write NPC and mob names from `targets` exactly as the game spells them ("Accept X from Some Npc"). Each name in the text becomes a target link.
-- Keep `note` short. It only shows in the info icon's tooltip, so put what matters in `text`.
+- Put what the player must do in `text`, and the details (where exactly to look, a respawn, a trick) in `note`. The note only shows when the player clicks the info icon, in a panel about 300 pixels wide, so a few sentences read fine. Gold quest names in it are links too.
 - Coordinates are 0-100 percentages on a uiMapID. To read your own spot in the game:
 
   ```

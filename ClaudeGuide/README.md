@@ -49,7 +49,7 @@ The card shows the current step.
 |------|---------------|
 | Coloured bar and icon | The kind of step: go, fly, talk, accept, complete, turn in or do. A dungeon quest gets the dungeon icon. |
 | "STEP 12 · ACCEPT" | The step number and its kind. "3 at once" means a group of steps you can do in any order; Skip on one of them also skips its other spots. "5 spots" means the step can happen at several places. |
-| Info icon | Hover it for the step's note (a tip, or where exactly to look). |
+| Info icon | Click it for the step's note (a tip, or where exactly to look) in a panel beside the guide. Click again, its x or Escape closes it. |
 | **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. |
 | The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
 | "[49D]" before a quest | The quest's level, in its difficulty colour, and its type: `+` elite or group, `D` dungeon, `R` raid, `C` class quest. |

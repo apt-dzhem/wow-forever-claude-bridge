@@ -16,7 +16,7 @@ Getting started:
 The step card:
 
 - Quest names are links that open the quest in your quest log, with a level tag such as `[49D]` (`+` elite or group, `D` dungeon, `R` raid, `C` class).
-- A clearer card: icons, colours and links instead of text. The step's note sits behind an info icon.
+- A clearer card: icons, colours and links instead of text. The step's note opens from the info icon, in a panel beside the guide.
 - A Skip button on every step that finishes by itself, and Done on the steps only you can tick. Each step's ending is logged.
 - One step per NPC: every hand-in and accept at that NPC is a line on one card, with the reason when one can't be done yet.
 - Steps with several possible spots (a rare's spawns, a patrol, camps): the arrow goes to the nearest spot you haven't checked.
