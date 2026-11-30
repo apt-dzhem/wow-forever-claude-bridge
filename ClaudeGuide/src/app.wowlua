@@ -96,7 +96,7 @@ end
 -- During a loading screen (into or out of an instance, a portal, a long flight's end) the client
 -- briefly reports an empty quest log and odd unit data, so "ready" or "on the quest" read false and
 -- steps would be passed for good. Nothing moves from then until the world is back and settled.
-local loading = false
+local loading = true      -- from the start: PLAYER_ENTERING_WORLD (after login) lets go
 
 -- Moves past every finished step (and every step that doesn't apply) from the current one.
 export function advance()
@@ -199,6 +199,7 @@ export function step(delta: number)
             for j = i, p.cur - 1 do unfinish(g, j) end
             p.cur = i
             p.via[i] = nil
+            p.focus = nil                    -- an Also active step would keep the card
         end
     end
     enterStep(g)
