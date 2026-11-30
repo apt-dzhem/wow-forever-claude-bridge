@@ -13,6 +13,7 @@ Step-by-step guides for **World of Warcraft: Forever**. A small window shows the
 - [Playing in a party](#playing-in-a-party)
 - [Companion addons](#companion-addons)
 - [Slash commands](#slash-commands)
+- [Feedback](#feedback)
 - [Your progress and settings](#your-progress-and-settings)
 
 ## Install
@@ -36,7 +37,7 @@ The welcome screen opens on your first login with ClaudeGuide. It lists the [com
 | Part | What it does |
 |------|--------------|
 | Title and "Step 12 of 80" | The open guide and where you are in it (a checklist counts its quests instead). The thin bar under it is your progress. |
-| **Guides** | The guide menu: every guide, in folders, with how far you are in each. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last line, **Welcome & addons**, opens the welcome screen. |
+| **Guides** | The guide menu: every guide, in folders, with how far you are in each. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last lines, **Welcome & addons** and **Send feedback**, open the welcome screen and the [feedback dialog](#feedback). |
 | **-** / **+** | Folds the window down to the step card, or opens it again. |
 | **x** | Closes the window. |
 | **Next guide >** | Shows when the guide is in a folder with an unfinished guide after it. Jumps to that guide. |
@@ -84,7 +85,7 @@ Under that is every step of the guide. The current step has a blue bar, finished
 
 - Click a step to go to it.
 - Hover a step to see its text, note and coordinates.
-- Right-click a step for **Mark as skipped** or **Mark as to do**. Skipped steps are greyed out.
+- Right-click a step for **Mark as skipped** or **Mark as to do**. Skipped steps are greyed out. **Report a problem with this step** opens the [feedback dialog](#feedback) about that step.
 - Click a gold quest name in a row to open the quest.
 
 The list scrolls to the current step, also after a reload.
@@ -193,10 +194,43 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg reset` | Resets the open guide's progress (not a dungeon checklist's). |
+| `/cg feedback` | Opens the [feedback dialog](#feedback): a bug, a problem with a guide, or an idea. |
+| `/cg bug` | Opens the feedback dialog for a bug report. |
 | `/cg help` | Lists the commands in chat. |
+
+## Feedback
+
+A bug, a wrong step, or an idea? Report it from the game:
+
+- `/cg feedback` opens the feedback dialog, and `/cg bug` opens it for a bug.
+- **Guides** > **Send feedback** opens it too.
+- Right-click a step in the list and pick **Report a problem with this step** for a guide issue about that step.
+
+Pick what it is: **Bug**, **Guide issue** or **Idea**. For a guide issue, pick what's wrong: a wrong or missing step, a bad marker, arrow or route, unclear or wrong text, a wrong quest, NPC or item, or something else. The title is optional: left empty, the report gets the one shown in grey, such as "[Guide] Bad marker: Rot and Regret, step 12". Describe the problem and click **Make report**.
+
+An addon can't open a web page, so the dialog gives you two things to copy. Click a box and press Ctrl+C.
+
+1. A link to the [issue tracker](https://github.com/apt-dzhem/wow-forever-claude-bridge/issues) with the form filled in. Paste it in your browser's address bar. You need a GitHub account to send it.
+2. The same report as text. Paste it into the issue when the report was too long for the link (the dialog says so), on Discord, or when you closed the browser tab.
+
+Under **Sent with it**, the dialog shows everything that goes with your report:
+
+| What | Why |
+|------|-----|
+| The ClaudeGuide and MobSpawns versions, and the game's version and build | Which code you run. |
+| The open guide, and the step: its number, kind, quest ID, text, note and place | Which step it's about. |
+| Your zone and subzone, map ID and coordinates | Where you stand. |
+| Your level, race, class and faction | Steps depend on them. |
+| Lean mode and auto quest | They change which steps you see and what happens at an NPC. |
+| Which companion addons are loaded | Some parts of the card need them. |
+| For a bug: the action the game blocked, if that was in the last hour | What went wrong. |
+
+Nothing personal goes with it: no character, realm, guild or party names. The issue tracker is public, so don't type them into the description either.
+
+ClaudeGuide keeps your last 20 reports in `ClaudeGuideDB`.
 
 ## Your progress and settings
 
 ClaudeGuide saves your progress in each guide, and its settings, in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, so your characters share it. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over.
 
-If the game ever blocks an action and names ClaudeGuide, ClaudeGuide says so in chat. Please [open an issue](https://github.com/apt-dzhem/wow-forever-claude-bridge/issues) with that message.
+If the game ever blocks an action and names ClaudeGuide, ClaudeGuide says so in chat. Please report it with `/cg feedback`: in the hour after it, the dialog opens as a bug report with that action attached.
