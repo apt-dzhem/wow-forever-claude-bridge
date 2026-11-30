@@ -5,7 +5,7 @@ Shows where a mob spawns. Target a mob and click **Spawns**: every spawn point o
 ## Needs
 
 - [QuestieDB](https://www.curseforge.com/wow/addons/questiedb): the spawn data. MobSpawns doesn't load without it.
-- [Questie](https://www.curseforge.com/wow/addons/questie) (or RestedXP): draws the map pins.
+- [Questie](https://www.curseforge.com/wow/addons/questie) (or RestedXP): needed for the map marks. Without one of them MobSpawns marks nothing and says so in chat.
 
 ## Install
 
@@ -50,6 +50,6 @@ Other addons can use the same API, `MobSpawnsAPI`:
 | Function | Returns |
 |----------|---------|
 | `MobSpawnsAPI.count(name)` | How many spawn points the database has for the mob (0: none known). |
-| `MobSpawnsAPI.mark(name, farm)` | Marks them on the map and minimap. With `farm`, the arrow leads through them. |
+| `MobSpawnsAPI.mark(name, farm)` | Marks them on the map and minimap. With `farm`, the arrow leads through them. Returns false when nothing was marked (no spawn data, or no Questie or RestedXP). |
 | `MobSpawnsAPI.clear()` | Removes every mark. |
 | `MobSpawnsAPI.points(name)` | Its spawn points plus points along its patrol paths, as `{ map, x, y }`. |
