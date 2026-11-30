@@ -139,10 +139,25 @@ export function pushQuest(q: number)
     QuestUtil.ShareQuest(q)
 end
 
--- Opens quest `q` in the quest log (the world map's quest details on this client).
+local openAfterCombat: number? = nil
+
+-- Opens quest `q` in the quest log (the world map's quest details on this client). The client
+-- lets no addon show a panel in combat, so then it opens once the fight is over.
 export function openQuest(q: number)
+    if InCombatLockdown() then
+        if openAfterCombat ~= q then print("the quest log opens once you're out of combat.") end
+        openAfterCombat = q
+        return
+    end
     local open = (_G :: any).QuestMapFrame_OpenToQuestDetails
     if open then open(q) end
+end
+
+@event("PLAYER_REGEN_ENABLED")
+local function combatOver()
+    local q = openAfterCombat
+    openAfterCombat = nil
+    if q and onQuest(q) then openQuest(q) end
 end
 
 -- ---------------------------------------------------------------------------

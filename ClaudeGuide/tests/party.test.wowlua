@@ -259,6 +259,21 @@ local function shareOpensLog()
     expect(#said).toBe(0)
 end
 
+@test("in combat, Share opens the quest log once the fight is over")
+local function shareInCombat()
+    local opened: number[] = {}
+    mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
+    onTuskQuest()
+    open(shareGuide())
+    mock.player:enterCombat()
+    mock.click(card().shareButton)
+    mock.click(card().shareButton)
+    expect(opened).toEqual({})
+    mock.player:leaveCombat()
+    expect(opened).toEqual({ 811 })
+    expect(mock.errors()).toEqual({})
+end
+
 @test("Share pushes the step's quest to the party while it can be shared, else opens it")
 local function pushQuest()
     local pushed: any[] = {}
