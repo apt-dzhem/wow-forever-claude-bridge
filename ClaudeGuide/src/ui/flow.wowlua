@@ -199,7 +199,7 @@ export class Flow
                         if seg == "" then
                             segColor, segLink, segX = color, link, at
                         end
-                        local token = (at == 0 and line > 0 and seg == "") and word .. space or word .. space
+                        local token = word .. space
                         seg ..= token
                         color, link = scan(token, color, link)
                     end
