@@ -2,6 +2,12 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+### ClaudeGuide
+
+- A step with several hand-ins and accepts at one NPC counts only what's left there, in its text and XP: a quest you handed in on an earlier visit no longer reads as one to accept.
+
 ## 0.3.0
 
 The first release for players: ClaudeGuide 0.3.0 and MobSpawns 0.3.0.

@@ -3,7 +3,7 @@
 -- with it (ui/feedback).
 import type Guide, Step from "/types"
 import * as app from "/app"
-import progress, stepDone from "/progress"
+import progress, stepDone, stepText from "/progress"
 import mapName from "/nav"
 import stepQuest from "/questinfo"
 import ACCENT, DONE_ICON, LIST_W, setTex, setStepIcon, stepTip from "./style"
@@ -95,7 +95,7 @@ export class StepRow extends Button
         if done and not skip then setTex(self.icon, DONE_ICON) else setStepIcon(self.icon, s) end
         self.icon:SetDesaturated(skip)
         self.icon:SetAlpha(skip and 0.5 or 1)
-        self.text:SetText(linkQuests(s.text, app.current(), stepQuest(s)))
+        self.text:SetText(linkQuests(stepText(s), app.current(), stepQuest(s)))
         self.bar:SetShown(isCur)
         self.bg:SetColorTexture(1, 1, 1, isCur and 0.07 or 0)
         self.text:SetAlpha(isCur and 1 or (skip and 0.6 or (done and 0.45 or 1)))

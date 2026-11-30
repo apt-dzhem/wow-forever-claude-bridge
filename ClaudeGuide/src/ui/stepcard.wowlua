@@ -3,7 +3,7 @@
 -- where it is (Route and Pin), and the bottom row (./cardfooter). The finished card says what's next.
 import type Guide, Step from "/types"
 import * as app from "/app"
-import progress, tracked from "/progress"
+import progress, tracked, stepText from "/progress"
 import groupLeft, target, targetLabel from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
 import counting from "/kills"
@@ -15,7 +15,7 @@ import targetButton, placeChips, chipWidth, measurer, commonPrefix, CHIP_HEIGHT 
 import type ChipSpot from "./targetbtn"
 import Flow from "./flow"
 import linkQuests, enable as enableLinks from "./questlinks"
-import effortText, cardLines, findName from "./cardtext"
+import stepEffort, cardLines, findName from "./cardtext"
 import type CardLines from "./cardtext"
 import LineList from "./linelist"
 import type LineRow from "./linelist"
@@ -117,7 +117,7 @@ export class StepCard extends Frame
             -- only once something was counted
             local n = counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or 0
             local killed = counting(s) and (s.kills ~= nil or n > 0) and n or nil
-            y = self:placeLine(self.effort, effortText(s, killed), y)
+            y = self:placeLine(self.effort, stepEffort(s, killed), y)
             y = self:placeLine(self.sync, stepSync(g, s) and SYNC_TEXT or nil, y)
             y = self.lineList:draw(lines.specs, y, lines.firstTogether, self.spots)
             y = self:restChip(lines, inText, y)
@@ -178,11 +178,12 @@ export class StepCard extends Frame
     -- The step's text under the header. The mobs and NPCs it names that no line links are target
     -- links in it (returned too). Returns the y under it.
     function textBlock(g: Guide, s: Step, lines: CardLines): (number, { [string]: boolean })
-        local text = linkQuests(s.text, g, stepQuest(s))
+        local said = stepText(s)
+        local text = linkQuests(said, g, stepQuest(s))
         local inText: { [string]: boolean } = {}
         local named: string[] = {}
         for _, n in ipairs(lines.mobs) do
-            if not lines.linked[n] and findName(s.text, n) then
+            if not lines.linked[n] and findName(said, n) then
                 inText[n] = true
                 named[#named + 1] = n
             end
