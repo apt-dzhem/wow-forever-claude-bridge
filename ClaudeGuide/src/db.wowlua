@@ -55,6 +55,7 @@ export interface Settings
     openFolders?: { [string]: boolean } -- Guides menu folders the player expanded (by path)
     welcomed: number            -- the edition of the welcome screen (ui/welcome) closed; 0: never
     reminded?: { [string]: boolean } -- "<character GUID>:<quest>": level reminders already given
+    feedback?: FeedbackReport[] -- the last reports made with /cg feedback (report.KEEP), newest last
 end
 
 export interface BlockedAction
@@ -64,6 +65,16 @@ export interface BlockedAction
     zone: string
     combat: boolean
     stack: string
+    at?: number                 -- time(): a bug report made soon after takes it along (report)
+end
+
+-- A report made in the feedback dialog (ui/feedback), kept so a player who syncs the saved
+-- variables has it on disk too.
+export interface FeedbackReport
+    kind: string                -- "bug", "guide" or "idea"
+    time: number                -- time() it was made
+    title: string
+    text: string                -- the whole report as Markdown
 end
 
 -- 2: the plain-Lua version stored positions as { point, rel, x, y } arrays and progress without
