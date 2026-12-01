@@ -2,7 +2,7 @@
 import db, isLoaded, char from "/db"
 import type BlockedAction from "/db"
 import guides from "/guides/index"
-import raceFits from "/conditions"
+import guideFits from "/conditions"
 import * as app from "/app"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
@@ -42,8 +42,8 @@ local function start()
             -- a guide for another level range is only announced (a 1-20 guide on a level 51)
             local lvl = UnitLevel("player")
             local inRange = lvl >= (g.minLevel ?? 0) and lvl <= (g.maxLevel ?? 999)
-            if g.races and not raceFits(g.races) then
-                -- another race's starting zone: nothing to say
+            if not guideFits(g) then
+                -- another race's starting zone or class branch: nothing to say
             elseif not inRange then
                 print(`new guide: |cffffd100{g.title}|r (levels {g.minLevel ?? 1}-{g.maxLevel ?? 60}): /cg {g.id}`)
             elseif g.autoZone then

@@ -3,7 +3,7 @@
 -- their first guide appears.
 import type Guide from "/types"
 import finished, retired from "/progress"
-import raceFits from "/conditions"
+import guideFits from "/conditions"
 
 export interface Folder
     name: string        -- last part of the path ("Attunements")
@@ -60,7 +60,7 @@ end
 
 -- The guide after `g` in its folder (exact folder, list order): the next steps guide there that
 -- isn't finished. Checklists are skipped (they open by themselves in their dungeon), and so are
--- guides for other races (another race's starting zone). nil for a guide without a folder, or the
+-- guides for other races or classes (another race's starting zone). nil for a guide without a folder, or the
 -- folder's last one.
 export function nextInFolder(list: Guide[], g: Guide): Guide?
     if not g.folder or g.folder == "" then return nil end
@@ -69,7 +69,7 @@ export function nextInFolder(list: Guide[], g: Guide): Guide?
         if o == g then
             seen = true
         elseif seen and o.folder == g.folder and o.mode ~= "checklist" and not finished(o) and not retired(o)
-            and not (o.races and not raceFits(o.races)) then
+            and guideFits(o) then
             return o
         end
     end
