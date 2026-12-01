@@ -102,6 +102,13 @@ export function raceFits(races: string[]): boolean
     return false
 end
 
+-- A guide is for this character: its `races` and `classes` (when it has them) fit.
+export function guideFits(g: { races?: string[], classes?: string[] }): boolean
+    if g.races and not raceFits(g.races) then return false end
+    if g.classes and not classFits(g.classes) then return false end
+    return true
+end
+
 -- True for a step or goal without `classes`, `races`, `onlyIf` and `optional`. `anyway`: as if lean mode
 -- were off (a complete quest is worth handing in even when lean skips its step).
 export function applies(x: Gated, anyway: boolean?): boolean

@@ -222,7 +222,8 @@ export interface Guide
     folder?: string     -- "Endgame/Attunements": listed under that folder (nested by /) in the Guides
                         -- menu and /cg list; a finished guide in a folder stays listed with a tick
     races?: string[]    -- a guide for these races only (a starting zone): other characters never get it
-                        -- as their folder's next guide, and it doesn't open by itself for them
+    classes?: string[]  -- as their folder's next guide, and it doesn't open by itself for them; `classes`
+                        -- likewise for a guide only some classes take (a route's class branch)
     steps?: Step[]
     goals?: Goal[]
 end
