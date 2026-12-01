@@ -402,7 +402,8 @@ end
 -- Up to MAX_ACTIVE unfinished steps after the current one, until the next flight or travel step,
 -- that are objective work for a quest already in your log, in the main step's zone: the quests you
 -- do side by side. One per any-order group; the main step's own group is on the stack already
--- (currentSteps).
+-- (currentSteps). None while the current step or its group is an NPC visit still to do, and the
+-- look-ahead stops at the next one: pickups and hand-ins come first, so nothing past them is current yet.
 export function activeSteps(g: Guide): number[]
     local steps = g.steps ?? {}
     local out: number[] = {}
@@ -412,9 +413,20 @@ export function activeSteps(g: Guide): number[]
     local cur = firstApplicable(g, progress(g).cur)
     local groups: { [string]: boolean } = {}
     if main.group then groups[main.group] = true end
+    -- an NPC visit (pickup, hand-in) still to do: the guide does it first
+    local function visit(j: number): boolean
+        local s = steps[j]
+        return (s.kind == "accept" or s.kind == "turnin" or s.kind == "talk" or s.parts ~= nil)
+            and applies(s) and not stepDone(g, j)
+    end
+    local groupStart, groupEnd = groupSpan(g, cur)
+    for j = groupStart, groupEnd do
+        if visit(j) then return out end          -- at a hub: its pickups and hand-ins first
+    end
     for j = cur, math.min(#steps, cur + SCAN) do
         local s = steps[j]
         if j > cur and j ~= ei and (s.kind == "fly" or isTravel(s)) then break end
+        if j > groupEnd and j ~= ei and visit(j) then break end
         if j ~= ei and applies(s) and workable(s) and not stepDone(g, j)
             and (not s.group or not groups[s.group])
             and (s.map == nil or main.map == nil or s.map == main.map) then
