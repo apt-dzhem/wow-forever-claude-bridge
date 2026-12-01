@@ -2,6 +2,7 @@
 -- you had open comes back when you leave. Zone reminders fire here too.
 import char from "/db"
 import guides, findGuide from "/guides/index"
+import type Guide from "/types"
 import * as app from "/app"
 import remind, newVisit, nagHandins from "/reminders"
 import event from "wowlua:events"
@@ -15,10 +16,11 @@ local function here(): (string[], number?)
     return { GetRealZoneText() ?? "", GetSubZoneText() ?? "", name ?? "" }, instanceID
 end
 
--- Opens the checklist whose autoZone or instance you're in (once, on the way in), and brings back
--- the guide you had open once you've left it.
-export function checkZone()
-    local names, instanceID = here()
+-- The checklist for where you are: the one already showing, else the one in the open guide's
+-- folder (a route's own run of a dungeon that has other checklists too), else the first in the list.
+local function zoneChecklist(names: string[], instanceID: number?): Guide?
+    local cur = findGuide(char().current)
+    local best: Guide? = nil
     for _, g in ipairs(guides) do
         if g.autoZone or g.instanceID then
             local match = g.instanceID ~= nil and instanceID == g.instanceID
@@ -26,18 +28,32 @@ export function checkZone()
                 if name ~= "" and name == g.autoZone then match = true end
             end
             if match then
-                do
-                    -- only on the way in: a guide you pick inside stays picked
-                    if char().zoneGuide ~= g.id and char().current ~= g.id then
-                        char().zonePrev = char().current
-                        char().zoneGuide = g.id
-                        app.select(g.id, true)
-                        print(`entered {g.autoZone ?? g.title}: showing |cffffd100{g.title}|r.`)
-                    end
-                    return
+                if g.id == char().current then return g end
+                if not best then
+                    best = g
+                elseif cur and cur.folder and g.folder == cur.folder and best.folder ~= cur.folder then
+                    best = g
                 end
             end
         end
+    end
+    return best
+end
+
+-- Opens the checklist whose autoZone or instance you're in (once, on the way in), and brings back
+-- the guide you had open once you've left it.
+export function checkZone()
+    local names, instanceID = here()
+    local g = zoneChecklist(names, instanceID)
+    if g then
+        -- only on the way in: a guide you pick inside stays picked
+        if char().zoneGuide ~= g.id and char().current ~= g.id then
+            char().zonePrev = char().current
+            char().zoneGuide = g.id
+            app.select(g.id, true)
+            print(`entered {g.autoZone ?? g.title}: showing |cffffd100{g.title}|r.`)
+        end
+        return
     end
     if char().zoneGuide then
         local prev = char().zonePrev
