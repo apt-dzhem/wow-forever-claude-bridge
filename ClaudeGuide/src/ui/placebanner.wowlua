@@ -1,0 +1,173 @@
+-- The HUB / CITY banner over the step cards while the main step is at a place (hub.wowlua): its kind
+-- and name, the services there (icons with the NPC in the tooltip), which visit this is and how often
+-- the route comes back, the pickups and hand-ins of this visit, and its advice: bind the hearthstone
+-- here, sell or repair, the food and drink to top up. Buyables opens the panel with the place's
+-- supplies (and, in a city, what the next guides can use from the Auction House).
+import type Guide, Place, Service from "/types"
+import type VisitInfo from "/hub"
+import hearthAdvice, vendorAdvice, supplies from "/hub"
+import itemName from "/quest"
+import Flat, FlatButton, TEXT_W from "./style"
+
+type RGB = { number }
+const CITY_ACCENT: RGB = { 1, 0.78, 0.25 }
+const HUB_ACCENT: RGB = { 0.35, 0.78, 1 }
+
+-- the services, in the order the icons show
+const SERVICES: { { string } } = {
+    { "inn", "Interface\\Minimap\\Tracking\\Innkeeper", "Innkeeper (hearthstone)" },
+    { "flight", "Interface\\Minimap\\Tracking\\FlightMaster", "Flight master" },
+    { "vendor", "Interface\\Minimap\\Tracking\\Food", "Food and drink" },
+    { "repair", "Interface\\Minimap\\Tracking\\Repair", "Repair" },
+    { "bank", "Interface\\Minimap\\Tracking\\Banker", "Bank" },
+    { "auction", "Interface\\Minimap\\Tracking\\Auctioneer", "Auction House" },
+    { "mailbox", "Interface\\Minimap\\Tracking\\Mailbox", "Mailbox" },
+}
+
+local function service(p: Place, key: string): Service?
+    return (p :: any)[key] :: Service?
+end
+
+class ServiceIcon extends Button
+    icon: Texture
+    label: string = ""
+    svc: Service? = nil
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetSize(16, 16)
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetAllPoints()
+    end
+
+    @script("OnEnter")
+    function tip()
+        local s = self.svc
+        if not s then return end
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine(self.label, 1, 1, 1)
+        GameTooltip:AddLine(`{s.name}  {string.format("%.1f, %.1f", s.x, s.y)}`, 0.8, 0.8, 0.8)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+export class PlaceBanner extends Frame
+    look: Flat
+    accent: Texture
+    badge: FontString
+    name: FontString
+    visitLine: FontString
+    advice: FontString[] = {}
+    icons: ServiceIcon[] = {}
+    buyButton: FlatButton
+    onBuy: () -> () = function() end
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self.look = Flat.new(self)
+        self.accent = self:CreateTexture(nil, "ARTWORK")
+        self.accent:SetPoint("TOPLEFT", 1, -1)
+        self.accent:SetPoint("BOTTOMLEFT", 1, 1)
+        self.accent:SetWidth(3)
+        self.badge = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.badge:SetPoint("TOPLEFT", 12, -9)
+        self.name = self:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+        self.name:SetPoint("LEFT", self.badge, "RIGHT", 8, 0)
+        self.name:SetTextColor(1, 1, 1)
+        self.name:SetJustifyH("LEFT")
+        self.name:SetWordWrap(false)
+        self.visitLine = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.visitLine:SetPoint("TOPLEFT", 12, -30)
+        self.visitLine:SetWidth(TEXT_W)
+        self.visitLine:SetJustifyH("LEFT")
+        self.visitLine:SetTextColor(0.75, 0.8, 0.88)
+        self.buyButton = FlatButton.new(self, "Buyables", 70, 16)
+        self.buyButton:SetScript("OnClick", function() self.onBuy() end)
+        for k, svc in ipairs(SERVICES) do
+            local icon = ServiceIcon.new(self)
+            icon.icon:SetTexture(svc[2])
+            icon.label = svc[3]
+            self.icons[k] = icon
+        end
+        self:Hide()
+    end
+
+    -- Shows place visit `info` of `g`. Returns its height.
+    function show(g: Guide, info: VisitInfo): number
+        local p = info.visit.place
+        local city = p.kind == "city"
+        local c = city and CITY_ACCENT or HUB_ACCENT
+        self.look:color(city and { 0.15, 0.12, 0.06, 0.98 } or { 0.06, 0.1, 0.15, 0.98 }, { c[1] * 0.5, c[2] * 0.5, c[3] * 0.5, 1 })
+        self.accent:SetColorTexture(c[1], c[2], c[3], 1)
+        self.badge:SetText(city and "CITY" or "HUB")
+        self.badge:SetTextColor(c[1], c[2], c[3])
+        self.name:SetText(p.name)
+        -- the services, right-aligned on the title row
+        local right: Frame? = nil
+        local n = 0
+        for k = #SERVICES, 1, -1 do
+            local icon = self.icons[k]
+            local svc = service(p, SERVICES[k][1])
+            icon.svc = svc
+            icon:SetShown(svc ~= nil)
+            if svc then
+                n += 1
+                icon:ClearAllPoints()
+                if right then icon:SetPoint("RIGHT", right, "LEFT", -3, 0) else icon:SetPoint("TOPRIGHT", -8, -8) end
+                right = icon
+            end
+        end
+        self.name:SetPoint("RIGHT", self, "RIGHT", -(12 + n * 19), 0)
+        local back = info.ahead > 0 and ` · back {info.ahead}× more on the route` or " · last visit on the route"
+        local work: string[] = {}
+        if info.pickups > 0 then work[#work + 1] = `{info.pickups} {info.pickups == 1 and "pickup" or "pickups"}` end
+        if info.handins > 0 then work[#work + 1] = `{info.handins} {info.handins == 1 and "hand-in" or "hand-ins"}` end
+        local here = #work > 0 and `\nThis visit: {table.concat(work, " · ")}` or ""
+        self.visitLine:SetText(`Visit {info.number} of {info.inGuide} in this guide{back}{here}`)
+        local y = 30 + self.visitLine:GetStringHeight()
+        -- advice
+        local lines: string[] = {}
+        local hearth = hearthAdvice(g, info)
+        if hearth then lines[#lines + 1] = `|TInterface\\Icons\\INV_Misc_Rune_01:12:12|t {hearth}` end
+        for _, a in ipairs(vendorAdvice(p)) do lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Repair:12:12|t {a}` end
+        local need = supplies(p)
+        if #need > 0 then
+            local items: string[] = {}
+            for _, s in ipairs(need) do items[#items + 1] = `{s.want - s.have} {itemName(s.item.item, s.item.name)}` end
+            local at = p.vendor and ` at {p.vendor.name}` or ""
+            lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Food:12:12|t Top up{at}: {table.concat(items, ", ")}`
+        end
+        for k, line in ipairs(lines) do
+            local fs = self.advice[k]
+            if not fs then
+                fs = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                fs:SetWidth(TEXT_W)
+                fs:SetJustifyH("LEFT")
+                fs:SetWordWrap(true)
+                self.advice[k] = fs
+            end
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", 12, -(y + 4))
+            fs:SetText(line)
+            fs:Show()
+            y += 4 + fs:GetStringHeight()
+        end
+        for k = #lines + 1, #self.advice do self.advice[k]:Hide() end
+        local buy = city or #need > 0
+        self.buyButton:SetShown(buy)
+        if buy then
+            self.buyButton:ClearAllPoints()
+            self.buyButton:SetPoint("TOPLEFT", 12, -(y + 5))
+            y += 5 + 16
+        end
+        local h = y + 9
+        self:SetHeight(h)
+        self:Show()
+        return h
+    end
+end

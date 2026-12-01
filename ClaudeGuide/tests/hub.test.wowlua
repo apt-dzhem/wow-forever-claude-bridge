@@ -1,0 +1,121 @@
+-- HUBs and CITYs: visits, returns, the banner and its advice, and Buyables in a city.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import places from "/places"
+import consumables from "/consumables"
+import char from "/db"
+import * as app from "/app"
+import visits, visitInfo, hearthAdvice, vendorAdvice, supplies from "/hub"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+local bind = "Orgrimmar"
+local free = 20
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    w.map = 1413
+    char().progress = {}
+    bind, free = "Orgrimmar", 20
+    mock.fake("GetBindLocation", function() return bind end)
+    mock.fake("C_Container.GetContainerNumFreeSlots", function(bag: number) return bag == 0 and free or 0, 0 end)
+    table.insert(places, { id = "crossroads", name = "The Crossroads", kind = "hub", map = 1413, x = 52, y = 30,
+        radius = 2, subzone = "The Crossroads",
+        inn = { name = "Innkeeper Boorand Plainswind", x = 51.99, y = 29.89 },
+        flight = { name = "Devrak", x = 51.5, y = 30.34 },
+        vendor = { name = "Innkeeper Boorand Plainswind", x = 51.99, y = 29.89 },
+        repair = { name = "Jahan Hawkwing", x = 51.7, y = 30.1 } })
+    table.insert(places, { id = "orgrimmar", name = "Orgrimmar", kind = "city", map = 1454, x = 50, y = 50,
+        radius = 30, auction = { name = "Auctioneer Thathung", x = 55.8, y = 62.9 },
+        bank = { name = "Karus", x = 49.6, y = 69.1 } })
+    table.insert(consumables, { item = 9901, name = "Test Dew", kind = "drink", minLevel = 1, maxLevel = 60,
+        vendor = true, stack = 20 })
+    table.insert(guides, { id = "test-hub", title = "Test hub", folder = "Test hubs", steps = {
+        { kind = "accept", quest = 9501, map = 1413, x = 52.1, y = 30.2, text = "Accept A" },
+        { kind = "accept", quest = 9502, map = 1413, x = 51.9, y = 29.8, text = "Accept B" },
+        { kind = "turnin", quest = 9503, map = 1413, x = 52.0, y = 30.0, text = "Turn in C" },
+        { kind = "complete", quest = 9501, obj = 1, map = 1413, x = 60, y = 40, text = "Kill raptors" },
+        { kind = "turnin", quest = 9501, map = 1413, x = 52.1, y = 30.2, text = "Turn in A" },
+        { kind = "complete", quest = 9502, obj = 1, map = 1413, x = 45, y = 20, text = "Kill zhevras" },
+        { kind = "turnin", quest = 9502, map = 1413, x = 51.9, y = 29.8, text = "Turn in B" },
+        { kind = "do", map = 1454, x = 49, y = 51, text = "Orgrimmar: bank and AH" },
+        { kind = "do", text = "end" },
+    } })
+    table.insert(guides, { id = "test-hub-2", title = "Test hub 2", folder = "Test hubs", steps = {
+        { kind = "turnin", quest = 9505, map = 1413, x = 52, y = 30, text = "Turn in E" },
+        { kind = "do", item = 9902, count = 5, text = "Collect 5 Test Hides" },
+    } })
+end
+
+@afterEach
+local function teardown()
+    table.remove(guides)
+    table.remove(guides)
+    table.remove(consumables)
+    table.remove(places)
+    table.remove(places)
+    G.Auctionator = nil
+end
+
+@test("a guide's visits to a hub, which one you're on and how often the route comes back")
+local function visitCounts()
+    local g = guides[#guides - 1]
+    local vs = visits(g)
+    expect(#vs).toBe(4)                        -- three at the Crossroads, one in Orgrimmar
+    local info = visitInfo(g, 2) :: any
+    expect(info.visit.place.id).toBe("crossroads")
+    expect(info.number).toBe(1)
+    expect(info.inGuide).toBe(3)
+    expect(info.ahead).toBe(3)                 -- two more in this guide, one in the next guide
+    expect(info.pickups).toBe(2)
+    expect(info.handins).toBe(1)
+    expect(visitInfo(g, 4)).toBeNil()          -- out in the field
+end
+
+@test("the advice: bind the hearthstone where the route keeps coming back, sell with full bags, top up drinks")
+local function advice()
+    local g = guides[#guides - 1]
+    local info = visitInfo(g, 1) :: any
+    expect(hearthAdvice(g, info)).toContain("Innkeeper Boorand Plainswind")
+    bind = "The Crossroads"
+    expect(hearthAdvice(g, info)).toBeNil()   -- bound here already
+    free = 3
+    expect(vendorAdvice(info.visit.place)[1]).toContain("sell your junk at Jahan Hawkwing")
+    local need = supplies(info.visit.place)
+    expect(#need).toBe(1)
+    expect(need[1].want).toBe(20)
+end
+
+@test("the banner shows the hub, its services and the visit; in a city Buyables opens with the next guide's needs")
+local function banner()
+    G.Auctionator = { API = { v1 = { GetAuctionPriceByItemID = function(_c: string, id: number) return id == 9902 and 150 or nil end } } }
+    app.select("test-hub", true)
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    mock.waitFrames(2)
+    local win = G.ClaudeGuideFrame
+    local b = win.placeBanner
+    expect(b).toBeShown()
+    expect(b.badge:GetText()).toBe("HUB")
+    expect(b.name:GetText()).toBe("The Crossroads")
+    expect(b.visitLine:GetText()).toContain("Visit 1 of 3 in this guide")
+    expect(b.visitLine:GetText()).toContain("back 3× more")
+    expect(b.advice[1]:GetText()).toContain("Bind your hearthstone here")
+    expect(b.advice[2]:GetText()).toContain("20 Test Dew")
+    mock.screenshot("hub", win)
+    -- on to Orgrimmar: a city, Buyables opens by itself with what the next guide can buy
+    for _, q in ipairs({ 9501, 9502 }) do w.onQuest[q] = true end
+    for _, q in ipairs({ 9503, 9501, 9502 }) do w.done[q] = true end
+    local g = app.current() :: any
+    for i = 1, 7 do char().progress[g.id].done[i] = true end
+    char().progress[g.id].cur = 8
+    app.render()
+    mock.waitFrames(2)
+    expect(b.badge:GetText()).toBe("CITY")
+    expect(G.ClaudeGuideBuyPanel).toBeShown()
+    expect(G.ClaudeGuideBuyPanel.heads[1]:GetText()).toContain("Next: Test hub 2")
+    mock.screenshot("city", win)
+end
