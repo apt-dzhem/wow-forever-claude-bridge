@@ -1,0 +1,5 @@
+-- The route's HUBs and CITYs (types.Place). Generated from the guides by a script; see the
+-- generator's header for how to rebuild it.
+import type Place from "/types"
+
+export const places: Place[] = {}
