@@ -52,7 +52,7 @@ local function stepLog()
     table.remove(guides)
 end
 
-@test("an any-order group shows all its steps on the card, with their live counts")
+@test("an any-order group: a card for each step still to do, each highlighted in the list")
 local function together()
     table.insert(guides, { id = "test-together", title = "Test together", steps = {
         { kind = "complete", quest = 9201, obj = 1, map = 2652, x = 50, y = 50, kills = 10,
@@ -61,6 +61,7 @@ local function together()
           text = "Justice: Thief", targets = { "Thief" }, group = "g" },
         { kind = "do", item = 9202, count = 5, map = 2652, x = 50, y = 50, text = "Collect 5 Water Pouches",
           group = "g" },
+        { kind = "do", item = 9203, count = 7, text = "Collect 7 Red Crystals", group = "g" },
         { kind = "do", text = "end" },
     } })
     w.onQuest[9201] = true
@@ -68,29 +69,51 @@ local function together()
         { text = "3/10 Bandit slain", finished = false, numFulfilled = 3, numRequired = 10 },
         { text = "5/10 Thief slain", finished = false, numFulfilled = 5, numRequired = 10 },
     }
-    w.bags[9202] = 5
+    w.bags[9202] = 5                         -- the pouches are done: no card
+    w.bags[9203] = 2
     app.select("test-together", true)
     mock.waitFrames(2)
-    local card = _G.ClaudeGuideFrame.card
-    local texts: string[] = {}
-    for _, r in ipairs(card.lineRows) do
-        if r.frame:IsShown() then
-            texts[#texts + 1] = r.a:GetText() .. (r.b:IsShown() and ("[link]" .. r.b:GetText()) or "")
+    local win = _G.ClaudeGuideFrame
+    local card = win.card
+    expect(card.kind:GetText()).toContain("STEP 1")
+    -- the other two still to do, in guide order under the main card, with their own lines
+    local minis: string[] = {}
+    for _, m in ipairs(win.minis) do
+        if m:IsShown() then
+            local lines: string[] = {}
+            for _, r in ipairs(m.lineRows) do
+                if r.frame:IsShown() then lines[#lines + 1] = r.a:GetText() end
+            end
+            minis[#minis + 1] = `{m.index} {m.kind:GetText()} {m.text:GetText()} | {table.concat(lines, " / ")}`
         end
     end
-    local all = table.concat(texts, "\n")
-    expect(all).toContain("At the same time:")
-    expect(all).toContain("|cff8890a0Collect 5 Water Pouches|r")   -- done: ticked and greyed
-    expect(all).toContain("Justice: Thief  ·  |cffffffff5/10|r")
-    expect(card.kind:GetText()).toContain("2 at once")
-    -- two mobs with their own kill counts: each name in its line is the link, "3/10 [Bandit] slain"
-    expect(all).toContain("|cffffffff3/10 [link]|cffffffff slain|r")
-    expect(all).toContain("5/10 [link] slain")
+    expect(#minis).toBe(2)
+    expect(minis[1]).toContain("2 STEP 2")
+    expect(minis[1]).toContain("5/10 Thief slain")
+    expect(minis[1]).never.toContain("Bandit slain")   -- only its own objective
+    expect(minis[2]).toContain("4 STEP 4")
+    expect(minis[2]).toContain("2/7")
+    expect(win.minis[1]:GetTop()).toBeLessThan(card:GetBottom())   -- stacked under it
+    -- every current step is highlighted in the list, the done one isn't
+    expect(win.rows[1].bar).toBeShown()
+    expect(win.rows[2].bar).toBeShown()
+    expect(win.rows[3].bar).never.toBeShown()
+    expect(win.rows[4].bar).toBeShown()
+    -- the main card has the name links of the whole group (the small cards have none)
     expect(#card.spots).toBe(2)
     expect(_G.ClaudeGuideTargetChip1).toBeShown()
     expect(_G.ClaudeGuideTargetChip2).toBeShown()
-    expect(_G.ClaudeGuideTarget).never.toBeShown()              -- nor the big button
-    mock.screenshot("together", _G.ClaudeGuideFrame)
+    mock.screenshot("together", win)
+    -- a small card's button ticks its step off; a click on one makes it the main card
+    local g = app.current() :: any
+    mock.click(win.minis[2].doneButton)
+    expect(progress(g).log[4].how).toBe("skip")
+    mock.waitFrames(1)
+    mock.click(win.minis[1])
+    expect(effective(g)).toBe(2)
+    mock.waitFrames(1)
+    expect(card.kind:GetText()).toContain("STEP 2")
+    expect(win.minis[1].index).toBe(1)
     table.remove(guides)
 end
 
@@ -120,6 +143,23 @@ local function skipGroup()
     expect(log[5].how).toBe("skip")
     expect(log[4]).toBe(nil)
     expect(progress(g).cur).toBe(4)
+    table.remove(guides)
+end
+
+@test("Skip in a group of items for one quest skips only the item on the card")
+local function skipItem()
+    table.insert(guides, { id = "test-skipitem", title = "Test skip item", steps = {
+        { kind = "do", quest = 9311, item = 9312, count = 7, text = "Collect 7 Red Crystals", group = "c" },
+        { kind = "do", quest = 9311, item = 9313, count = 7, text = "Collect 7 Blue Crystals", group = "c" },
+        { kind = "do", text = "end" },
+    } })
+    app.select("test-skipitem", true)
+    local g = app.current() :: any
+    app.step(1)
+    local log = progress(g).log
+    expect(log[1].how).toBe("skip")
+    expect(log[2]).toBe(nil)
+    expect(effective(g)).toBe(2)
     table.remove(guides)
 end
 
@@ -194,8 +234,36 @@ local function repairsIntoParts()
     table.remove(guides)
 end
 
-@test("the other quests you can do here show as active rows; a click makes one the main step")
-local function activeRows()
+@test("the main card's use button takes another current step's item when its own step has none")
+local function otherUse()
+    table.insert(guides, { id = "test-other-use", title = "Test other use", steps = {
+        { kind = "do", item = 9601, count = 7, text = "Collect 7 Red Crystals", group = "c" },
+        { kind = "do", item = 9602, count = 7, text = "Collect 7 Blue Crystals", group = "c" },
+        { kind = "complete", quest = 9603, useItem = 9604, text = "Open the pack", group = "c" },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9603] = true
+    w.objectives[9603] = { { text = "0/1 Compass", finished = false }, { text = "0/1 Key", finished = false } }
+    w.bags[9604] = 1
+    app.select("test-other-use", true)
+    mock.waitFrames(2)
+    local win = _G.ClaudeGuideFrame
+    expect(win.card.kind:GetText()).toContain("STEP 1")
+    expect(win.minis[2].index).toBe(3)
+    expect(win.minis[2].item).toBeShown()
+    expect(_G.ClaudeGuideUseItem).toBeVisible()
+    expect(_G.ClaudeGuideUseItem:GetAttribute("item")).toBe("item:9604")
+    mock.screenshot("other-use", win)
+    w.objectives[9603] = { { text = "1/1 Compass", finished = true }, { text = "1/1 Key", finished = true } }
+    w.complete[9603] = true
+    app.render()                             -- opened: no item left to use on the stack
+    mock.waitFrames(2)
+    expect(_G.ClaudeGuideUseItem).never.toBeVisible()
+    table.remove(guides)
+end
+
+@test("the other quests you can do here get a small card each; a click makes one the main step")
+local function activeCards()
     table.insert(guides, { id = "test-active", title = "Test active", steps = {
         { kind = "complete", quest = 9411, obj = 1, map = 2652, x = 50, y = 50, kills = 10, text = "Kill bandits", targets = { "Bandit" } },
         { kind = "complete", quest = 9412, obj = 1, map = 2652, x = 55, y = 50, text = "Collect pouches" },
@@ -211,18 +279,24 @@ local function activeRows()
     mock.waitFrames(1)
     local G: any = _G
     local win = G.ClaudeGuideFrame
-    expect(win.activePanel).toBeShown()
-    local rows: string[] = {}
-    for _, r in ipairs(win.activeRows) do
-        if r:IsShown() then rows[#rows + 1] = `{r.index} {r.text:GetText()} {r.info:GetText()}` end
+    local cards: string[] = {}
+    for _, m in ipairs(win.minis) do
+        if m:IsShown() then
+            local lines: string[] = {}
+            for _, r in ipairs(m.lineRows) do
+                if r.frame:IsShown() then lines[#lines + 1] = r.a:GetText() end
+            end
+            cards[#cards + 1] = `{m.index} {m.text:GetText()} {m.kind:GetText()} {table.concat(lines, " / ")}`
+        end
     end
     -- not the quest that isn't in the log, nothing after the flight
-    expect(#rows).toBe(2)
-    expect(rows[1]).toContain("Collect pouches")
-    expect(rows[1]).toContain("2/6")
-    expect(rows[2]).toContain("Loot 5 glands")
-    expect(rows[2]).toContain("1/5")
-    mock.click(win.activeRows[2])            -- the glands become the main step
+    expect(#cards).toBe(2)
+    expect(cards[1]).toContain("Collect pouches")
+    expect(cards[1]).toContain("2/6")
+    expect(cards[1]).toContain("yd")             -- how far it is
+    expect(cards[2]).toContain("Loot 5 glands")
+    expect(cards[2]).toContain("1/5")
+    mock.click(win.minis[2])                 -- the glands become the main step
     local g = app.current() :: any
     expect(effective(g)).toBe(4)
     expect(progress(g).cur).toBe(1)          -- the guide keeps its place

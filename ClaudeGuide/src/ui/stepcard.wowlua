@@ -1,10 +1,11 @@
 -- The main card of a steps guide: the step's kind and number, its text (the mobs and NPCs in it as
--- target links), the effort and "start together" lines, its objectives and the rest of its group,
--- where it is (Route and Pin), and the bottom row (./cardfooter). The finished card says what's next.
+-- target links), the effort and "start together" lines, its objectives, where it is (Route and
+-- Pin), and the bottom row (./cardfooter). The other current steps are small cards around it
+-- (./minicard). The finished card says what's next.
 import type Guide, Step from "/types"
 import * as app from "/app"
 import progress, tracked, stepText from "/progress"
-import groupLeft, target, targetLabel from "/nav"
+import target, targetLabel from "/nav"
 import available as routeAvailable, destination as routeDest from "/route"
 import counting from "/kills"
 import stepSync, SYNC_TEXT from "/sync"
@@ -34,7 +35,7 @@ export class StepCard extends Frame
     flow: Flow                  -- the step's text when names in it are target links
     effort: FontString
     sync: FontString
-    lineList: LineList          -- objectives and the rest of an any-order group, names as links
+    lineList: LineList          -- objectives, names as links
     lineRows: LineRow[]         -- its rows
     spots: ChipSpot[] = {}      -- where this card's target links go
     loc: FontString
@@ -102,9 +103,11 @@ export class StepCard extends Frame
         return fs
     end
 
-    -- fills the card for step `ei` (STEP `num` in the list) and returns its height
-    function show(g: Guide, ei: number, num: number): number
+    -- fills the card for step `ei` (STEP `num` in the list) and returns its height; the use-item
+    -- button has the step's item, or else `otherUse` (another current step's)
+    function show(g: Guide, ei: number, num: number, otherUse: number?): number
         local s = (g.steps ?? {})[ei]
+        local use = s and (s.useItem ?? otherUse)
         self.spots = {}
         self.flow:hide()
         local y: number
@@ -119,17 +122,17 @@ export class StepCard extends Frame
             local killed = counting(s) and (s.kills ~= nil or n > 0) and n or nil
             y = self:placeLine(self.effort, stepEffort(s, killed), y)
             y = self:placeLine(self.sync, stepSync(g, s) and SYNC_TEXT or nil, y)
-            y = self.lineList:draw(lines.specs, y, lines.firstTogether, self.spots)
+            y = self.lineList:draw(lines.specs, y, self.spots)
             y = self:restChip(lines, inText, y)
             y = self:location(g, ei, s, y) + 6
-            y += self.footer:show(s, y)
+            y += self.footer:show(s, y, use)
             -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
             self.nextButton.label:SetText(tracked(s) and "Skip >" or "Done >")
         else
             y = self:finished()
         end
         self.nextButton:SetShown(s ~= nil)
-        useButton():setItem(s and s.useItem, self.useAnchor)
+        useButton():setItem(use, self.useAnchor)
         placeChips(#self.spots > 0 and self.spots or nil)
         targetButton():setTargets(nil, nil, 0)     -- the card's targets are the names on it
         local h = y + 8
@@ -137,7 +140,7 @@ export class StepCard extends Frame
         return h
     end
 
-    -- the accent, the icon, "STEP 3  ·  COMPLETE  ·  2 at once" and the note's icon
+    -- the accent, the icon, "STEP 3  ·  COMPLETE  ·  3 spots" and the note's icon
     function header(g: Guide, ei: number, s: Step, num: number)
         local k = KINDS[s.kind]
         self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 1)
@@ -146,8 +149,7 @@ export class StepCard extends Frame
             if isDungeon(part.quest) then dungeon = true end
         end
         setStepIcon(self.icon, s, dungeon)
-        local left = groupLeft(g, ei)
-        local any = left > 1 and `  ·  |cffb0b8c8{left} at once|r` or ""
+        local any = ""
         if s.spots and #s.spots > 1 then any ..= `  ·  |cffb0b8c8{#s.spots} spots|r` end
         if s.optional then any ..= "  ·  |cff8890a0optional|r" end   -- shown with lean mode off
         self.kind:SetText(`STEP {num}  ·  {k.label}{any}`)
@@ -266,7 +268,7 @@ export class StepCard extends Frame
         local y = 32 + self.text:GetStringHeight()
         self.effort:Hide()
         self.sync:Hide()
-        self.lineList:draw({}, y, 1, self.spots)
+        self.lineList:draw({}, y, self.spots)
         self.loc:Hide()
         self.pinIcon:Hide()
         self.routeIcon:Hide()

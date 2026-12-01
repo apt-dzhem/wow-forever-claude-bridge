@@ -1,18 +1,17 @@
 -- The guide window: its header (title, Guides, fold, close, Next guide) and progress bar, then
--- for a steps guide the step card (./stepcard), Also active (./activepanel) and the step list
--- (./steplist), or for a checklist its banner and quest cards (./checklistview).
+-- for a steps guide a card per current step (the main one ./stepcard, the others ./minicard) and
+-- the step list (./steplist), or for a checklist its banner and quest cards (./checklistview).
 import db from "/db"
 import type Guide from "/types"
 import * as app from "/app"
 import progress, firstApplicable, guideProgress, isChecklist, listed from "/progress"
-import effective from "/nav"
+import effective, currentSteps from "/nav"
 import event, bucket from "wowlua:events"
 import ACCENT, Flat, FlatButton, WINDOW_W as W, PAD from "./style"
 import useButton from "./useitem"
 import targetButton, placeChips, followChips from "./targetbtn"
 import StepCard from "./stepcard"
-import ActivePanel from "./activepanel"
-import type ActiveRow from "./activepanel"
+import MiniCard from "./minicard"
 import StepList from "./steplist"
 import type StepRow from "./steplist"
 import ChecklistView from "./checklistview"
@@ -34,8 +33,7 @@ class GuideWindow extends Frame
     barBg: Texture
     bar: Texture
     card: StepCard
-    activePanel: ActivePanel    -- the other quests you can work on here, under the card
-    activeRows: ActiveRow[]     -- its rows
+    minis: MiniCard[] = {}      -- the other current steps, a small card each around the main one
     scroll: StepList            -- the step list
     rows: StepRow[]             -- its rows
     checklist: ChecklistView    -- a checklist's banner and quest cards
@@ -117,8 +115,6 @@ class GuideWindow extends Frame
         self.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
 
         self.card = StepCard.new(self)
-        self.activePanel = ActivePanel.new(self)
-        self.activeRows = self.activePanel.rows
         self.card:SetPoint("TOPLEFT", PAD, -50)
         self.card:SetPoint("TOPRIGHT", -PAD, -50)
 
@@ -168,7 +164,7 @@ class GuideWindow extends Frame
     -- a checklist guide: its banner and quest cards
     function renderChecklist(g: Guide)
         self.card:Hide()
-        self.activePanel:Hide()
+        self:hideMinis(0)
         self.scroll:Hide()
         placeChips(nil)     -- the card's name links are secure buttons on UIParent: hiding the card leaves them
         local sub, h = self.checklist:show(g)
@@ -176,7 +172,13 @@ class GuideWindow extends Frame
         self:SetHeight(h)
     end
 
-    -- a steps guide: the card, Also active and (unless folded) the list
+    -- the small cards from `from` + 1 on are hidden
+    function hideMinis(from: number)
+        for k = from + 1, #self.minis do self.minis[k]:Hide() end
+    end
+
+    -- a steps guide: a card per current step (nav.currentSteps, in guide order: the main step's
+    -- full card, the others small) and (unless folded) the list
     function renderSteps(g: Guide)
         self.checklist:hide()
         local p = progress(g)
@@ -185,29 +187,61 @@ class GuideWindow extends Frame
         -- don't apply to this character (classes, onlyIf, lean mode)
         local ei = effective(g)
         local shown: number[] = {}
+        local numOf: { [number]: number } = {}
         local curSlot, num = 1, 0
         local cur = firstApplicable(g, p.cur)
         for i = 1, #steps do
-            if listed(g, i) then shown[#shown + 1] = i end
+            if listed(g, i) then
+                shown[#shown + 1] = i
+                numOf[i] = #shown
+            end
             if i <= cur and #shown > 0 then curSlot = #shown end
             if i <= ei then num = #shown end
         end
         local total = #shown
         self.sub:SetText(`Step {math.min(curSlot, total)} of {total}`)
         self.shownStep = ei
-        self.card:Show()
-        local height = 50 + self.card:show(g, ei, num) + PAD
-        local panelH = self.activePanel:show(g, self.card)
-        if panelH > 0 then height += 6 + panelH end
-        local below: Frame = panelH > 0 and self.activePanel or self.card
+        local order = currentSteps(g)
+        if #order == 0 then order = { ei } end   -- the finished card
+        -- the main card's use-item button: its own item, or else the first other current step's
+        -- (one secure button, like RestedXP's active items)
+        local otherUse: number? = nil
+        for _, i in ipairs(order) do
+            if i ~= ei and not otherUse then otherUse = steps[i].useItem end
+        end
+        local active: { [number]: boolean } = {}
+        local y = 50
+        local last: Frame = self.card
+        local minis = 0
+        for _, i in ipairs(order) do
+            active[i] = true
+            local f: Frame
+            local h: number
+            if i == ei then
+                self.card:Show()
+                f, h = self.card, self.card:show(g, ei, num, otherUse)
+            else
+                minis += 1
+                local m = self.minis[minis] ?? MiniCard.new(self)
+                self.minis[minis] = m
+                f, h = m, m:show(g, i, numOf[i] ?? num)
+            end
+            f:ClearAllPoints()
+            f:SetPoint("TOPLEFT", PAD, -y)
+            f:SetPoint("TOPRIGHT", -PAD, -y)
+            y += h + 6
+            last = f
+        end
+        self:hideMinis(minis)
+        local height = y - 6 + PAD
         if db.compact then
             self.scroll:Hide()
         else
             self.scroll:ClearAllPoints()
-            self.scroll:SetPoint("TOPLEFT", below, "BOTTOMLEFT", 0, -8)
+            self.scroll:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -8)
             self.scroll:SetPoint("RIGHT", self, "RIGHT", -PAD - 22, 0)
             self.scroll:Show()
-            height += 8 + self.scroll:show(g, shown, ei, curSlot)
+            height += 8 + self.scroll:show(g, shown, ei, curSlot, active)
         end
         self:SetHeight(height)
     end
@@ -225,7 +259,7 @@ class GuideWindow extends Frame
             self.title:SetText("ClaudeGuide")
             self.sub:SetText("No guide selected. Click Guides.")
             self.card:Hide()
-            self.activePanel:Hide()
+            self:hideMinis(0)
             self.scroll:Hide()
             self.checklist:hide()
             useButton():setItem(nil, nil)

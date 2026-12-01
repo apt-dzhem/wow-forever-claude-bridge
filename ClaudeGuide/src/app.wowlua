@@ -172,7 +172,8 @@ export function step(delta: number)
         passForward(g, p, false)        -- the button is for the step on the card: the first that applies
         if p.cur <= #steps then
             -- in an any-order group that's the nearest one, not the group's first; and the same quest's
-            -- other spots in the group go with it (Tooga at one of three spawns: not there, skip them all)
+            -- other spots in the group go with it (Tooga at one of three spawns: not there, skip them all),
+            -- but not the group's other items for that quest (four colours of crystal)
             local ei = effective(g)
             local s = steps[ei]
             local how = stepDone(g, ei) and "done" or (tracked(s) and "skip" or "manual")
@@ -181,7 +182,8 @@ export function step(delta: number)
                 local a, b = groupSpan(g, ei)
                 for j = a, b do
                     local o = steps[j]
-                    if j ~= ei and o.quest == s.quest and o.kind == s.kind and o.obj == s.obj and not p.done[j] then
+                    if j ~= ei and o.quest == s.quest and o.kind == s.kind and o.obj == s.obj and o.item == s.item
+                        and not p.done[j] then
                         finish(g, j, how)
                     end
                 end
@@ -199,7 +201,7 @@ export function step(delta: number)
             for j = i, p.cur - 1 do unfinish(g, j) end
             p.cur = i
             p.via[i] = nil
-            p.focus = nil                    -- an Also active step would keep the card
+            p.focus = nil                    -- a clicked small card would keep the main card
         end
     end
     enterStep(g)
@@ -214,6 +216,19 @@ export function markSkipped(i: number)
     finish(g, i, "skip")
     local entry = (p.log ?? {})[i]
     if entry then entry.how = "skip" end      -- finish keeps a step's first ending
+    if p.focus == i then p.focus = nil end
+    advance()
+end
+
+-- A small card's Skip/Done: step `i` is behind you (done, skipped, or ticked by hand like the main
+-- card's button); the guide moves on when it was the current one.
+export function finishStep(i: number)
+    local g = current()
+    if not g or isChecklist(g) then return end
+    local s = (g.steps ?? {})[i]
+    if not s then return end
+    local p = progress(g)
+    finish(g, i, stepDone(g, i) and "done" or (tracked(s) and "skip" or "manual"))
     if p.focus == i then p.focus = nil end
     advance()
 end

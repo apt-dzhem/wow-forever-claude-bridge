@@ -63,8 +63,9 @@ export class CardFooter
         end
     end
 
-    -- The row for step `s` at `y` on the card. Returns its height (0 when it has nothing to show).
-    function show(s: Step, y: number): number
+    -- The row for step `s` at `y` on the card, with room for the use-item button when there's an
+    -- item to use (`use`). Returns its height (0 when it has nothing to show).
+    function show(s: Step, y: number, use: number?): number
         local grouped = IsInGroup()
         local q = (s.quest and onQuest(s.quest)) and s.quest or nil
         for _, part in ipairs(s.parts ?? {}) do
@@ -92,7 +93,7 @@ export class CardFooter
         end
         self.shareQuest = q
         self.sharePush = q ~= nil and missing > 0 and canPush(q)
-        local hasUse = s.useItem ~= nil
+        local hasUse = use ~= nil
         if #cells == 0 and not (q or self.spawnMob or self.ahItem or hasUse or grouped) then
             for _, fs in ipairs(self.memberFs) do fs:Hide() end
             return 0

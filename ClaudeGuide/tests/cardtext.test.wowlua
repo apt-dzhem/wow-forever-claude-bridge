@@ -25,7 +25,7 @@ local together: Guide = { id = "test-cardlines", title = "Card lines", steps = {
     { kind = "complete", quest = 9203, obj = 1, kills = 8, text = "Ogres", targets = { "Ogre" } },
 } }
 
-@test("cardLines: objectives, then the group's other steps; two mobs with counts link in their lines")
+@test("cardLines: the step's objectives (its group has cards of its own); two mobs with counts link in their lines")
 local function groupLines()
     w.onQuest[9201] = true
     w.objectives[9201] = {
@@ -34,12 +34,9 @@ local function groupLines()
     }
     w.bags[9202] = 5
     local lines = cardLines(together, 1)
-    expect(lines.mobs).toEqual({ "Bandit", "Thief" })
-    expect(lines.firstTogether).toBe(3)
-    expect(#lines.specs).toBe(5)
-    expect(lines.specs[3].text).toBe("|cffb0b8c8At the same time:|r")
-    expect(lines.specs[4].text).toContain("Justice: Thief  ·  |cffffffff5/10|r")
-    expect(lines.specs[5].text).toContain("|cff8890a0Collect 5 Water Pouches|r")   -- done: ticked
+    expect(lines.mobs).toEqual({ "Bandit", "Thief" })   -- the group's mobs: their links are here
+    expect(#lines.specs).toBe(2)
+    expect(lines.specs[2].text).toContain("5/10 Thief slain")
     expect(lines.specs[1].link).toBe("Bandit")
     expect(lines.specs[2].link).toBe("Thief")
     expect(lines.linked).toEqual({ Bandit = true, Thief = true })
@@ -53,7 +50,6 @@ local function oneMob()
     expect(lines.mobs).toEqual({ "Ogre" })
     expect(lines.specs[1].link).toBeNil()
     expect(lines.linked).toEqual({})
-    expect(lines.firstTogether).toBe(2)
 end
 
 @test("targetLabel: what the arrow is after, or the step's own place")
