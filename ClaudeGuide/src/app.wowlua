@@ -9,6 +9,7 @@ import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
 import share from "/party"
+import lock as lockPace from "/pace"
 import * as window from "/ui/window"
 import print from "wowlua:log"
 import event from "wowlua:events"
@@ -29,6 +30,7 @@ export function render()
 end
 
 local function enterStep(g: Guide)
+    if not isChecklist(g) and progress(g).cur > #(g.steps ?? {}) then lockPace(g) end   -- finished: its pace is final
     render()
     if not isChecklist(g) then autoRoute(g, effective(g)) end
 end

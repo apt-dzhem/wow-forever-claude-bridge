@@ -13,6 +13,8 @@ import targetButton, placeChips, followChips from "./targetbtn"
 import StepCard from "./stepcard"
 import MiniCard from "./minicard"
 import BuyPanel from "./buypanel"
+import toggle as togglePace, duration from "./pacepanel"
+import minutesLeft from "/pace"
 import * as ah from "/ah"
 import StepList from "./steplist"
 import type StepRow from "./steplist"
@@ -38,6 +40,7 @@ class GuideWindow extends Frame
     minis: MiniCard[] = {}      -- the other current steps, a small card each around the main one
     buy: BuyPanel               -- what the guide's quests need that the Auction House sells
     buyButton: IconButton       -- the header's coin: opens it
+    paceButton: IconButton      -- the header's stopwatch: the pace panel
     scroll: StepList            -- the step list
     rows: StepRow[]             -- its rows
     checklist: ChecklistView    -- a checklist's banner and quest cards
@@ -68,7 +71,7 @@ class GuideWindow extends Frame
 
         self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         self.title:SetPoint("TOPLEFT", PAD + 2, -9)
-        self.title:SetPoint("RIGHT", -140, 0)
+        self.title:SetPoint("RIGHT", -162, 0)
         self.title:SetJustifyH("LEFT")
         self.title:SetWordWrap(false)
         self.title:SetTextColor(1, 1, 1)
@@ -97,6 +100,15 @@ class GuideWindow extends Frame
         self.buyButton:SetScript("OnClick", function() self:toggleBuy() end)
         self.buyButton.tip = function()
             return { "Buyables", "What this guide's quests need that the Auction House sells, with Auctionator's prices." }
+        end
+        self.paceButton = IconButton.new(self, 18, nil, "Interface\\Icons\\INV_Misc_PocketWatch_01")
+        self.paceButton:SetPoint("RIGHT", self.buyButton, "LEFT", -4, 0)
+        self.paceButton:SetScript("OnClick", function()
+            local g = app.current()
+            togglePace(g and g.id)
+        end)
+        self.paceButton.tip = function()
+            return { "Pace", "Your XP per hour on every guide, for all your characters, minute by minute." }
         end
         -- the next guide in the open one's folder (Duo 45-60: the next part of the route): under the
         -- header's buttons, at the end of the progress bar, so the title keeps its whole width
@@ -210,7 +222,9 @@ class GuideWindow extends Frame
             if i <= ei then num = #shown end
         end
         local total = #shown
-        self.sub:SetText(`Step {math.min(curSlot, total)} of {total}`)
+        local left = minutesLeft(g)
+        local eta = left and `  ·  ~{duration(left)} left` or ""
+        self.sub:SetText(`Step {math.min(curSlot, total)} of {total}{eta}`)
         self.shownStep = ei
         local order = currentSteps(g)
         if #order == 0 then order = { ei } end   -- the finished card

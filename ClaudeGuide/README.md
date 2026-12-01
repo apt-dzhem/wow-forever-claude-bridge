@@ -72,6 +72,12 @@ The bottom row of the card shows only what the step needs:
 | Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
 
+### Pace
+
+ClaudeGuide records your pace: every minute you play with a guide open, the XP it brought (kills, quests, other such as exploration) and what you mostly did. A minute without XP is downtime, marked by what you were doing instead: a flight, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. When a guide is finished, its pace is locked as history.
+
+The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On the left is every character on your account with every guide it played, its XP per hour and how long it took. On the right is the chosen guide: its totals, its XP per hour overall and over the minutes with XP, its downtime by activity, and its timeline, a row per hour with a bar per minute. Hover a minute for its details. The header's "~42 min left" is the rest of the open guide at your pace.
+
 ### Buyables
 
 The coin in the window's header (or `/cg buy`) opens **Buyables** beside the window: what the open guide's quests still need that you can buy at the Auction House instead of farming. Per step it lists each item, how many you still need, and what that costs at [Auctionator](#companion-addons)'s last scan prices, with the total on top. An item counts when Auctionator has a price for it, so quest items and soulbound drops are left out. A quest you don't have yet shows `?` for the count, from its item objectives in QuestieDB, and stays out of the total.
@@ -206,6 +212,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
+| `/cg pace` | Opens or closes the [pace panel](#pace): XP per hour on every guide, for all your characters, minute by minute. |
 | `/cg reset` | Resets the open guide's progress (not a dungeon checklist's). |
 | `/cg feedback` | Opens the [feedback dialog](#feedback): a bug, a problem with a guide, or an idea. |
 | `/cg bug` | Opens the feedback dialog for a bug report. |
