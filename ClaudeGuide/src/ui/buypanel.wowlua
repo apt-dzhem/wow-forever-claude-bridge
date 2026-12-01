@@ -152,11 +152,20 @@ export class BuyPanel extends Frame
         return fs
     end
 
-    -- Lists what `g` (nil: no guide open) has to buy. Returns how many items it lists.
-    function fill(g: Guide?): number
+    -- Lists what `g` (nil: no guide open) has to buy, and with `ahead` (in a CITY: the next guides of
+    -- its folder) what those can use too, under the guide's name. Returns how many items it lists.
+    function fill(g: Guide?, ahead: Guide[]?): number
         local rows: BuyRow[] = {}
         local total = 0
         if g then rows, total = buyables(g) end
+        for _, nxt in ipairs(ahead ?? {}) do
+            local more, sum = buyables(nxt)
+            for k, row in ipairs(more) do
+                if k == 1 then row.text = `|cffffd100Next: {nxt.title}|r  ` .. row.text end
+                rows[#rows + 1] = row
+            end
+            total += sum
+        end
         local y = 28
         local count, unknown = 0, 0
         for _, row in ipairs(rows) do

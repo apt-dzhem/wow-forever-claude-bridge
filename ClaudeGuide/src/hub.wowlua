@@ -1,0 +1,225 @@
+-- HUBs and CITYs on the route (places.wowlua): which place a step is in, the guide's visits to it
+-- (a visit: the steps in a row at that place, its pickups and hand-ins), how often the route comes
+-- back (in this guide and the next ones of its folder), and the advice a visit gives: bind the
+-- hearthstone here when the route keeps coming back, sell or repair when the bags are full or the
+-- gear is breaking, and the food and drink to top up at the place's vendor.
+import type Guide, Step, Place, Consumable from "/types"
+import places from "/places"
+import consumables from "/consumables"
+import guides from "/guides/index"
+import nextInFolder from "/folders"
+import stepDone from "/progress"
+import applies from "/conditions"
+import itemCount from "/quest"
+
+-- the place the spot (map, x, y) is in: the nearest one whose radius covers it
+export function placeAt(map: number?, x: number?, y: number?): Place?
+    if not (map and x and y) then return nil end
+    local best: Place? = nil
+    local bestD = math.huge
+    for _, p in ipairs(places) do
+        if p.map == map then
+            local d = math.sqrt((p.x - x) ^ 2 + (p.y - y) ^ 2)
+            if d <= p.radius and d < bestD then best, bestD = p, d end
+        end
+    end
+    return best
+end
+
+export function placeOf(s: Step): Place?
+    return placeAt(s.map, s.x, s.y)
+end
+
+-- One visit: guide steps `first`..`last` at `place` (steps without a spot in between don't end it).
+export interface Visit
+    place: Place
+    first: number
+    last: number
+end
+
+local cache: { [Guide]: Visit[] } = setmetatable({}, { __mode = "k" })
+
+-- the visits of guide `g` to any place, in order
+export function visits(g: Guide): Visit[]
+    local hit = cache[g]
+    if hit then return hit end
+    local out: Visit[] = {}
+    local open: Visit? = nil
+    for i, s in ipairs(g.steps ?? {}) do
+        local located = s.map ~= nil and s.x ~= nil and s.y ~= nil
+        if located then
+            local p = placeOf(s)
+            if open and p == open.place then
+                open.last = i
+            elseif p then
+                open = { place = p, first = i, last = i }
+                out[#out + 1] = open :: Visit
+            else
+                open = nil
+            end
+        elseif s.kind == "fly" or s.kind == "go" then
+            open = nil                   -- travel without a spot ends a visit
+        end
+    end
+    cache[g] = out
+    return out
+end
+
+-- the visit step `i` of `g` is part of
+export function visitAt(g: Guide, i: number): Visit?
+    for _, v in ipairs(visits(g)) do
+        if i >= v.first and i <= v.last then return v end
+    end
+    return nil
+end
+
+-- what a visit means for the player now
+export interface VisitInfo
+    visit: Visit
+    number: number               -- the k-th visit to this place in the guide
+    inGuide: number              -- visits to it in the guide
+    ahead: number                -- visits to it still ahead: the rest of this guide and the next two of its folder
+    pickups: number              -- still to do on this visit (applying to the character)
+    handins: number
+end
+
+local function countVisit(g: Guide, v: Visit): (number, number)
+    local steps = g.steps ?? {}
+    local accepts, turnins = 0, 0
+    for i = v.first, v.last do
+        local s = steps[i]
+        if applies(s) and not stepDone(g, i) then
+            local parts = s.parts
+            if parts then
+                for _, p in ipairs(parts) do
+                    if applies(p) then
+                        if p.kind == "accept" then accepts += 1 else turnins += 1 end
+                    end
+                end
+            elseif s.kind == "accept" then
+                accepts += 1
+            elseif s.kind == "turnin" then
+                turnins += 1
+            end
+        end
+    end
+    return accepts, turnins
+end
+
+-- the info of the visit step `i` of `g` belongs to, or nil outside any place
+export function visitInfo(g: Guide, i: number): VisitInfo?
+    local v = visitAt(g, i)
+    if not v then return nil end
+    local number, inGuide, ahead = 0, 0, 0
+    for _, w in ipairs(visits(g)) do
+        if w.place == v.place then
+            inGuide += 1
+            if w.first <= v.first then number = inGuide end
+            if w.first > v.last then ahead += 1 end
+        end
+    end
+    local nxt = nextInFolder(guides, g)
+    for _ = 1, 2 do
+        if not nxt then break end
+        for _, w in ipairs(visits(nxt)) do
+            if w.place == v.place then ahead += 1 end
+        end
+        nxt = nextInFolder(guides, nxt)
+    end
+    local accepts, turnins = countVisit(g, v)
+    return { visit = v, number = number, inGuide = inGuide, ahead = ahead, pickups = accepts, handins = turnins }
+end
+
+-- ---------------------------------------------------------------------------
+-- Advice
+-- ---------------------------------------------------------------------------
+
+-- the hearthstone is bound here (its bind location names this place)
+export function boundHere(p: Place): boolean
+    local bind = string.lower(GetBindLocation() ?? "")
+    if bind == "" then return false end
+    local names = { string.lower(p.name), p.subzone and string.lower(p.subzone) or "" }
+    for _, n in ipairs(names) do
+        if n ~= "" and (string.find(n, bind, 1, true) or string.find(bind, n, 1, true)) then return true end
+    end
+    return false
+end
+
+-- the guide binds the hearthstone at this place itself somewhere in the visit
+local function guideBinds(g: Guide, v: Visit): boolean
+    local steps = g.steps ?? {}
+    for i = v.first, v.last do
+        local t = string.lower(steps[i].text)
+        if string.find(t, "hearthstone", 1, true) and (string.find(t, "set", 1, true) or string.find(t, "bind", 1, true)) then
+            return true
+        end
+    end
+    return false
+end
+
+-- "Bind your hearthstone here": the place has an innkeeper, it isn't the bind spot already, the
+-- guide doesn't bind here itself, and the route comes back at least twice more
+export function hearthAdvice(g: Guide, info: VisitInfo): string?
+    local p = info.visit.place
+    if not p.inn or boundHere(p) or guideBinds(g, info.visit) or info.ahead < 2 then return nil end
+    return `Bind your hearthstone here at {p.inn.name}: the route comes back {info.ahead} more times.`
+end
+
+const FREE_SLOTS = 6
+const BROKEN = 0.4
+
+local function freeSlots(): number
+    local n = 0
+    for bag = 0, 4 do
+        local free, kind = C_Container.GetContainerNumFreeSlots(bag)
+        if (kind ?? 0) == 0 then n += free ?? 0 end
+    end
+    return n
+end
+
+-- the lowest durability of the gear you wear, 0..1 (1 without any)
+local function worstDurability(): number
+    local worst = 1
+    for slot = 1, 18 do
+        local cur, max = GetInventoryItemDurability(slot)
+        if cur and max and max > 0 then worst = math.min(worst, cur / max) end
+    end
+    return worst
+end
+
+-- "Sell at …" when the bags are nearly full, "Repair at …" when gear is breaking
+export function vendorAdvice(p: Place): string[]
+    local out: string[] = {}
+    local seller = p.repair or p.vendor
+    local free = freeSlots()
+    if seller and free < FREE_SLOTS then
+        out[#out + 1] = `Bags nearly full ({free} free): sell your junk at {seller.name}.`
+    end
+    if p.repair and worstDurability() < BROKEN then
+        out[#out + 1] = `Gear below {math.floor(BROKEN * 100)}%: repair at {p.repair.name}.`
+    end
+    return out
+end
+
+-- the food and drink (and the like) for your level that you're short of
+export interface Supply
+    item: Consumable
+    have: number
+    want: number
+end
+
+export function supplies(p: Place?): Supply[]
+    local out: Supply[] = {}
+    local lvl = UnitLevel("player")
+    for _, c in ipairs(consumables) do
+        if lvl >= (c.minLevel ?? 0) and lvl <= (c.maxLevel ?? 999) then
+            local sold = c.vendor == true and p ~= nil and p.vendor ~= nil
+            if sold or not c.vendor then
+                local want = c.stack ?? 1
+                local have = itemCount(c.item)
+                if have < want then out[#out + 1] = { item = c, have = have, want = want } end
+            end
+        end
+    end
+    return out
+end
