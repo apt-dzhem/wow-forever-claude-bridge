@@ -249,3 +249,53 @@ export interface Target
     total?: number
     label?: string
 end
+
+-- ---------------------------------------------------------------------------
+-- Places: HUBs and CITYs (places.wowlua, generated from the guides by a script)
+-- ---------------------------------------------------------------------------
+
+-- A HUB is a place the route keeps coming back to for pickups and hand-ins (often in waves, often
+-- the hearthstone spot); a CITY has a bank and an Auction House: prepare there for the guides ahead.
+export type PlaceKind = "hub" | "city"
+
+-- an NPC of a place's service (a target link and a spot)
+export interface Service
+    name: string
+    x: number
+    y: number
+    map?: number            -- the place's map by default
+end
+
+export interface Place
+    id: string
+    name: string            -- "The Crossroads"
+    kind: PlaceKind
+    map: number             -- uiMapID
+    x: number               -- centre, map %
+    y: number
+    radius: number          -- map % around the centre that counts as being there
+    subzone?: string        -- the subzone name the client gives (GetSubZoneText, GetBindLocation)
+    inn?: Service           -- the innkeeper: the hearthstone
+    flight?: Service
+    vendor?: Service        -- food and drink
+    repair?: Service
+    bank?: Service
+    auction?: Service
+    mailbox?: Service
+    trainers?: { [string]: Service }  -- by class file ("DRUID")
+end
+
+-- something worth carrying or buying on the way: food and drink by level, Forever's XP food, the
+-- Camp Tent and campfire wood (consumables.wowlua)
+export type ConsumableKind = "food" | "drink" | "xpfood" | "camp" | "fuel" | "other"
+
+export interface Consumable
+    item: number
+    name: string
+    kind: ConsumableKind
+    minLevel?: number       -- the level it starts to make sense at (its use level, or a tier)
+    maxLevel?: number
+    vendor?: boolean        -- food and drink vendors sell it (else crafted or on the AH)
+    stack?: number          -- how many to carry
+    note?: string
+end
