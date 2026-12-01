@@ -157,6 +157,21 @@ local function raceNext()
     expect(nextInFolder(guides, a)).toBe(orc)
 end
 
+@test("classes on a guide: a class branch is only the next guide for those classes")
+local function classNext()
+    local a: Guide = { id = "cond-branch-a", title = "Start", folder = "cond-branch", steps = { { kind = "do", text = "A" } } }
+    local side: Guide = { id = "cond-branch-side", title = "Side trip", folder = "cond-branch", classes = { "WARRIOR", "MAGE" },
+                          steps = { { kind = "do", text = "Tirisfal" } } }
+    local b: Guide = { id = "cond-branch-b", title = "Common", folder = "cond-branch", steps = { { kind = "do", text = "B" } } }
+    table.insert(guides, a)
+    table.insert(guides, side)
+    table.insert(guides, b)
+    mock.setPlayer({ class = "SHAMAN", level = 10, race = "Orc" })
+    expect(nextInFolder(guides, a)).toBe(b)
+    mock.setPlayer({ class = "MAGE", level = 10, race = "Orc" })
+    expect(nextInFolder(guides, a)).toBe(side)
+end
+
 @test("onlyIf.onQuest: every listed quest is in the log")
 local function condOnQuest()
     expect(holds({ onQuest = { 101, 102 } })).toBe(false)
