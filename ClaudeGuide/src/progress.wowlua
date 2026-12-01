@@ -3,7 +3,7 @@ import char from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
-import applies, classFits from "/conditions"
+import applies, classFits, raceFits from "/conditions"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
@@ -98,6 +98,7 @@ end
 -- for another class, or one whose onlyIf rules it out otherwise (a catch-up you don't need).
 export function partShown(s: Step, part: StepPart): boolean
     if part.classes and not classFits(part.classes) then return false end
+    if part.races and not raceFits(part.races) then return false end
     if partDone(part) or applies(part, true) then return true end
     if part.kind == "turnin" then return onQuest(part.quest) end
     return waitsFor(s, part) ~= nil

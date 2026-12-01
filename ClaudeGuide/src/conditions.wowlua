@@ -9,6 +9,7 @@ import questDone, onQuest, questComplete, itemCount from "/quest"
 -- Anything that can be limited this way: a Step or a Goal.
 export interface Gated
     classes?: string[]
+    races?: string[]
     onlyIf?: Cond
     optional?: boolean
     parts?: Gated[]     -- a step with parts applies while any of them does
@@ -84,11 +85,29 @@ export function classFits(classes: string[]): boolean
     return false
 end
 
--- True for a step or goal without `classes`, `onlyIf` and `optional`. `anyway`: as if lean mode
+-- the character's race token ("Tauren", "Orc", "Troll", "Scourge", ...)
+local function playerRace(): string
+    local _, token = UnitRace("player")
+    if type(token) ~= "string" or issecretvalue(token) then return "" end
+    return token
+end
+
+-- The character's race is one of `races` (race tokens, any case; "Undead" counts as "Scourge").
+export function raceFits(races: string[]): boolean
+    local mine = string.lower(playerRace())
+    for _, r in ipairs(races) do
+        local want = string.lower(r)
+        if want == mine or (want == "undead" and mine == "scourge") then return true end
+    end
+    return false
+end
+
+-- True for a step or goal without `classes`, `races`, `onlyIf` and `optional`. `anyway`: as if lean mode
 -- were off (a complete quest is worth handing in even when lean skips its step).
 export function applies(x: Gated, anyway: boolean?): boolean
     if x.optional and db.lean and not anyway then return false end
     if x.classes and not classFits(x.classes) then return false end
+    if x.races and not raceFits(x.races) then return false end
     if x.onlyIf and not holds(x.onlyIf) then return false end
     if x.parts then
         for _, p in ipairs(x.parts) do
