@@ -1,0 +1,77 @@
+-- A GUIDE GROUP is a folder's guides in their order (index.wowlua): one route from its first guide's
+-- first step to its last guide's last step, cut into guides by level. Everything that plans ahead
+-- looks through the group, not just the open guide: how often the route comes back to a hub, what
+-- the next guides can buy at the Auction House, which items in your bags a later step still needs.
+-- Checklists (they open in their dungeon) and guides for another race or class are left out.
+import type Guide, Step from "/types"
+import guides from "/guides/index"
+import guideFits from "/conditions"
+
+export interface GuideGroup
+    path: string
+    guides: Guide[]
+end
+
+local cache: { [string]: GuideGroup } = {}
+
+-- the group guide `g` belongs to (nil without a folder)
+export function groupOf(g: Guide): GuideGroup?
+    local path = g.folder
+    if not path or path == "" then return nil end
+    local hit = cache[path]
+    if hit then return hit end
+    local list: Guide[] = {}
+    for _, o in ipairs(guides) do
+        if o.folder == path and o.mode ~= "checklist" and guideFits(o) then list[#list + 1] = o end
+    end
+    local grp: GuideGroup = { path = path, guides = list }
+    cache[path] = grp
+    return grp
+end
+
+-- forget the groups (the guide list changed: tests)
+export function reset()
+    cache = {}
+end
+
+-- the guides of `g`'s group after it, in order (none without a group)
+export function guidesAfter(g: Guide): Guide[]
+    local out: Guide[] = {}
+    local grp = groupOf(g)
+    if not grp then return out end
+    local seen = false
+    for _, o in ipairs(grp.guides) do
+        if seen then out[#out + 1] = o end
+        if o == g then seen = true end
+    end
+    return out
+end
+
+-- Walks the route from step `i` of `g` on (`i` itself included) through the rest of the group:
+-- `fn(guide, index, step)` for each step, until it returns true.
+export function eachAhead(g: Guide, i: number, fn: (o: Guide, j: number, s: Step) -> boolean?)
+    local steps = g.steps ?? {}
+    for j = i, #steps do
+        if fn(g, j, steps[j]) then return end
+    end
+    for _, o in ipairs(guidesAfter(g)) do
+        for j, s in ipairs(o.steps ?? {}) do
+            if fn(o, j, s) then return end
+        end
+    end
+end
+
+-- step `i` of `g` as a position on the whole route, and the route's length (in steps)
+export function position(g: Guide, i: number): (number, number)
+    local grp = groupOf(g)
+    if not grp then return i, #(g.steps ?? {}) end
+    local before, total = 0, 0
+    local found = false
+    for _, o in ipairs(grp.guides) do
+        local n = #(o.steps ?? {})
+        if o == g then found = true end
+        if not found then before += n end
+        total += n
+    end
+    return before + i, total
+end

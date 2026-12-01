@@ -96,8 +96,9 @@ interface Pending
     items: { id: number, need?: number }[]
 end
 
--- The rows to buy for and their total in copper (items with a known count only).
-export function buyables(g: Guide): (BuyRow[], number)
+-- The rows to buy for and their total in copper (items with a known count only): every step of `g`
+-- still to do, or only steps `from`..`to` of it (a stretch of the route).
+export function buyables(g: Guide, from: number?, to: number?): (BuyRow[], number)
     local pending: Pending[] = {}
     local have: { [string]: boolean } = {}       -- "quest:item" (or ":item") already on a row
     local function add(row: Pending, id: number, need: number?, q: number?)
@@ -134,7 +135,9 @@ export function buyables(g: Guide): (BuyRow[], number)
         for i, s in ipairs(steps) do
             if listed(g, i) then num += 1 end
             nums[i] = num
-            if applies(s) and not stepDone(g, i) then open[#open + 1] = i end
+            if i >= (from ?? 1) and i <= (to ?? #steps) and applies(s) and not stepDone(g, i) then
+                open[#open + 1] = i
+            end
         end
         -- first every step's own item (a collect step names it and its count), then the quests'
         -- items at the first step that works on them

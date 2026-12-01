@@ -67,7 +67,8 @@ Map constants (uiMapIDs) live in [`src/maps.wowlua`](../src/maps.wowlua). Add th
 | `mode` | `"steps"` or `"checklist"` | `"steps"` (the default) shows one step at a time. `"checklist"` shows every goal at once. |
 | `steps` | Step[] | The steps of a steps guide. |
 | `goals` | Goal[] | The quests of a checklist. |
-| `folder` | string | `"Endgame/Attunements"`: the folder in the Guides menu, nested by `/`. |
+| `folder` | string | `"Endgame/Attunements"`: the folder in the Guides menu, nested by `/`. A folder's steps guides, in the order of `index.wowlua`, are one route (a guide group): see [Guide groups](#guide-groups). |
+| `replaces` | string[] | Ids of guides this one took over (renamed or merged): a character who had one of them open gets this one. |
 | `oneTime` | boolean | The guide closes and drops out of the lists once every step is done. In a folder it stays listed with a tick. |
 | `minLevel`, `maxLevel` | number | A new guide only opens by itself on a character in this range. Others are announced in chat. |
 | `autoZone` | string | A checklist opens when you enter this zone, subzone or instance (the exact name). |
@@ -333,3 +334,20 @@ wowlua test     # every guide opens and draws every step, every reminder fires, 
 ```
 
 `wowlua build --release` makes the build players get, in `dist/release/`. `wowlua dev` builds, watches and copies the addon into your game while you work.
+
+## Guide groups
+
+A folder's guides, in the order `index.wowlua` lists them, are one route cut into guides by level: a
+guide group. The first guide's first step to the last guide's last step is one long list, and
+everything that plans ahead reads it that way:
+
+- "Next guide" and opening the next guide by itself when one is finished.
+- Hubs and cities count your returns over the whole route, and weigh the rest of this guide and the
+  next one for the hearthstone advice.
+- In a city with an Auction House, Buyables covers the route up to the next place with an Auction
+  House, across guides; the bank advice splits what you carry into what the route needs before your
+  next bank (keep it) and after it (bank it).
+
+So put a group's guides in the list in play order, give each the same `folder`, and leave other
+guides out of that folder. Checklists in the folder are left out of the route (they open in their
+dungeon), and so are guides for another race or class (`classes`, `races` on the guide).
