@@ -1,0 +1,46 @@
+-- Two checklists for one dungeon: entering it opens the one in the open guide's folder (a route's
+-- own run), else the first in the list.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import char from "/db"
+import guides from "/guides/index"
+import * as zone from "/zone"
+import fakeWorld from "./helpers"
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    char().progress = {}
+    char().zoneGuide, char().zonePrev = nil, nil
+    table.insert(guides, { id = "zf-test-any", title = "Any", mode = "checklist", autoZone = "Test Crypt",
+                           goals = { { quest = 9901, title = "A" } } })
+    table.insert(guides, { id = "zf-test-route", title = "Route step", folder = "Zf Route",
+                           steps = { { kind = "do", text = "Walk in" } } })
+    table.insert(guides, { id = "zf-test-own", title = "Own", folder = "Zf Route", mode = "checklist",
+                           autoZone = "Test Crypt", goals = { { quest = 9902, title = "B" } } })
+    table.insert(guides, { id = "zf-test-other", title = "Other step", steps = { { kind = "do", text = "Elsewhere" } } })
+    mock.fake("GetRealZoneText", function() return "Test Crypt" end)
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 8) == "zf-test-" then table.remove(guides, i) end
+    end
+end
+
+@test("entering a dungeon opens the checklist in the open guide's folder")
+local function ownFolder()
+    app.select("zf-test-route", true)
+    zone.checkZone()
+    expect(char().current).toBe("zf-test-own")
+    expect(char().zonePrev).toBe("zf-test-route")
+end
+
+@test("without one in its folder, the first checklist for the dungeon opens")
+local function firstOne()
+    app.select("zf-test-other", true)
+    zone.checkZone()
+    expect(char().current).toBe("zf-test-any")
+end
