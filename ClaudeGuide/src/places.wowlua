@@ -352,6 +352,7 @@ export const places: Place[] = {
       map = 1440, x = 73.55, y = 61.25, radius = 1.76, subzone = "Splintertree Post",
       inn = { name = "Innkeeper Kaylisk", x = 73.99, y = 60.65 },
       flight = { name = "Vhulgra", x = 73.18, y = 61.59 },
+      vendor = { name = "Innkeeper Kaylisk", x = 73.99, y = 60.65 },
       repair = { name = "Burkrum", x = 73.54, y = 60.31 },
       mailbox = { name = "Mailbox", x = 73.63, y = 60.89 },
     },
