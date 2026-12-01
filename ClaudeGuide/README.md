@@ -71,6 +71,12 @@ The bottom row of the card shows only what the step needs:
 | Use-item button (left) | Uses the step's quest item. It also works in combat. When the step has no item but another current step has, the button uses that one. |
 | Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
+
+### Buyables
+
+The coin in the window's header (or `/cg buy`) opens **Buyables** beside the window: what the open guide's quests still need that you can buy at the Auction House instead of farming. Per step it lists each item, how many you still need, and what that costs at [Auctionator](#companion-addons)'s last scan prices, with the total on top. An item counts when Auctionator has a price for it, so quest items and soulbound drops are left out. A quest you don't have yet shows `?` for the count, from its item objectives in QuestieDB, and stays out of the total.
+
+It opens by itself when you open the Auction House and the guide has something to buy, and closes with it. At the Auction House, click an item to search it, or **Search all on the AH** to search every item at once.
 | Share icon | Shares the step's quest with your party when someone is missing it, else opens it in your quest log. |
 | Spawn icon | On a step to kill one unique enemy (a named or rare mob): marks its spawn points on the map and lets MobSpawns' arrow lead you through them. Right-click clears the marks. Needs [MobSpawns](../MobSpawns/README.md), and Questie or RestedXP for the marks. Without one of them it only says so in chat. |
 | Chat icon | Posts the step to party chat: the quest, what to do with its live count, and a map pin. |
@@ -175,7 +181,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
 | ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
 | ForeverGuide | `ForeverClassGuide` | A class guide: talents, trainer abilities, buff food, professions. | [CurseForge](https://www.curseforge.com/wow/addons/foreverguide) |
-| Auctionator | `Auctionator` | **Find on AH** searches in Auctionator's shopping tab. | [CurseForge](https://www.curseforge.com/wow/addons/auctionator) |
+| Auctionator | `Auctionator` | **Find on AH** searches in Auctionator's shopping tab, and [Buyables](#buyables) shows its prices. | [CurseForge](https://www.curseforge.com/wow/addons/auctionator) |
 | Mapzeroth | `Mapzeroth` | The Route icon. A step in another zone starts a route there by itself, and travel steps are left to Mapzeroth. | [CurseForge](https://www.curseforge.com/wow/addons/mapzeroth) |
 | MobSpawns | `MobSpawns` | The Spawn icon, and kill steps that search their mobs' spawn points. | In the ClaudeGuide zip. See [MobSpawns](../MobSpawns/README.md). |
 
@@ -199,6 +205,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg lock` | Locks or unlocks the arrow. |
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
 | `/cg lean` | Turns lean mode on or off. |
+| `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
 | `/cg reset` | Resets the open guide's progress (not a dungeon checklist's). |
 | `/cg feedback` | Opens the [feedback dialog](#feedback): a bug, a problem with a guide, or an idea. |
 | `/cg bug` | Opens the feedback dialog for a bug report. |
@@ -237,6 +244,8 @@ ClaudeGuide keeps your last 20 reports in `ClaudeGuideDB`.
 
 ## Your progress and settings
 
-ClaudeGuide saves your progress in each guide, and its settings, in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, so your characters share it. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over.
+ClaudeGuide saves your progress and its settings in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, but each character has its own open guide and its own place in every guide: an alt starts where it is, not where your main is. The settings (window, arrow, lean mode, auto quest) are shared. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over, and puts you back where your quest log says you are.
+
+Progress saved before 0.4 was shared by all your characters. It goes to the first character you log in with whose level fits the guide it had open; your other characters start fresh. That character's open guide is placed again from its quest log, since another character may have moved it.
 
 If the game ever blocks an action and names ClaudeGuide, ClaudeGuide says so in chat. Please report it with `/cg feedback`: in the hour after it, the dialog opens as a bug report with that action attached.

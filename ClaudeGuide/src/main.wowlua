@@ -1,5 +1,5 @@
 -- Startup and quest events.
-import db, isLoaded from "/db"
+import db, isLoaded, char from "/db"
 import type BlockedAction from "/db"
 import guides from "/guides/index"
 import * as app from "/app"
@@ -9,6 +9,7 @@ import * as welcome from "/ui/welcome"
 import onLogin, onLoad from "wowlua:lifecycle"
 import event, bucket from "wowlua:events"
 import print from "wowlua:log"
+import claim from "/legacy"
 import _ from "/tick"
 import _ from "/autoquest"
 import _ from "/zone"
@@ -18,11 +19,12 @@ import _ from "/kills"
 
 -- A fresh install: no guide was ever announced (or opened).
 local function freshInstall(): boolean
-    return next(db.seen) == nil and db.current == nil
+    return next(db.seen) == nil and char().current == nil
 end
 
 @onLogin
 local function start()
+    claim()              -- the progress saved before it was per character, if it's this one's
     arrow.create()
     -- a fresh install: the guides it comes with count as seen without a word, none opens by
     -- itself, and the welcome screen shows where to start
@@ -97,5 +99,5 @@ end
 -- during PLAYER_LEVEL_UP.
 @bucket(0.5, "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "QUEST_LOG_UPDATE", "BAG_UPDATE_DELAYED", "PLAYER_REGEN_ENABLED", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "PLAYER_LEVEL_UP", "PLAYER_LEVEL_CHANGED")
 local function questChanged()
-    if db.current then app.advance() end
+    if char().current then app.advance() end
 end

@@ -1,7 +1,7 @@
 -- Pure parts of the window: the card's lines, the location line, and the checklist's order.
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
-import db from "/db"
+import char from "/db"
 import cardLines, stepEffort from "/ui/cardtext"
 import stepText from "/progress"
 import targetLabel, mapName from "/nav"
@@ -15,7 +15,7 @@ local w: FakeWorld
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
 end
 
 local together: Guide = { id = "test-cardlines", title = "Card lines", steps = {

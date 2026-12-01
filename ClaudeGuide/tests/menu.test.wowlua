@@ -2,7 +2,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
-import db from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import tree from "/folders"
 import fakeWorld from "./helpers"
@@ -12,7 +12,7 @@ local G: any = _G
 @beforeEach
 local function setup()
     fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.openFolders = {}
 end
 
@@ -41,7 +41,7 @@ local function guidesMenu()
     if not folder.guides[1] then mock.click(row(folder.folders[1].name)) end
     -- a guide row opens the guide and closes the menu
     mock.click(row(inside.title))
-    expect(db.current).toBe(inside.id)
+    expect(char().current).toBe(inside.id)
     expect(menu).never.toBeShown()
     -- a steps guide gets Reset, and the folder is still open next time
     menu:toggle()

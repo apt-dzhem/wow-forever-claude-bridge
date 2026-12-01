@@ -4,7 +4,7 @@ import retired, finished from "/progress"
 import type Guide from "/types"
 import fakeWorld from "./helpers"
 import guides from "/guides/index"
-import db from "/db"
+import char from "/db"
 import * as app from "/app"
 
 local function guide(id: string, quest: number, folder: string?, oneTime: boolean?): Guide
@@ -67,7 +67,7 @@ end
 @test("a finished guide in a folder goes on to the next one in line; Next goes there any time")
 local function nextGuideInFolder()
     local w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     local n = #guides
     table.insert(guides, { id = "nf-1", title = "Route part 1", folder = "Test route", steps = {
         { kind = "accept", quest = 9701, text = "Accept A" },

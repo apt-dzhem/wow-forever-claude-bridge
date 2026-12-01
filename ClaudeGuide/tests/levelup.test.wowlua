@@ -1,7 +1,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import due, check from "/levelup"
-import db from "/db"
+import db, char from "/db"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
@@ -11,12 +11,13 @@ local w: FakeWorld
 local function setup()
     w = fakeWorld()
     db.reminded = nil
-    db.current = "speed-20-35"               -- a steps guide in use
+    char().current = "speed-20-35"               -- a steps guide in use
 end
 
 @test("the Warlord's Command reminder fires once from level 55 until the quest is picked up")
 local function warlord()
     mock.setPlayer({ factionGroup = "Horde" })
+    char().current = "speed-20-35"           -- (setPlayer can make it another character)
     mock.fake("UnitLevel", function() return 54 end)
     expect(#due()).toBe(0)
     mock.fake("UnitLevel", function() return 55 end)
@@ -40,8 +41,8 @@ end
 local function noGuideQuiet()
     mock.setPlayer({ factionGroup = "Horde" })
     mock.fake("UnitLevel", function() return 58 end)
-    db.current = nil
+    char().current = nil
     expect(#due()).toBe(0)
-    db.current = "lbrs"                      -- a checklist
+    char().current = "lbrs"                      -- a checklist
     expect(#due()).toBe(0)
 end

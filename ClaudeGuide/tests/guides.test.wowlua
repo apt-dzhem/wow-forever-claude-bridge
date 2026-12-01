@@ -1,7 +1,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
-import db, upgrade from "/db"
+import upgrade, char from "/db"
 import * as app from "/app"
 import progress from "/progress"
 import target, effective from "/nav"
@@ -14,7 +14,7 @@ local w: FakeWorld
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
 end
 
 @test("every guide opens and renders every step without errors")
@@ -35,7 +35,7 @@ end
 local function slashCommands()
     mock.slash("/cg rot-and-regret")
     expect(ClaudeGuideFrame).toBeShown()
-    expect(db.current).toBe("rot-and-regret")
+    expect(char().current).toBe("rot-and-regret")
     mock.slash("/cg")
     expect(ClaudeGuideFrame).never.toBeShown()
 end

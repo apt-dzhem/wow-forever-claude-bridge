@@ -4,7 +4,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
-import db from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import * as feedback from "/ui/feedback"
 import type FeedbackFrame from "/ui/feedback"
@@ -27,7 +27,7 @@ const FORM_FIELDS: { [string]: { [string]: boolean } } = {
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.feedback = nil
     db.blocked = {}
     db.welcomed = welcome.EDITION
@@ -172,9 +172,9 @@ end
 
 @test("the context: versions, the guide and step, where you are, the character, settings and addons")
 local function context()
+    mock.setPlayer({ name = "Ally", level = 30, class = "HUNTER", race = "Orc" })   -- first: guides are per character
     openGuide()
     w.x, w.y = 0.45234, 0.331
-    mock.setPlayer({ name = "Ally", level = 30, class = "HUNTER", race = "Orc" })
     db.lean, db.autoQuest = true, "guide"
     local text = contextText(draft({ kind = "guide", step = 1 }))
     expect(text).toContain(`ClaudeGuide: {C_AddOns.GetAddOnMetadata("ClaudeGuide", "Version")}`)
@@ -202,7 +202,7 @@ local function context()
     expect(dialog().ctxText:GetText()).toContain("60.00, 33.10")
     feedback.hide()
     -- no guide open
-    db.current = nil
+    char().current = nil
     expect(contextText(draft({ kind = "idea" }))).toContain("Guide: none open")
 end
 

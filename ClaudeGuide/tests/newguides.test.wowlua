@@ -2,7 +2,7 @@
 -- character's level opens by itself. (A fresh install's own guides don't: tests/welcome.test.wowlua.)
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
-import db from "/db"
+import db, char from "/db"
 import * as window from "/ui/window"
 import * as welcome from "/ui/welcome"
 
@@ -10,7 +10,7 @@ import * as welcome from "/ui/welcome"
 local function newGuides()
     if mock.reloads() == 0 then
         -- the fresh install's login marked every guide seen: two of them are new to the next one
-        expect(db.current).toBeNil()
+        expect(char().current).toBeNil()
         db.seen["speed-1-20"] = nil        -- levels 1-20: opens on this level 1 character
         db.seen["brd-prep"] = nil          -- levels 52-60: only announced
         mock.click((welcome.frame() :: any).gotIt)
@@ -19,7 +19,7 @@ local function newGuides()
     local said = table.concat(mock.printed(), "\n")
     expect(said).toContain("new guide: |cffffd100Speed 1-20: Orc Hunter|r.")
     expect(said).toContain("(levels 52-60): /cg brd-prep")
-    expect(db.current).toBe("speed-1-20")
+    expect(char().current).toBe("speed-1-20")
     expect(window.isShown()).toBe(true)
     expect(db.seen["brd-prep"]).toBe(true)
     expect(welcome.isShown()).toBe(false)

@@ -1,6 +1,6 @@
 -- A checklist with autoZone opens when you enter that zone, subzone or instance, and the guide
 -- you had open comes back when you leave. Zone reminders fire here too.
-import db from "/db"
+import char from "/db"
 import guides, findGuide from "/guides/index"
 import * as app from "/app"
 import remind, newVisit, nagHandins from "/reminders"
@@ -28,9 +28,9 @@ export function checkZone()
             if match then
                 do
                     -- only on the way in: a guide you pick inside stays picked
-                    if db.zoneGuide ~= g.id and db.current ~= g.id then
-                        db.zonePrev = db.current
-                        db.zoneGuide = g.id
+                    if char().zoneGuide ~= g.id and char().current ~= g.id then
+                        char().zonePrev = char().current
+                        char().zoneGuide = g.id
                         app.select(g.id, true)
                         print(`entered {g.autoZone ?? g.title}: showing |cffffd100{g.title}|r.`)
                     end
@@ -39,10 +39,10 @@ export function checkZone()
             end
         end
     end
-    if db.zoneGuide then
-        local prev = db.zonePrev
-        local wasShowing = db.current == db.zoneGuide
-        db.zoneGuide, db.zonePrev = nil, nil
+    if char().zoneGuide then
+        local prev = char().zonePrev
+        local wasShowing = char().current == char().zoneGuide
+        char().zoneGuide, char().zonePrev = nil, nil
         if wasShowing and prev and findGuide(prev) then app.select(prev, true) end
     end
 end

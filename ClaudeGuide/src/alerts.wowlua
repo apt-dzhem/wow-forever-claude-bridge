@@ -1,6 +1,6 @@
 -- The last thing a reminder told you to do: the checklist keeps it on top for a while, so a
 -- raid-warning flash in the middle of a pull isn't the only place it shows.
-import db from "/db"
+import char from "/db"
 import type Goal, Guide from "/types"
 import guides from "/guides/index"
 import goalState, isChecklist from "/progress"
@@ -50,7 +50,7 @@ export function activeChecklists(): Guide[]
     local instanceID: number? = nil
     if inInstance then instanceID = select(8, GetInstanceInfo()) end
     for _, g in ipairs(guides) do
-        if isChecklist(g) and (g.id == db.current or g.id == db.zoneGuide
+        if isChecklist(g) and (g.id == char().current or g.id == char().zoneGuide
             or (instanceID ~= nil and g.instanceID == instanceID)) then
             out[#out + 1] = g
         end

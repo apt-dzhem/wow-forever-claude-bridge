@@ -2,7 +2,7 @@
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
-import db from "/db"
+import char from "/db"
 import * as app from "/app"
 import progress from "/progress"
 import target from "/nav"
@@ -17,7 +17,7 @@ local subzone = ""
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     taxi, subzone = false, ""
     mock.fake("UnitOnTaxi", function() return taxi end)
     mock.fake("GetSubZoneText", function() return subzone end)

@@ -4,7 +4,7 @@ import * as mock from "wowlua:mock"
 import * as saved from "wowlua:saved"
 import guides from "/guides/index"
 import type Guide from "/types"
-import db from "/db"
+import db, char from "/db"
 import * as app from "/app"
 import progress, guideProgress from "/progress"
 import target, effective from "/nav"
@@ -52,7 +52,7 @@ end
 @beforeEach
 local function setup()
     fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.compact = false
     db.lean = true
     db.autoQuest = "guide"
