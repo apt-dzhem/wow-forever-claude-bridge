@@ -142,7 +142,7 @@ export function cardChrome(f: Frame): Texture
     return accent
 end
 
--- A step's text and note in the tooltip, and `extra` under them (the list's and Also active's rows).
+-- A step's text and note in the tooltip, and `extra` under them (the list's rows and the small cards).
 export function stepTip(owner: Frame, s: Step, extra: string?)
     GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
     GameTooltip:AddLine(s.text, 1, 1, 1, true)

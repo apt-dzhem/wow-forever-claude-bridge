@@ -44,12 +44,12 @@ The welcome screen opens on your first login with ClaudeGuide. It lists the [com
 
 ### The step card
 
-The card shows the current step.
+The card shows the current step. When you're on several steps at once (an any-order group, or other quests you can work on here), each of them gets a card: see [Current steps](#current-steps).
 
 | Part | What it means |
 |------|---------------|
 | Coloured bar and icon | The kind of step: go, fly, talk, accept, complete, turn in or do. A dungeon quest gets the dungeon icon. |
-| "STEP 12 · ACCEPT" | The step number and its kind. "3 at once" means a group of steps you can do in any order; Skip on one of them also skips its other spots. "5 spots" means the step can happen at several places. |
+| "STEP 12 · ACCEPT" | The step number and its kind. "5 spots" means the step can happen at several places. |
 | Info icon | Click it for the step's note (a tip, or where exactly to look) in a panel beside the guide. Click again, its x or Escape closes it. |
 | **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. |
 | The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
@@ -68,16 +68,22 @@ The bottom row of the card shows only what the step needs:
 
 | Part | What it does |
 |------|--------------|
-| Use-item button (left) | Uses the step's quest item. It also works in combat. |
+| Use-item button (left) | Uses the step's quest item. It also works in combat. When the step has no item but another current step has, the button uses that one. |
 | Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
 | Share icon | Shares the step's quest with your party when someone is missing it, else opens it in your quest log. |
 | Spawn icon | On a step to kill one unique enemy (a named or rare mob): marks its spawn points on the map and lets MobSpawns' arrow lead you through them. Right-click clears the marks. Needs [MobSpawns](../MobSpawns/README.md), and Questie or RestedXP for the marks. Without one of them it only says so in chat. |
 | Chat icon | Posts the step to party chat: the quest, what to do with its live count, and a map pin. |
 
-### Also active
+### Current steps
 
-Under the card, "Also active" lists other steps you can work on right now: objectives of quests you already have, in the same area, before the next flight. Each row shows its count and distance. Click a row to make it the main step on the card. The guide keeps its place.
+You can be on several steps at once, the way RestedXP shows them: every step of an any-order group still to do, and other steps you can work on right now (objectives of quests you already have, in the same area, before the next flight). Each gets a card, in guide order, and each is highlighted in the step list.
+
+One of them is the main card, with everything above: the arrow points at it, and it has the name links and the use-item button. That's the nearest step of a group, or the first one when they have no place. The others are small cards with their number, kind, distance, text and live objectives:
+
+- Click a small card to make it the main one. The guide keeps its place.
+- Its **Skip** (or **Done**) button ticks that step off.
+- An item icon means the step uses an item. The main card's use-item button has it when the main step has none.
 
 ### The step list
 

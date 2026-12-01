@@ -1,12 +1,10 @@
 -- What a step card says, as text: the effort line, the lines under the step (objectives, bags,
--- the NPC's hand-ins and accepts, the rest of its any-order group) and which mob names in them are
--- target links. No frames: ./stepcard lays it out.
+-- the NPC's hand-ins and accepts) and which mob names in them are target links. No frames:
+-- ./stepcard and ./minicard lay it out.
 import db from "/db"
 import type Guide, Step, StepPart from "/types"
-import progress, stepDone, skipped, partDone, partShown, waitsFor, partsLeft, objectiveLines, bagLine, groupSpan, CHECK, WAIT from "/progress"
+import stepDone, skipped, partDone, partShown, waitsFor, partsLeft, objectiveLines, bagLine, groupSpan, CHECK, WAIT from "/progress"
 import onQuest, objectives, itemCount, questTitle, questComplete, countText from "/quest"
-import counting from "/kills"
-import stepQuest from "/questinfo"
 import scan from "./flow"
 
 interface Effort
@@ -91,40 +89,6 @@ local function targetNames(g: Guide, ei: number): string[]
     return out
 end
 
--- The other steps of step `ei`'s any-order group (they're done at the same time), each as a line
--- with its live count and its kills: a tick once it's finished. Empty without a group.
-local function togetherLines(g: Guide, ei: number): LineSpec[]
-    local steps = g.steps ?? {}
-    local s = steps[ei]
-    local out: LineSpec[] = {}
-    if not (s and s.group) then return out end
-    local a, b = groupSpan(g, ei)
-    local kills = progress(g).kills ?? {}
-    for j = a, b do
-        local o = steps[j]
-        if j ~= ei and not skipped(g, j) then
-            if stepDone(g, j) then
-                out[#out + 1] = { text = `{CHECK}|cff8890a0{o.text}|r`, quest = o.quest, ref = stepQuest(o) }
-            else
-                local parts = { o.text }
-                local q = o.quest
-                if q and o.obj and onQuest(q) then
-                    local ob = objectives(q)[o.obj]
-                    local count = ob and countText(ob)
-                    if count then parts[#parts + 1] = `|cffffffff{count}|r` end
-                end
-                if o.item then parts[#parts + 1] = `|cffffffff{itemCount(o.item)}/{o.count ?? 1}|r` end
-                local n = kills[j] ?? 0
-                if counting(o) and (o.kills or n > 0) then
-                    parts[#parts + 1] = o.kills and `|cffb0b8c8{n}/{o.kills} kills|r` or `|cffb0b8c8{n} kills|r`
-                end
-                out[#out + 1] = { text = WAIT .. table.concat(parts, "  ·  "), quest = o.quest, ref = stepQuest(o) }
-            end
-        end
-    end
-    return out
-end
-
 -- One line under a step: its text (icon and colours included), and a mob name in it that becomes
 -- a link (a target chip laid over the name).
 export interface LineSpec
@@ -162,9 +126,9 @@ local function partLine(s: Step, part: StepPart): string
     return `{WAIT}{part.text}{xp}{opt and `  |cff8890a0({opt})|r` or ""}`
 end
 
--- the step's quest objectives (the step's own highlighted) and its bag count, as lines; a step
--- with parts first lists each hand-in and accept at the NPC (ticked once done)
-local function objectiveSpecs(s: Step): LineSpec[]
+-- the step's quest objectives (the step's own highlighted; with `own`, only that one) and its bag
+-- count, as lines; a step with parts first lists each hand-in and accept at the NPC (ticked once done)
+export function objectiveSpecs(s: Step, own: boolean?): LineSpec[]
     local out: LineSpec[] = {}
     for _, part in ipairs(s.parts ?? {}) do
         if partShown(s, part) then
@@ -172,7 +136,9 @@ local function objectiveSpecs(s: Step): LineSpec[]
         end
     end
     if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
-        for _, line in ipairs(objectiveLines(s.quest, s.obj)) do out[#out + 1] = { text = line, quest = s.quest } end
+        for k, line in ipairs(objectiveLines(s.quest, s.obj)) do
+            if not (own and s.obj and k ~= s.obj) then out[#out + 1] = { text = line, quest = s.quest } end
+        end
     end
     if s.item then out[#out + 1] = { text = bagLine(s.item, s.count ?? 1, s.itemName) } end
     return out
@@ -211,23 +177,17 @@ end
 -- The lines under step `ei`'s text, and the mob names to target on the card.
 export interface CardLines
     specs: LineSpec[]
-    firstTogether: number           -- the first of the group's lines (after "At the same time:")
     linked: { [string]: boolean }   -- mobs whose name in a line is their link
     mobs: string[]                  -- every mob to target on the card
 end
 
--- Live quest objectives and bag counts, then the rest of its any-order group (done at the same
--- time, so on the card too). Mobs with a kill count each: when two or more different ones have
--- their own, each name in its objective line is a link to that one.
+-- Live quest objectives and bag counts (the rest of its any-order group has cards of its own).
+-- The card's mobs are its own and its group's: theirs are names on other cards, so their links
+-- are here. Mobs with a kill count each: when two or more different ones have their own, each
+-- name in its objective line is a link to that one.
 export function cardLines(g: Guide, ei: number): CardLines
     local s = (g.steps ?? {})[ei]
     local specs = objectiveSpecs(s)
-    local together = togetherLines(g, ei)
-    local firstTogether = #specs + 1
-    if #together > 0 then
-        specs[#specs + 1] = { text = "|cffb0b8c8At the same time:|r" }
-        for _, line in ipairs(together) do specs[#specs + 1] = line end
-    end
     local mobs = targetNames(g, ei)
     local linked = linkNames(specs, mobs)
     local nLinked = 0
@@ -236,5 +196,5 @@ export function cardLines(g: Guide, ei: number): CardLines
         for _, spec in ipairs(specs) do spec.link = nil end
         linked = {}
     end
-    return { specs = specs, firstTogether = firstTogether, linked = linked, mobs = mobs }
+    return { specs = specs, linked = linked, mobs = mobs }
 end

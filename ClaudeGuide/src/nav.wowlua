@@ -1,6 +1,6 @@
 -- Where the arrow points: positions, distances, checkpoints, any-order groups and checklist spots.
 import type Guide, Goal, Step, Spot, Target, Via, Cave, StepSpot from "/types"
-import progress, stepDone, goalState, isChecklist, firstApplicable, isTravel, openInGroup from "/progress"
+import progress, stepDone, goalState, isChecklist, firstApplicable, isTravel, openInGroup, groupSpan from "/progress"
 import questTitle, objDone, itemCount, onQuest from "/quest"
 import timesTo from "/route"
 import applies from "/conditions"
@@ -385,16 +385,6 @@ export function effective(g: Guide): number
     return best ?? cur
 end
 
--- How many steps of step `idx`'s any-order group are still to do (0 without a group, or when the
--- guide isn't in that group).
-export function groupLeft(g: Guide, idx: number): number
-    local steps = g.steps ?? {}
-    local s = steps[idx]
-    local cur = firstApplicable(g, progress(g).cur)
-    if not (s and s.group and steps[cur] and steps[cur].group == s.group) then return 0 end
-    return #openInGroup(g, cur)
-end
-
 -- ---------------------------------------------------------------------------
 -- Active steps: the other quests you can work on right here, besides the main step
 -- ---------------------------------------------------------------------------
@@ -411,7 +401,8 @@ end
 
 -- Up to MAX_ACTIVE unfinished steps after the current one, until the next flight or travel step,
 -- that are objective work for a quest already in your log, in the main step's zone: the quests you
--- do side by side. One per any-order group; the main step's own group shows on its card already.
+-- do side by side. One per any-order group; the main step's own group is on the stack already
+-- (currentSteps).
 export function activeSteps(g: Guide): number[]
     local steps = g.steps ?? {}
     local out: number[] = {}
@@ -432,6 +423,44 @@ export function activeSteps(g: Guide): number[]
             if #out >= MAX_ACTIVE then break end
         end
     end
+    return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Current steps: the window's stack of cards
+-- ---------------------------------------------------------------------------
+
+const MAX_CARDS = 6
+
+-- The steps you're on right now, a card each in the window, in guide order: the main step
+-- (effective), the rest of the current step's any-order group and of the main step's own, and
+-- the active steps. At most MAX_CARDS; the main step and its group come first.
+export function currentSteps(g: Guide): number[]
+    local steps = g.steps ?? {}
+    local ei = effective(g)
+    if not steps[ei] then return {} end
+    local picked: { [number]: boolean } = { [ei] = true }
+    local n = 1
+    local function add(i: number)
+        if n < MAX_CARDS and not picked[i] then
+            picked[i] = true
+            n += 1
+        end
+    end
+    local cur = firstApplicable(g, progress(g).cur)
+    for _, first in ipairs({ cur, ei }) do
+        local s = steps[first]
+        if s and s.group then
+            local a, b = groupSpan(g, first)
+            for i = math.max(a, cur), b do
+                if applies(steps[i]) and not stepDone(g, i) then add(i) end
+            end
+        end
+    end
+    for _, i in ipairs(activeSteps(g)) do add(i) end
+    local out: number[] = {}
+    for i in pairs(picked) do out[#out + 1] = i end
+    table.sort(out)
     return out
 end
 
