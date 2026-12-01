@@ -110,7 +110,7 @@ local function banner()
     expect(b.visitLine:GetText()).toContain("Visit 1 of 3 in this guide")
     expect(b.visitLine:GetText()).toContain("back 2× more in it, 1× in later guides")
     expect(b.advice[1]:GetText()).toContain("Bind your hearthstone here")
-    expect(b.advice[2]:GetText()).toContain("20 Test Dew")
+    expect(b.advice[2]:GetText()).toContain("Top up at Innkeeper Boorand Plainswind: 20 Tough Jerky")
     mock.screenshot("hub", win)
     -- on to Orgrimmar: a city, Buyables opens by itself with what the next guide can buy
     for _, q in ipairs({ 9501, 9502 }) do w.onQuest[q] = true end
@@ -123,11 +123,12 @@ local function banner()
     expect(b.badge:GetText()).toBe("CITY")
     expect(G.ClaudeGuideBuyPanel).toBeShown()
     expect(G.ClaudeGuideBuyPanel.heads[1]:GetText()).toContain("Test hub 2")   -- the hides: before the next AH
-    local shown = 0
+    local ids: { [number]: boolean } = {}
     for _, l in ipairs(G.ClaudeGuideBuyPanel.lines) do
-        if l:IsShown() then shown += 1 end
+        if l:IsShown() then ids[l.id] = true end
     end
-    expect(shown).toBe(1)                     -- not the fangs: they come after the next Orgrimmar visit
+    expect(ids[9902]).toBe(true)
+    expect(ids[9903]).toBeNil()               -- not the fangs: they come after the next Orgrimmar visit
     mock.screenshot("city", win)
 end
 

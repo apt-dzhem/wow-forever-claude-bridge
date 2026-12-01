@@ -231,25 +231,59 @@ export function vendorAdvice(p: Place): string[]
     return out
 end
 
--- the food and drink (and the like) for your level that you're short of
+-- the vendor food (and for a class with mana, drink) for your level that you're short of: below
+-- LOW in the bags, top up to FULL. Only at a place with a food and drink vendor.
 export interface Supply
     item: Consumable
     have: number
     want: number
 end
 
+const LOW = 10
+const FULL = 20
+
+local function usesMana(): boolean
+    local _, cls = UnitClass("player")
+    if not canaccessvalue(cls) then return true end
+    return cls ~= "WARRIOR" and cls ~= "ROGUE"
+end
+
 export function supplies(p: Place?): Supply[]
     local out: Supply[] = {}
+    if not (p and p.vendor) then return out end
     local lvl = UnitLevel("player")
-    for _, c in ipairs(consumables) do
-        if lvl >= (c.minLevel ?? 0) and lvl <= (c.maxLevel ?? 999) then
-            local sold = c.vendor == true and p ~= nil and p.vendor ~= nil
-            if sold or not c.vendor then
-                local want = c.stack ?? 1
-                local have = itemCount(c.item)
-                if have < want then out[#out + 1] = { item = c, have = have, want = want } end
+    for _, kind in ipairs({ "food", "drink" }) do
+        if kind == "food" or usesMana() then
+            for _, c in ipairs(consumables) do
+                if c.kind == kind and c.vendor and lvl >= (c.minLevel ?? 0) and lvl <= (c.maxLevel ?? 999) then
+                    local have = itemCount(c.item)
+                    if have < LOW then out[#out + 1] = { item = c, have = have, want = c.stack ?? FULL } end
+                    break
+                end
             end
         end
+    end
+    return out
+end
+
+-- Optional speed-ups to carry: the Well Fed food with +5% kill XP for your level (any one of them),
+-- a Camp Tent (rested XP), and wood and tinder for a campfire. The ones you have none of.
+export function speedups(): Consumable[]
+    local out: Consumable[] = {}
+    local lvl = UnitLevel("player")
+    local hasXpFood = false
+    local xp: Consumable[] = {}
+    for _, c in ipairs(consumables) do
+        local fits = lvl >= (c.minLevel ?? 0) and lvl <= (c.maxLevel ?? 999)
+        if c.kind == "xpfood" and fits then
+            if itemCount(c.item) > 0 then hasXpFood = true end
+            xp[#xp + 1] = c
+        elseif (c.kind == "camp" or c.kind == "fuel" or c.kind == "other") and fits and itemCount(c.item) == 0 then
+            out[#out + 1] = c
+        end
+    end
+    if not hasXpFood then
+        for k = #xp, 1, -1 do table.insert(out, 1, xp[k]) end
     end
     return out
 end
