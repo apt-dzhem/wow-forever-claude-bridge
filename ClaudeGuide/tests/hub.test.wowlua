@@ -6,7 +6,8 @@ import places from "/places"
 import consumables from "/consumables"
 import char from "/db"
 import * as app from "/app"
-import visits, visitInfo, hearthAdvice, vendorAdvice, supplies from "/hub"
+import visits, visitInfo, hearthAdvice, vendorAdvice, supplies, untilNext from "/hub"
+import reset as resetGroups from "/guidegroup"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
@@ -48,7 +49,10 @@ local function setup()
     table.insert(guides, { id = "test-hub-2", title = "Test hub 2", folder = "Test hubs", steps = {
         { kind = "turnin", quest = 9505, map = 1413, x = 52, y = 30, text = "Turn in E" },
         { kind = "do", item = 9902, count = 5, text = "Collect 5 Test Hides" },
+        { kind = "do", map = 1454, x = 51, y = 49, text = "Back in Orgrimmar" },
+        { kind = "do", item = 9903, count = 2, text = "Collect 2 Test Fangs" },
     } })
+    resetGroups()
 end
 
 @afterEach
@@ -70,7 +74,9 @@ local function visitCounts()
     expect(info.visit.place.id).toBe("crossroads")
     expect(info.number).toBe(1)
     expect(info.inGuide).toBe(3)
-    expect(info.ahead).toBe(3)                 -- two more in this guide, one in the next guide
+    expect(info.laterInGuide).toBe(2)
+    expect(info.laterOnRoute).toBe(1)          -- in the next guide of the group
+    expect(info.soon).toBe(3)
     expect(info.pickups).toBe(2)
     expect(info.handins).toBe(1)
     expect(visitInfo(g, 4)).toBeNil()          -- out in the field
@@ -102,7 +108,7 @@ local function banner()
     expect(b.badge:GetText()).toBe("HUB")
     expect(b.name:GetText()).toBe("The Crossroads")
     expect(b.visitLine:GetText()).toContain("Visit 1 of 3 in this guide")
-    expect(b.visitLine:GetText()).toContain("back 3× more")
+    expect(b.visitLine:GetText()).toContain("back 2× more in it, 1× in later guides")
     expect(b.advice[1]:GetText()).toContain("Bind your hearthstone here")
     expect(b.advice[2]:GetText()).toContain("20 Test Dew")
     mock.screenshot("hub", win)
@@ -116,6 +122,23 @@ local function banner()
     mock.waitFrames(2)
     expect(b.badge:GetText()).toBe("CITY")
     expect(G.ClaudeGuideBuyPanel).toBeShown()
-    expect(G.ClaudeGuideBuyPanel.heads[1]:GetText()).toContain("Next: Test hub 2")
+    expect(G.ClaudeGuideBuyPanel.heads[1]:GetText()).toContain("Test hub 2")   -- the hides: before the next AH
+    local shown = 0
+    for _, l in ipairs(G.ClaudeGuideBuyPanel.lines) do
+        if l:IsShown() then shown += 1 end
+    end
+    expect(shown).toBe(1)                     -- not the fangs: they come after the next Orgrimmar visit
     mock.screenshot("city", win)
+end
+
+@test("in a city, the stretch to manage is the route up to the next Auction House, across guides")
+local function stretch()
+    local g = guides[#guides - 1]
+    local spans = untilNext(g, 8, "auction")
+    expect(#spans).toBe(2)
+    expect(spans[1].guide.id).toBe("test-hub")
+    expect(spans[1].from).toBe(9)
+    expect(spans[2].guide.id).toBe("test-hub-2")
+    expect(spans[2].from).toBe(1)
+    expect(spans[2].to).toBe(2)                -- up to the next Orgrimmar visit
 end

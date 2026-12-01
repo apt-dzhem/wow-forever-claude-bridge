@@ -14,9 +14,8 @@ import StepCard from "./stepcard"
 import MiniCard from "./minicard"
 import BuyPanel from "./buypanel"
 import PlaceBanner from "./placebanner"
-import visitInfo from "/hub"
-import nextInFolder from "/folders"
-import guides from "/guides/index"
+import visitInfo, untilNext from "/hub"
+import type Span from "/hub"
 import toggle as togglePace, duration from "./pacepanel"
 import minutesLeft from "/pace"
 import * as ah from "/ah"
@@ -296,18 +295,19 @@ class GuideWindow extends Frame
         self:SetHeight(height)
     end
 
-    -- in a CITY, the next two guides of the open one's folder (Buyables prepares for them too)
-    function ahead(): Guide[]
+    -- in a CITY with an Auction House: the route from here to the next one (Buyables prepares for
+    -- all of it); nil elsewhere (Buyables then shows the open guide)
+    function ahead(): Span[]?
         local g = app.current()
-        local info = g and visitInfo(g, effective(g))
-        local out: Guide[] = {}
-        if not (g and info and info.visit.place.kind == "city") then return out end
-        local nxt = nextInFolder(guides, g)
-        while nxt and #out < 2 do
-            out[#out + 1] = nxt
-            nxt = nextInFolder(guides, nxt)
-        end
-        return out
+        if not g then return nil end
+        local ei = effective(g)
+        local info = visitInfo(g, ei)
+        if not (info and info.visit.place.auction) then return nil end
+        local spans = untilNext(g, ei, "auction")
+        -- the open guide from its current step, not from the end of this visit
+        if spans[1] and spans[1].guide == g then spans[1].from = progress(g).cur
+        else table.insert(spans, 1, { guide = g, from = progress(g).cur, to = info.visit.last }) end
+        return spans
     end
 
     -- opens or closes the buyables panel (`show`, or flips it)

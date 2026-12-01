@@ -7,6 +7,7 @@ import type Guide from "/types"
 import * as ah from "/ah"
 import buyables, hasPrices, money from "/buyables"
 import type BuyItem, BuyRow from "/buyables"
+import type Span from "/hub"
 import itemName, itemIcon from "/quest"
 import Flat, FlatButton from "./style"
 import linkQuests from "./questlinks"
@@ -152,16 +153,17 @@ export class BuyPanel extends Frame
         return fs
     end
 
-    -- Lists what `g` (nil: no guide open) has to buy, and with `ahead` (in a CITY: the next guides of
-    -- its folder) what those can use too, under the guide's name. Returns how many items it lists.
-    function fill(g: Guide?, ahead: Guide[]?): number
+    -- Lists what `g` (nil: no guide open) has to buy: every step still to do, or with `spans` (in a
+    -- CITY: the route up to your next Auction House) what those stretches need, across guides, each
+    -- later guide's first row under its name. Returns how many items it lists.
+    function fill(g: Guide?, spans: Span[]?): number
         local rows: BuyRow[] = {}
         local total = 0
-        if g then rows, total = buyables(g) end
-        for _, nxt in ipairs(ahead ?? {}) do
-            local more, sum = buyables(nxt)
+        if g and not spans then rows, total = buyables(g) end
+        for _, span in ipairs(spans ?? {}) do
+            local more, sum = buyables(span.guide, span.from, span.to)
             for k, row in ipairs(more) do
-                if k == 1 then row.text = `|cffffd100Next: {nxt.title}|r  ` .. row.text end
+                if k == 1 and span.guide ~= g then row.text = `|cffffd100{span.guide.title}|r  ` .. row.text end
                 rows[#rows + 1] = row
             end
             total += sum
