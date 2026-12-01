@@ -10,6 +10,12 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 - Several current steps at once, the way RestedXP shows them: every unfinished step of an any-order group and every other step you can work on here gets its own card, in guide order, and all of them are highlighted in the step list. The main card keeps the arrow, name links and use-item button. The others are small cards: click one to make it the main card, or use its Skip/Done button. They replace the "At the same time" lines and the "Also active" rows.
 - The use-item button takes another current step's item when the main step has none.
 - Skip on a grouped step no longer skips the group's other items for the same quest: skipping one colour of crystal keeps the others.
+- Buyables (the coin in the header, `/cg buy`): what the guide's quests still need that the Auction House sells, per step, with Auctionator's prices and the total. It opens with the Auction House, and searches one item or all of them.
+- Progress is per character: each character has its own open guide and its own place in every guide, so an alt no longer shows your main's step (or passes steps that only don't apply to the alt). Progress saved before goes to the first character you log in with whose level fits the guide it had open; its open guide is placed again from its quest log.
+
+### wow-mcp
+
+- `wow_claudeguide`: ClaudeGuide's open guide, current step and place in every guide, per character.
 
 ## 0.3.0
 

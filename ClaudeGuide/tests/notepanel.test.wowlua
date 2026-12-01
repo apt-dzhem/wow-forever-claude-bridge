@@ -2,7 +2,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
-import db from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import fakeWorld from "./helpers"
 
@@ -14,7 +14,7 @@ const NOTE = "Olana Brighthoof walks a loop around the inn. If she isn't there, 
 @beforeEach
 local function setup()
     fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.compact = false
     db.shown = true
 end

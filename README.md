@@ -140,6 +140,7 @@ claude mcp add wow-forever -s user -e WOW_DIR="/path/to/_forever_" -- uv run --q
 | `wow_history` | Play sessions (XP/hour), loot log, deaths |
 | `wow_boss_records` | DBM kill records: pulls, kills, best time per boss |
 | `wow_guide` | RestedXP current guide and step, guide progress, known flight paths |
+| `wow_claudeguide` | ClaudeGuide per character: the open guide, the current step, and the place in every guide started |
 | `wow_storage` | Syndicator: bags, bank, mail and gold for every character |
 
 ### Limits

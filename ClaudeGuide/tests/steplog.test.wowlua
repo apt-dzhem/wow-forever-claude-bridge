@@ -3,7 +3,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
-import db from "/db"
+import char from "/db"
 import * as app from "/app"
 import progress from "/progress"
 import effective from "/nav"
@@ -15,7 +15,7 @@ local w: FakeWorld
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
 end
 
 @test("Skip on a tracked step, Done on a plain one, and the log says done, skip, manual or passed")
@@ -165,7 +165,7 @@ end
 
 @test("after a guide edit moves the current step, progress finds it again by what it is")
 local function repairsIndex()
-    db.progress["test-edit"] = { cur = 2, done = { [1] = true }, via = {},
+    char().progress["test-edit"] = { cur = 2, done = { [1] = true }, via = {},
         key = "accept|9502||Accept B" }      -- saved on the old guide, where B was step 2
     table.insert(guides, { id = "test-edit", title = "Test edit", steps = {
         { kind = "accept", quest = 9501, text = "Accept A" },
@@ -219,7 +219,7 @@ end
 
 @test("a current step merged into one step per NPC is found again by its quest")
 local function repairsIntoParts()
-    db.progress["test-merge"] = { cur = 3, done = { [1] = true, [2] = true }, via = {},
+    char().progress["test-merge"] = { cur = 3, done = { [1] = true, [2] = true }, via = {},
         key = "accept|9512||Accept B from Npc" }   -- saved when B was step 3 of its own
     table.insert(guides, { id = "test-merge", title = "Test merge", steps = {
         { kind = "do", text = "Before" },
@@ -333,7 +333,7 @@ local function listScroll()
     table.insert(guides, { id = "test-scroll", title = "Test scroll", steps = steps })
     local done: { [number]: boolean } = {}
     for i = 1, 49 do done[i] = true end
-    db.progress["test-scroll"] = { cur = 50, done = done, via = {} }
+    char().progress["test-scroll"] = { cur = 50, done = done, via = {} }
     app.select("test-scroll", true)
     mock.waitFrames(2)
     local f = _G.ClaudeGuideFrame
@@ -351,7 +351,7 @@ local function listScrollLate()
     table.insert(guides, { id = "test-scroll2", title = "Test scroll 2", steps = steps })
     local done: { [number]: boolean } = {}
     for i = 1, 49 do done[i] = true end
-    db.progress["test-scroll2"] = { cur = 50, done = done, via = {} }
+    char().progress["test-scroll2"] = { cur = 50, done = done, via = {} }
     local f = _G.ClaudeGuideFrame
     f.scroll:SetVerticalScroll(0)
     -- the client hasn't laid the list out yet: no range, and any offset clamps to 0

@@ -525,6 +525,34 @@ def wow_guide() -> dict:
 
 
 @mcp.tool()
+def wow_claudeguide(character: str | None = None) -> dict:
+    """ClaudeGuide state of one character (default: the last one played): the guide it has open, its
+    current step, and its place in every guide it started. Each character has its own."""
+    key, _ = _char(character)
+    db = _acct_sv("ClaudeGuide.lua").get("ClaudeGuideDB") or {}
+    chars = db.get("chars") or {}
+    if key not in chars:
+        name = key.split("-")[0].lower()
+        key = next((k for k in chars if k.lower().split("-")[0] == name), key)
+    st = chars.get(key) or {}
+
+    def place(p):
+        parts = (p.get("key") or "").split("|", 3)
+        done = p.get("done") or {}
+        count = sum(1 for v in (done.values() if isinstance(done, dict) else done) if v)
+        return {"step": p.get("cur"), "stepText": parts[3] if len(parts) == 4 else None, "stepsBehind": count}
+
+    progress = {gid: place(p) for gid, p in (st.get("progress") or {}).items() if isinstance(p, dict)}
+    out = {"character": key, "currentGuide": st.get("current"),
+           "currentStep": progress.get(st.get("current") or ""), "guides": progress,
+           "note": "Read from ClaudeGuide's saved data; fresh as of the last /cb sync, /reload or logout."}
+    if db.get("legacy"):
+        out["sharedProgressWaiting"] = ("Progress saved before it was per character; the first character whose "
+                                        "level fits its open guide takes it at login.")
+    return out
+
+
+@mcp.tool()
 def wow_storage(character: str | None = None) -> dict:
     """Items and gold across all characters from Syndicator: bags, bank, mail, equipped, per character.
     Bank and mail only appear after visiting them in game."""

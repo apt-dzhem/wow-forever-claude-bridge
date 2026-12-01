@@ -1,5 +1,5 @@
 -- The guide being followed and moving through it.
-import db from "/db"
+import char from "/db"
 import findGuide, guides from "/guides/index"
 import nextInFolder from "/folders"
 import type Guide from "/types"
@@ -16,7 +16,7 @@ import after from "wowlua:timer"
 
 -- The open guide; nil when none is, or when it's a one-time guide that's finished (retired).
 export function current(): Guide?
-    local g = findGuide(db.current)
+    local g = findGuide(char().current)
     if g and retired(g) then return nil end
     return g
 end
@@ -129,7 +129,7 @@ export function advance()
                 -- a one-time guide is done for good: close it (and drop it from the lists, unless
                 -- it lives in a folder, where it stays with a tick)
                 if retired(g) then print(`removed |cffffd100{g.title}|r (one-time guide).`) end
-                db.current = nil
+                char().current = nil
                 window.render()
                 return
             end
@@ -267,7 +267,7 @@ export function select(id: string, quiet: boolean?)
         print(`no guide '{id}'. /cg list shows them.`)
         return
     end
-    db.current = g.id
+    char().current = g.id
     window.toggle(true)
     advance()
     enterStep(g)
@@ -278,7 +278,7 @@ end
 export function reset()
     local g = current()
     if not g or isChecklist(g) then return end
-    db.progress[g.id] = nil
+    char().progress[g.id] = nil
     print(`reset |cffffd100{g.title}|r.`)
     advance()
     enterStep(g)

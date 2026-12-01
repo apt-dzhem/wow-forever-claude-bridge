@@ -1,6 +1,6 @@
 import test, expect, beforeEach from "wowlua:test"
 import guides from "/guides/index"
-import db from "/db"
+import char from "/db"
 import * as app from "/app"
 import effective from "/nav"
 import stepDone, handedOver, guideProgress from "/progress"
@@ -13,7 +13,7 @@ local G: any = _G
 @beforeEach
 local function setup()
     fakeWorld()
-    db.progress = {}
+    char().progress = {}
     routed, asked = {}, {}
     G.MapzerothAPI = {
         RouteTo = function(points: any, name: any, options: any)
@@ -33,7 +33,7 @@ end
 local function travelHandedOver()
     app.select("blackmaw-handin", true)
     app.reset()
-    expect(db.progress["blackmaw-handin"].cur).toBe(2)       -- past the zeppelin: the Knight of Mourning
+    expect(char().progress["blackmaw-handin"].cur).toBe(2)       -- past the zeppelin: the Knight of Mourning
     expect(#routed).toBe(1)                                  -- another zone: routed by itself
     local p = routed[1].points
     expect(p.mapID).toBe(1420)
@@ -117,14 +117,14 @@ local function backOverTravel()
     app.select("test-mz-back", true)
     local g = app.current() :: any
     app.step(1)                              -- A done; the trip is Mapzeroth's: on to B
-    expect(db.progress["test-mz-back"].cur).toBe(4)
+    expect(char().progress["test-mz-back"].cur).toBe(4)
     -- the counts leave the trip out, as the list does: "Step 2 of 2", 1 of 2 done
     local done, total = guideProgress(g)
     expect(done).toBe(1)
     expect(total).toBe(2)
     expect(G.ClaudeGuideFrame.sub:GetText()).toBe("Step 2 of 2")
     app.step(-1)
-    expect(db.progress["test-mz-back"].cur).toBe(1)
+    expect(char().progress["test-mz-back"].cur).toBe(1)
     expect(effective(g)).toBe(1)
     table.remove(guides)
     G.MapzerothAPI = nil

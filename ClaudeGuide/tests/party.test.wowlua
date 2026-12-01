@@ -5,7 +5,7 @@ import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
 import type Guide from "/types"
-import db from "/db"
+import db, char from "/db"
 import * as app from "/app"
 import wanted from "/autoquest"
 import clientSync from "/sync"
@@ -44,7 +44,7 @@ end
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.compact = false
     db.lean = true
     db.autoQuest = "guide"

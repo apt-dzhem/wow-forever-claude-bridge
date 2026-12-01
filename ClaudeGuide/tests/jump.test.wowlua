@@ -1,6 +1,6 @@
 -- app.jumpTarget: where a later step that's already done puts the guide.
 import test, expect, beforeEach from "wowlua:test"
-import db from "/db"
+import char from "/db"
 import jumpTarget from "/app"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
@@ -11,7 +11,7 @@ local w: FakeWorld
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
 end
 
 local g: Guide = { id = "test-jump", title = "Test jump", steps = {
