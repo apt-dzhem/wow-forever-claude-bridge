@@ -1,8 +1,8 @@
 -- GENERATED from the guides in src/guides and the game data of Forever's addons (QuestieDB, ForeverClassGuide):
 -- don't edit by hand, regenerate it.
 
--- The route's HUBs and CITYs (types.Place). Coordinates are Forever's own map percent (the guides' Era
--- coordinates on Mulgore and the Eastern Plaguelands are converted). `radius` is plain map percent:
+-- The route's HUBs and CITYs (types.Place). Coordinates are Forever's own map percent, as in the guides.
+-- `radius` is plain map percent:
 -- sqrt(dx^2 + dy^2) on the map's own numbers covers every NPC of the place (sized in yards, + 15 yd).
 -- Services: QuestieDB (Forever) NPCs friendly to the Horde: the innkeeper nearest the centre, the rest nearest
 -- that innkeeper; `vendor` sells the most of the vendor food and drink in consumables.wowlua. A city with a
@@ -123,7 +123,7 @@ export const places: Place[] = {
       },
     },
     { id = "bloodhoof-village", name = "Bloodhoof Village", kind = "hub",
-      map = 1412, x = 46.63, y = 62.43, radius = 5.27, subzone = "Bloodhoof Village",
+      map = 1412, x = 46.63, y = 63.43, radius = 4.18, subzone = "Bloodhoof Village",
       inn = { name = "Innkeeper Kauth", x = 45.93, y = 64.16 },
       vendor = { name = "Innkeeper Kauth", x = 45.93, y = 64.16 },
       repair = { name = "Harant Ironbrace", x = 45.32, y = 62.19 },
@@ -174,7 +174,7 @@ export const places: Place[] = {
       },
     },
     { id = "camp-narache", name = "Camp Narache", kind = "hub",
-      map = 1412, x = 44.36, y = 77.11, radius = 1.07, subzone = "Camp Narache",
+      map = 1412, x = 44.35, y = 77.11, radius = 1, subzone = "Camp Narache",
       vendor = { name = "Moodan Sungrain", x = 44.28, y = 78.2 },
       repair = { name = "Varia Hardhide", x = 43.86, y = 77.65 },
       trainers = {
@@ -258,7 +258,7 @@ export const places: Place[] = {
       mailbox = { name = "Mailbox", x = 3.83, y = 47.3 },
     },
     { id = "lights-hope-chapel", name = "Light's Hope Chapel", kind = "hub",
-      map = 1423, x = 70.92, y = 50.65, radius = 3.82, subzone = "Light's Hope Chapel",
+      map = 1423, x = 70.92, y = 50.65, radius = 3.76, subzone = "Light's Hope Chapel",
       inn = { name = "Jessica Chambers", x = 71.8, y = 48.52 },
       flight = { name = "Georgia", x = 70.53, y = 47.55 },
       vendor = { name = "Jessica Chambers", x = 71.8, y = 48.52 },
@@ -334,7 +334,7 @@ export const places: Place[] = {
       mailbox = { name = "Mailbox", x = 24.79, y = 68.76 },
     },
     { id = "shendar-village", name = "Shen'dar Village", kind = "hub",
-      map = 2521, x = 43.66, y = 44.73, radius = 2.55, subzone = "Shen'dar Village",
+      map = 2521, x = 43.67, y = 44.73, radius = 2.55, subzone = "Shen'dar Village",
       inn = { name = "Coriella Calmbreeze", x = 43.01, y = 43.23 },
       vendor = { name = "Coriella Calmbreeze", x = 43.01, y = 43.23 },
       repair = { name = "Indari Sunseam", x = 44.68, y = 44.52 },
