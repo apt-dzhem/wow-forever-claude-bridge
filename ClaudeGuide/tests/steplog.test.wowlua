@@ -61,7 +61,7 @@ local function together()
           text = "Justice: Thief", targets = { "Thief" }, group = "g" },
         { kind = "do", item = 9202, count = 5, map = 2652, x = 50, y = 50, text = "Collect 5 Water Pouches",
           group = "g" },
-        { kind = "do", item = 9203, count = 7, text = "Collect 7 Red Crystals", group = "g" },
+        { kind = "do", quest = 9201, item = 9203, count = 7, text = "Collect 7 Red Crystals", group = "g" },
         { kind = "do", text = "end" },
     } })
     w.onQuest[9201] = true
@@ -93,6 +93,7 @@ local function together()
     expect(minis[1]).never.toContain("Bandit slain")   -- only its own objective
     expect(minis[2]).toContain("4 STEP 4")
     expect(minis[2]).toContain("2/7")
+    expect(minis[2]).never.toContain("slain")          -- its bag count, not the quest's objectives
     expect(win.minis[1]:GetTop()).toBeLessThan(card:GetBottom())   -- stacked under it
     -- every current step is highlighted in the list, the done one isn't
     expect(win.rows[1].bar).toBeShown()
