@@ -535,6 +535,9 @@ def wow_claudeguide(character: str | None = None) -> dict:
         name = key.split("-")[0].lower()
         key = next((k for k in chars if k.lower().split("-")[0] == name), key)
     st = chars.get(key) or {}
+    shared = not chars and db.get("progress")    # saved by ClaudeGuide before 0.4: one progress for all
+    if shared:
+        st = {"current": db.get("current"), "progress": db.get("progress")}
 
     def place(p):
         parts = (p.get("key") or "").split("|", 3)
@@ -546,6 +549,9 @@ def wow_claudeguide(character: str | None = None) -> dict:
     out = {"character": key, "currentGuide": st.get("current"),
            "currentStep": progress.get(st.get("current") or ""), "guides": progress,
            "note": "Read from ClaudeGuide's saved data; fresh as of the last /cb sync, /reload or logout."}
+    if shared:
+        out["sharedProgress"] = ("Saved by ClaudeGuide before 0.4: every character shared this progress. "
+                                 "It becomes per character at the next login or /reload with 0.4.")
     if db.get("legacy"):
         out["sharedProgressWaiting"] = ("Progress saved before it was per character; the first character whose "
                                         "level fits its open guide takes it at login.")
