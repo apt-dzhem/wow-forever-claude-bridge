@@ -126,8 +126,9 @@ local function partLine(s: Step, part: StepPart): string
     return `{WAIT}{part.text}{xp}{opt and `  |cff8890a0({opt})|r` or ""}`
 end
 
--- the step's quest objectives (the step's own highlighted; with `own`, only that one) and its bag
--- count, as lines; a step with parts first lists each hand-in and accept at the NPC (ticked once done)
+-- the step's quest objectives (the step's own highlighted; with `own`, only that one, and none for a
+-- step that counts its item in the bags) and its bag count, as lines; a step with parts first lists
+-- each hand-in and accept at the NPC (ticked once done)
 export function objectiveSpecs(s: Step, own: boolean?): LineSpec[]
     local out: LineSpec[] = {}
     for _, part in ipairs(s.parts ?? {}) do
@@ -135,7 +136,7 @@ export function objectiveSpecs(s: Step, own: boolean?): LineSpec[]
             out[#out + 1] = { text = partLine(s, part), quest = part.quest, ref = part.quest }
         end
     end
-    if s.quest and s.kind ~= "accept" and onQuest(s.quest) then
+    if s.quest and s.kind ~= "accept" and onQuest(s.quest) and not (own and s.item and not s.obj) then
         for k, line in ipairs(objectiveLines(s.quest, s.obj)) do
             if not (own and s.obj and k ~= s.obj) then out[#out + 1] = { text = line, quest = s.quest } end
         end
