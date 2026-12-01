@@ -1,6 +1,7 @@
 -- Startup and quest events.
 import db, isLoaded, char from "/db"
 import type BlockedAction from "/db"
+import type Guide from "/types"
 import guides from "/guides/index"
 import guideFits from "/conditions"
 import * as app from "/app"
@@ -18,6 +19,9 @@ import _ from "/commands"
 import _ from "/levelup"
 import _ from "/kills"
 
+-- More new guides than this at one login are an update (whole routes): announced in one line.
+const BULK = 3
+
 -- A fresh install: no guide was ever announced (or opened).
 local function freshInstall(): boolean
     return next(db.seen) == nil and char().current == nil
@@ -34,23 +38,39 @@ local function start()
         welcome.firstRun()
         return
     end
-    -- a guide added since last time opens by itself (a checklist waits for its zone)
-    local newest = nil
+    -- a guide added since last time opens by itself (a checklist waits for its zone); many at once
+    -- (an update that brings whole routes) are one line, and none of them takes over the window
+    local added: Guide[] = {}
     for _, g in ipairs(guides) do
         if not db.seen[g.id] then
             db.seen[g.id] = true
-            -- a guide for another level range is only announced (a 1-20 guide on a level 51)
-            local lvl = UnitLevel("player")
-            local inRange = lvl >= (g.minLevel ?? 0) and lvl <= (g.maxLevel ?? 999)
-            if not guideFits(g) then
-                -- another race's starting zone or class branch: nothing to say
-            elseif not inRange then
-                print(`new guide: |cffffd100{g.title}|r (levels {g.minLevel ?? 1}-{g.maxLevel ?? 60}): /cg {g.id}`)
-            elseif g.autoZone then
-                print(`new guide: |cffffd100{g.title}|r, opens by itself in {g.autoZone}.`)
-            else
-                newest = g
+            -- another race's starting zone or class branch: nothing to say
+            if guideFits(g) then added[#added + 1] = g end
+        end
+    end
+    if #added > BULK then
+        local folders: string[] = {}
+        local seenFolder: { [string]: boolean } = {}
+        for _, g in ipairs(added) do
+            local f = g.folder ?? "Quests"
+            if not seenFolder[f] then
+                seenFolder[f] = true
+                folders[#folders + 1] = f
             end
+        end
+        print(`{#added} new guides ({table.concat(folders, ", ")}): open the Guides menu to pick one.`)
+        added = {}
+    end
+    local newest = nil
+    local lvl = UnitLevel("player")
+    for _, g in ipairs(added) do
+        if lvl < (g.minLevel ?? 0) or lvl > (g.maxLevel ?? 999) then
+            -- for another level range: only announced (a 1-20 guide on a level 51)
+            print(`new guide: |cffffd100{g.title}|r (levels {g.minLevel ?? 1}-{g.maxLevel ?? 60}): /cg {g.id}`)
+        elseif g.autoZone then
+            print(`new guide: |cffffd100{g.title}|r, opens by itself in {g.autoZone}.`)
+        else
+            newest = g
         end
     end
     if newest then

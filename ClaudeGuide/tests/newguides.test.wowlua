@@ -5,6 +5,8 @@ import * as mock from "wowlua:mock"
 import db, char from "/db"
 import * as window from "/ui/window"
 import * as welcome from "/ui/welcome"
+import * as app from "/app"
+import guides from "/guides/index"
 
 @test("a guide added since the last login is announced, and opens when it's for this level")
 local function newGuides()
@@ -23,4 +25,33 @@ local function newGuides()
     expect(window.isShown()).toBe(true)
     expect(db.seen["brd-prep"]).toBe(true)
     expect(welcome.isShown()).toBe(false)
+end
+
+@test("many new guides at once (an update with whole routes): one line, and none takes over the window")
+local function bulk()
+    if mock.reloads() == 0 then
+        for _, id in ipairs({ "speed-1-20", "brd-prep", "lbrs-prep", "dme-prep", "st-prep", "scholo-prep" }) do
+            db.seen[id] = nil
+        end
+        char().current = nil
+        local w = welcome.frame() :: any
+        if w and w:IsShown() then mock.click(w.gotIt) end
+        mock.reloadUI()
+    end
+    local said = table.concat(mock.printed(), "\n")
+    expect(said).toContain("6 new guides (")
+    expect(said).toContain("open the Guides menu to pick one.")
+    expect(char().current).toBeNil()          -- Speed 1-20 is in range, but it came with five others
+end
+
+@test("a character whose open guide was taken over (Guide.replaces) gets the new one")
+local function replaced()
+    table.insert(guides, { id = "test-new-route", title = "New route", replaces = { "test-old-route" }, steps = {
+        { kind = "do", text = "one" },
+    } })
+    char().current = "test-old-route"
+    local g = app.current()
+    expect(g and g.id).toBe("test-new-route")
+    expect(char().current).toBe("test-new-route")
+    table.remove(guides)
 end

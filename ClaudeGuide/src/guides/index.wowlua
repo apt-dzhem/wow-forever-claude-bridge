@@ -53,10 +53,16 @@ export const guides: Guide[] = {
     palaCharger,
 }
 
+-- The guide with id `key`, or the one that took it over (Guide.replaces).
 export function findGuide(key: string?): Guide?
     if not key then return nil end
     for _, g in ipairs(guides) do
         if g.id == key then return g end
+    end
+    for _, g in ipairs(guides) do
+        for _, old in ipairs(g.replaces ?? {}) do
+            if old == key then return g end
+        end
     end
     return nil
 end
