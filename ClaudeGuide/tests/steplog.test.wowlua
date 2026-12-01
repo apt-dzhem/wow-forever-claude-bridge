@@ -6,7 +6,7 @@ import guides from "/guides/index"
 import char from "/db"
 import * as app from "/app"
 import progress from "/progress"
-import effective from "/nav"
+import effective, currentSteps from "/nav"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
@@ -303,6 +303,29 @@ local function activeCards()
     expect(progress(g).cur).toBe(1)          -- the guide keeps its place
     w.bags[9414] = 5                         -- done: back to the current step
     expect(effective(g)).toBe(1)
+    table.remove(guides)
+end
+
+@test("no card for work past a pickup still to do: the guide's pickups come first")
+local function stopsAtPickup()
+    table.insert(guides, { id = "test-pickups-first", title = "Pickups first", steps = {
+        { kind = "accept", quest = 9421, map = 2652, x = 50, y = 50, text = "Accept A", group = "hub" },
+        { kind = "accept", quest = 9422, map = 2652, x = 50, y = 51, text = "Accept B", group = "hub" },
+        { kind = "accept", quest = 9423, map = 2652, x = 51, y = 50, text = "Accept C" },
+        { kind = "complete", quest = 9424, obj = 1, map = 2652, x = 80, y = 80, text = "Pylon (already in the log)" },
+        { kind = "do", text = "end" },
+    } })
+    w.onQuest[9424] = true
+    w.objectives[9424] = { { text = "0/1 Pylon", finished = false } }
+    app.select("test-pickups-first", true)
+    local g = app.current() :: any
+    expect(currentSteps(g)).toEqual({ 1, 2 })          -- the hub's two pickups, not the pylon past C
+    w.onQuest[9421], w.onQuest[9422] = true, true
+    app.advance()
+    expect(currentSteps(g)).toEqual({ 3 })             -- still not: C comes first
+    w.onQuest[9423] = true
+    app.advance()
+    expect(currentSteps(g)).toEqual({ 4 })
     table.remove(guides)
 end
 
