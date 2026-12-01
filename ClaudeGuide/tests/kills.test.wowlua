@@ -176,7 +176,7 @@ local function slashOnCard()
     expect(killed(g, 2)).toBe(5)
     expect(killed(g, 1)).toBe(0)
     expect(effort()).toBe("|cffffffff5|r/10 kills")
-    mock.click(G.ClaudeGuideFrame.activeRows[1])   -- the Mire Lords become the main step
+    mock.click(G.ClaudeGuideFrame.minis[2])        -- the Mire Lords (under the Murlocs' card) become the main step
     mock.slash("/cg kills 3")
     expect(killed(g, 3)).toBe(3)
     expect(killed(g, 2)).toBe(5)

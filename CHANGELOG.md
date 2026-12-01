@@ -7,6 +7,9 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 ### ClaudeGuide
 
 - A step with several hand-ins and accepts at one NPC counts only what's left there, in its text and XP: a quest you handed in on an earlier visit no longer reads as one to accept.
+- Several current steps at once, the way RestedXP shows them: every unfinished step of an any-order group and every other step you can work on here gets its own card, in guide order, and all of them are highlighted in the step list. The main card keeps the arrow, name links and use-item button. The others are small cards: click one to make it the main card, or use its Skip/Done button. They replace the "At the same time" lines and the "Also active" rows.
+- The use-item button takes another current step's item when the main step has none.
+- Skip on a grouped step no longer skips the group's other items for the same quest: skipping one colour of crystal keeps the others.
 
 ## 0.3.0
 

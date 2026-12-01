@@ -59,10 +59,9 @@ export class LineList
         self.owner = owner
     end
 
-    -- The rows for `specs` from `y` down (6 px gap; another before the group's lines from
-    -- `firstTogether` on), the links' spots added to `spots`; rows not needed are hidden. Returns
-    -- the new y.
-    function draw(specs: LineSpec[], y: number, firstTogether: number, spots: ChipSpot[]): number
+    -- The rows for `specs` from `y` down (after a 6 px gap), the links' spots added to `spots`;
+    -- rows not needed are hidden. Returns the new y.
+    function draw(specs: LineSpec[], y: number, spots: ChipSpot[]): number
         local measure = measurer()
         for k, spec in ipairs(specs) do
             self.rows[k] = self.rows[k] ?? newRow(self.owner)
@@ -71,7 +70,7 @@ export class LineList
             row.quest = (spec.quest and not spec.link and onQuest(spec.quest)) and spec.quest or nil
             row.frame:EnableMouse(row.quest ~= nil)
             if not row.quest then row.hl:Hide() end
-            local gap = (k == 1 or k == firstTogether) and 6 or 0
+            local gap = k == 1 and 6 or 0
             row.frame:ClearAllPoints()
             row.frame:SetPoint("TOPLEFT", 12, -(y + gap))
             row.a:ClearAllPoints()

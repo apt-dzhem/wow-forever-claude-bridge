@@ -1,5 +1,5 @@
--- The step list under the card: a row per listed step (progress.listed), the current one
--- highlighted and kept in view. Right-click marks a step skipped or to do, or reports a problem
+-- The step list under the cards: a row per listed step (progress.listed), the current ones
+-- highlighted and the main one kept in view. Right-click marks a step skipped or to do, or reports a problem
 -- with it (ui/feedback).
 import type Guide, Step from "/types"
 import * as app from "/app"
@@ -123,16 +123,18 @@ export class StepList extends ScrollFrame
         self:HookScript("OnMouseWheel", function() self.wantScroll = nil end)
     end
 
-    -- A row for each listed step of `g` (`shown`), step `ei` highlighted and scrolled into view
-    -- (the guide's place, `curSlot`, when it isn't listed). Returns the list's height.
-    function show(g: Guide, shown: number[], ei: number, curSlot: number): number
+    -- A row for each listed step of `g` (`shown`), the `active` ones (the window's cards; step
+    -- `ei` without them) highlighted and step `ei` scrolled into view (the guide's place,
+    -- `curSlot`, when it isn't listed). Returns the list's height.
+    function show(g: Guide, shown: number[], ei: number, curSlot: number, active: { [number]: boolean }?): number
         local steps = g.steps ?? {}
         local log = progress(g).log ?? {}
         local slot = curSlot
         for k, i in ipairs(shown) do
             self.rows[k] = self.rows[k] ?? StepRow.new(self.child)
             local lg = log[i]
-            self.rows[k]:show(steps[i], stepDone(g, i), i == ei, i, k, lg ~= nil and lg.how == "skip")
+            local on = active and active[i] == true or i == ei
+            self.rows[k]:show(steps[i], stepDone(g, i), on, i, k, lg ~= nil and lg.how == "skip")
             if i == ei then slot = k end
         end
         local total = #shown

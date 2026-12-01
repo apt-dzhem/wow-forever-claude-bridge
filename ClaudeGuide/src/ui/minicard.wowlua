@@ -1,0 +1,117 @@
+-- A current step besides the main one, as a small card in the window's stack (nav.currentSteps):
+-- its number, kind and distance, its text and its live objectives, the way RestedXP shows every
+-- step you're on at once. A click makes it the main step (app.focus: the arrow, the use-item button
+-- and the target links follow it; the guide keeps its place). Its button ticks it off.
+import type Guide from "/types"
+import * as app from "/app"
+import progress, tracked, stepText from "/progress"
+import heading from "/nav"
+import counting from "/kills"
+import itemIcon from "/quest"
+import stepQuest from "/questinfo"
+import KINDS, FlatButton, setStepIcon, cardChrome, stepTip, TEXT_W from "./style"
+import stepEffort, objectiveSpecs from "./cardtext"
+import LineList from "./linelist"
+import type LineRow from "./linelist"
+import type ChipSpot from "./targetbtn"
+import linkQuests, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
+
+export class MiniCard extends Button
+    index: number = 0
+    accent: Texture
+    icon: Texture
+    kind: FontString
+    item: Texture               -- the item the step uses (the main card's use button has it
+                                -- when the main step has none)
+    text: FontString
+    effort: FontString
+    lineList: LineList          -- the step's own objectives and bag count
+    lineRows: LineRow[]
+    doneButton: FlatButton      -- Skip / Done, top right
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self.accent = cardChrome(self)
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetSize(12, 12)
+        self.icon:SetPoint("TOPLEFT", 12, -8)
+        self.kind = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.kind:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        self.doneButton = FlatButton.new(self, "Skip", 40, 16)
+        self.doneButton:SetPoint("TOPRIGHT", -8, -5)
+        self.doneButton:SetScript("OnClick", function() app.finishStep(self.index) end)
+        self.item = self:CreateTexture(nil, "ARTWORK")
+        self.item:SetSize(14, 14)
+        self.item:SetPoint("RIGHT", self.doneButton, "LEFT", -6, 0)
+        self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        self.text:SetPoint("TOPLEFT", 12, -24)
+        self.text:SetWidth(TEXT_W)
+        self.text:SetJustifyH("LEFT")
+        self.text:SetWordWrap(true)
+        self.effort = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.effort:SetWidth(TEXT_W)
+        self.effort:SetJustifyH("LEFT")
+        self.effort:SetTextColor(0.69, 0.72, 0.78)
+        self.lineList = LineList.new(self)
+        self.lineRows = self.lineList.rows
+        local hl = self:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetPoint("TOPLEFT", 1, -1)
+        hl:SetPoint("BOTTOMRIGHT", -1, 1)
+        hl:SetColorTexture(1, 1, 1, 0.04)
+        enableLinks(self)                -- quest names in the text open the quest
+    end
+
+    -- Step `i` of `g` (STEP `num` in the list). Returns the card's height.
+    function show(g: Guide, i: number, num: number): number
+        local s = (g.steps ?? {})[i]
+        self.index = i
+        local k = KINDS[s.kind]
+        self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 0.6)
+        setStepIcon(self.icon, s)
+        local d = heading(s)
+        local far = d and `  ·  |cff8890a0{math.floor(d)} yd|r` or ""
+        self.kind:SetText(`STEP {num}  ·  {k.label}{far}`)
+        self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
+        self.doneButton.label:SetText(tracked(s) and "Skip" or "Done")
+        self.item:SetShown(s.useItem ~= nil)
+        if s.useItem then self.item:SetTexture(itemIcon(s.useItem)) end
+        self.text:SetText(linkQuests(stepText(s), g, stepQuest(s)))
+        local y = 24 + self.text:GetStringHeight()
+        local n = counting(s) and ((progress(g).kills ?? {})[i] ?? 0) or 0
+        local effort = stepEffort(s, (counting(s) and (s.kills ~= nil or n > 0)) and n or nil)
+        self.effort:SetShown(effort ~= nil)
+        if effort then
+            self.effort:ClearAllPoints()
+            self.effort:SetPoint("TOPLEFT", 12, -(y + 3))
+            self.effort:SetText(effort)
+            y += 3 + self.effort:GetStringHeight()
+        end
+        local spots: ChipSpot[] = {}     -- no name links here: the main card has them
+        y = self.lineList:draw(objectiveSpecs(s, true), y, spots)
+        local h = y + 8
+        self:SetHeight(h)
+        self:Show()
+        return h
+    end
+
+    -- on a quest's name: open the quest; elsewhere: make the step the main one
+    @script("OnClick")
+    function clicked()
+        local q = hoveredQuest(self)
+        if q then return openLinked(q) end
+        app.focus(self.index)
+    end
+
+    @script("OnEnter")
+    function tip()
+        local g = app.current()
+        local s = g and (g.steps ?? {})[self.index]
+        if not s then return end
+        stepTip(self, s, "Click: make this the main step, for the arrow and target links.")
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end

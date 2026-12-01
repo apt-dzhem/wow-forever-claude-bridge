@@ -234,7 +234,9 @@ Common uses:
 
 ## Any-order groups
 
-Give neighbouring steps the same `group` when they can be done in any order ("kill at A and collect at B"). The card shows the nearest unfinished one with the others under "At the same time", and the arrow points at the nearest. Skip on a grouped step also skips the group's other steps for the same quest and objective.
+Give neighbouring steps the same `group` when they can be done in any order ("kill at A and collect at B", "collect these four crystals and open that pack as you quest"). Every unfinished step of the group gets its own card at the same time. The nearest one is the main card, which the arrow points at; with no places, the first one still to do. Skip on the main card also skips the group's other steps for the same quest and objective.
+
+Give a step a place only when it happens there. A step done anywhere, such as opening a container in your bags, has no `map`, `x` or `y`, so the arrow doesn't lead to the turn-in by mistake.
 
 ## Buttons: targets, useItem and buy
 
