@@ -9,6 +9,7 @@ import progress, guideProgress from "/progress"
 import target, effective from "/nav"
 import destination from "/route"
 import applies, holds from "/conditions"
+import nextInFolder from "/folders"
 import wanted from "/autoquest"
 import remind, newVisit from "/reminders"
 import tick from "/tick"
@@ -113,6 +114,48 @@ end
 -- ---------------------------------------------------------------------------
 -- each Cond field
 -- ---------------------------------------------------------------------------
+
+-- ---------------------------------------------------------------------------
+-- races
+-- ---------------------------------------------------------------------------
+
+local function racial(race: string)
+    mock.setPlayer({ class = "SHAMAN", level = 5, race = race })
+end
+
+@test("races: a step or part for some races only, Undead meaning Scourge")
+local function raceFilter()
+    racial("Orc")
+    expect(applies({ races = { "Orc", "Troll" } })).toBe(true)
+    expect(applies({ races = { "Tauren" } })).toBe(false)
+    expect(applies({ races = { "tauren", "ORC" } })).toBe(true)
+    racial("Scourge")
+    expect(applies({ races = { "Undead" } })).toBe(true)
+    racial("Tauren")
+    local g = open({ id = "cond-race", title = "Race test", steps = {
+        { kind = "do", text = "Everyone" },
+        { kind = "do", text = "Orcs only", races = { "Orc" } },
+        { kind = "do", text = "Tauren only", races = { "Tauren" } },
+    } })
+    app.step(1)
+    expect(shown(g)).toBe("Tauren only")
+    expect(total(g)).toBe(2)
+end
+
+@test("races: a guide for another race is never its folder's next guide")
+local function raceNext()
+    racial("Tauren")
+    local a: Guide = { id = "cond-start-a", title = "Start", folder = "cond-folder", steps = { { kind = "do", text = "A" } } }
+    local orc: Guide = { id = "cond-start-orc", title = "Orc start", folder = "cond-folder", races = { "Orc", "Troll" },
+                         steps = { { kind = "do", text = "Durotar" } } }
+    local b: Guide = { id = "cond-start-b", title = "Common", folder = "cond-folder", steps = { { kind = "do", text = "B" } } }
+    table.insert(guides, a)
+    table.insert(guides, orc)
+    table.insert(guides, b)
+    expect(nextInFolder(guides, a)).toBe(b)
+    racial("Orc")
+    expect(nextInFolder(guides, a)).toBe(orc)
+end
 
 @test("onlyIf.onQuest: every listed quest is in the log")
 local function condOnQuest()
