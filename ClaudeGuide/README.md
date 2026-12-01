@@ -72,6 +72,15 @@ The bottom row of the card shows only what the step needs:
 | Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
 
+### Hubs and cities
+
+When the step on the card is at a HUB (a place the route keeps coming back to for pickups and hand-ins, like the Crossroads) or a CITY (a bank and an Auction House), a banner shows over the cards:
+
+- The badge (HUB or CITY), the place's name, and icons for what's there: innkeeper, flight master, food and drink, repair, bank, Auction House, mailbox. Hover an icon for the NPC.
+- Which visit this is ("Visit 2 of 4 in this guide"), how often the route comes back (this guide and the next two of its folder), and the pickups and hand-ins of this visit.
+- Advice: bind your hearthstone here when the route comes back at least twice more and it isn't bound here yet; sell your junk when your bags are nearly full; repair when your gear is below 40%; the food and drink for your level to top up at the place's vendor.
+- **Buyables**: in a city it opens by itself at the start of each visit when there's something to buy, and it also lists what the next two guides can use from the Auction House.
+
 ### Pace
 
 ClaudeGuide records your pace: every minute you play with a guide open, the XP it brought (kills, quests, other such as exploration) and what you mostly did. A minute without XP is downtime, marked by what you were doing instead: a flight, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. When a guide is finished, its pace is locked as history.
