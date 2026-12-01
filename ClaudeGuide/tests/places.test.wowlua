@@ -1,0 +1,84 @@
+-- The generated place and consumable data (places.wowlua, consumables.wowlua): shape checks, so a
+-- regenerated file that breaks the in-game side fails here first.
+import test, expect from "wowlua:test"
+import places from "/places"
+import consumables from "/consumables"
+import type Service from "/types"
+
+const CLASS_FILES: { [string]: boolean } = {
+    WARRIOR = true, PALADIN = true, HUNTER = true, ROGUE = true, PRIEST = true,
+    SHAMAN = true, MAGE = true, WARLOCK = true, DRUID = true,
+}
+
+local function onMap(s: Service?)
+    if not s then return end
+    expect(#s.name > 0).toBe(true)
+    expect(s.x >= 0 and s.x <= 100).toBe(true)
+    expect(s.y >= 0 and s.y <= 100).toBe(true)
+end
+
+@test("every place has a unique id, a name, a kind and a spot with a radius")
+local function shape()
+    expect(#places > 0).toBe(true)
+    local seen: { [string]: boolean } = {}
+    for _, p in ipairs(places) do
+        expect(seen[p.id]).toBe(nil)
+        seen[p.id] = true
+        expect(#p.name > 0).toBe(true)
+        expect(p.kind == "hub" or p.kind == "city").toBe(true)
+        expect(p.map > 0).toBe(true)
+        expect(p.x >= 0 and p.x <= 100).toBe(true)
+        expect(p.y >= 0 and p.y <= 100).toBe(true)
+        expect(p.radius > 0).toBe(true)
+    end
+end
+
+@test("every city has a bank and an auction house; services sit on the map")
+local function services()
+    for _, p in ipairs(places) do
+        if p.kind == "city" then
+            expect(p.bank ~= nil).toBe(true)
+            expect(p.auction ~= nil).toBe(true)
+        end
+        onMap(p.inn)
+        onMap(p.flight)
+        onMap(p.vendor)
+        onMap(p.repair)
+        onMap(p.bank)
+        onMap(p.auction)
+        onMap(p.mailbox)
+        for cls, t in pairs(p.trainers ?? {}) do
+            expect(CLASS_FILES[cls]).toBe(true)
+            onMap(t)
+        end
+    end
+end
+
+@test("the Crossroads is a hub with its innkeeper; Orgrimmar is a city")
+local function known()
+    local byId: { [string]: any } = {}
+    for _, p in ipairs(places) do byId[p.id] = p end
+    expect(byId["crossroads"].kind).toBe("hub")
+    expect(byId["crossroads"].subzone).toBe("The Crossroads")
+    expect(byId["crossroads"].inn.name).toBe("Innkeeper Boorand Plainswind")
+    expect(byId["orgrimmar"].kind).toBe("city")
+end
+
+@test("consumables have an item, a kind and a sane level range")
+local function food()
+    expect(#consumables > 0).toBe(true)
+    local kinds: { [string]: boolean } = { food = true, drink = true, xpfood = true, camp = true, fuel = true, other = true }
+    local seen: { [number]: boolean } = {}
+    for _, c in ipairs(consumables) do
+        expect(c.item > 0).toBe(true)
+        expect(seen[c.item]).toBe(nil)
+        seen[c.item] = true
+        expect(kinds[c.kind]).toBe(true)
+        if c.minLevel and c.maxLevel then
+            expect(c.minLevel <= c.maxLevel).toBe(true)
+        end
+        if c.kind == "xpfood" then
+            expect((c.minLevel ?? 0) <= 45).toBe(true)
+        end
+    end
+end
