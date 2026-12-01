@@ -40,7 +40,7 @@ local function journalQuests(): { [number]: number }
 end
 
 -- a field of QuestieDB's quest table (the QuestieDB addon), or nil without it
-local function questie(q: number, key: string): any
+export function questie(q: number, key: string): any
     local lib = (_G :: any).LibQuestieDB
     local qdb = lib and lib.Quest
     if not (qdb and qdb.Get) then return nil end
