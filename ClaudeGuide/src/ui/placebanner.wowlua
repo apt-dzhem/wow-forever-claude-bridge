@@ -5,7 +5,8 @@
 -- supplies (and, in a city, what the next guides can use from the Auction House).
 import type Guide, Place, Service from "/types"
 import type VisitInfo from "/hub"
-import hearthAdvice, vendorAdvice, supplies from "/hub"
+import hearthAdvice, vendorAdvice, supplies, bankAdvice from "/hub"
+import type Keep from "/hub"
 import itemName from "/quest"
 import Flat, FlatButton, TEXT_W from "./style"
 
@@ -123,7 +124,14 @@ export class PlaceBanner extends Frame
             end
         end
         self.name:SetPoint("RIGHT", self, "RIGHT", -(12 + n * 19), 0)
-        local back = info.ahead > 0 and ` · back {info.ahead}× more on the route` or " · last visit on the route"
+        local back: string
+        if info.laterInGuide + info.laterOnRoute == 0 then
+            back = " · last visit on the route"
+        elseif info.laterOnRoute == 0 then
+            back = ` · back {info.laterInGuide}× more in it`
+        else
+            back = ` · back {info.laterInGuide}× more in it, {info.laterOnRoute}× in later guides`
+        end
         local work: string[] = {}
         if info.pickups > 0 then work[#work + 1] = `{info.pickups} {info.pickups == 1 and "pickup" or "pickups"}` end
         if info.handins > 0 then work[#work + 1] = `{info.handins} {info.handins == 1 and "hand-in" or "hand-ins"}` end
@@ -141,6 +149,20 @@ export class PlaceBanner extends Frame
             for _, s in ipairs(need) do items[#items + 1] = `{s.want - s.have} {itemName(s.item.item, s.item.name)}` end
             local at = p.vendor and ` at {p.vendor.name}` or ""
             lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Food:12:12|t Top up{at}: {table.concat(items, ", ")}`
+        end
+        if city and p.bank then
+            local keep, bank = bankAdvice(g, info.visit.last, 4)
+            local function names(list: Keep[]): string
+                local items: string[] = {}
+                for _, k in ipairs(list) do items[#items + 1] = `{k.have} {itemName(k.item)} ({k.guide.title})` end
+                return table.concat(items, ", ")
+            end
+            if #bank > 0 then
+                lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Banker:12:12|t Bank (not needed before your next bank): {names(bank)}`
+            end
+            if #keep > 0 then
+                lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Banker:12:12|t Keep in your bags (needed before your next bank): {names(keep)}`
+            end
         end
         for k, line in ipairs(lines) do
             local fs = self.advice[k]

@@ -6,8 +6,7 @@
 import type Guide, Step, Place, Consumable from "/types"
 import places from "/places"
 import consumables from "/consumables"
-import guides from "/guides/index"
-import nextInFolder from "/folders"
+import guidesAfter, eachAhead from "/guidegroup"
 import stepDone from "/progress"
 import applies from "/conditions"
 import itemCount from "/quest"
@@ -78,7 +77,9 @@ export interface VisitInfo
     visit: Visit
     number: number               -- the k-th visit to this place in the guide
     inGuide: number              -- visits to it in the guide
-    ahead: number                -- visits to it still ahead: the rest of this guide and the next two of its folder
+    laterInGuide: number         -- visits to it after this one, in this guide
+    laterOnRoute: number         -- in the later guides of its group (the rest of the route)
+    soon: number                 -- after this one, in this guide and the next one: what the hearthstone weighs
     pickups: number              -- still to do on this visit (applying to the character)
     handins: number
 end
@@ -110,24 +111,26 @@ end
 export function visitInfo(g: Guide, i: number): VisitInfo?
     local v = visitAt(g, i)
     if not v then return nil end
-    local number, inGuide, ahead = 0, 0, 0
+    local number, inGuide, laterInGuide, laterOnRoute, soon = 0, 0, 0, 0, 0
     for _, w in ipairs(visits(g)) do
         if w.place == v.place then
             inGuide += 1
             if w.first <= v.first then number = inGuide end
-            if w.first > v.last then ahead += 1 end
+            if w.first > v.last then laterInGuide += 1 end
         end
     end
-    local nxt = nextInFolder(guides, g)
-    for _ = 1, 2 do
-        if not nxt then break end
-        for _, w in ipairs(visits(nxt)) do
-            if w.place == v.place then ahead += 1 end
+    soon = laterInGuide
+    for k, o in ipairs(guidesAfter(g)) do
+        for _, w in ipairs(visits(o)) do
+            if w.place == v.place then
+                laterOnRoute += 1
+                if k == 1 then soon += 1 end
+            end
         end
-        nxt = nextInFolder(guides, nxt)
     end
     local accepts, turnins = countVisit(g, v)
-    return { visit = v, number = number, inGuide = inGuide, ahead = ahead, pickups = accepts, handins = turnins }
+    return { visit = v, number = number, inGuide = inGuide, laterInGuide = laterInGuide,
+             laterOnRoute = laterOnRoute, soon = soon, pickups = accepts, handins = turnins }
 end
 
 -- ---------------------------------------------------------------------------
@@ -158,11 +161,38 @@ local function guideBinds(g: Guide, v: Visit): boolean
 end
 
 -- "Bind your hearthstone here": the place has an innkeeper, it isn't the bind spot already, the
--- guide doesn't bind here itself, and the route comes back at least twice more
+-- guide doesn't bind here itself, and the route comes back at least twice soon (the rest of this
+-- guide and the next one)
 export function hearthAdvice(g: Guide, info: VisitInfo): string?
     local p = info.visit.place
-    if not p.inn or boundHere(p) or guideBinds(g, info.visit) or info.ahead < 2 then return nil end
-    return `Bind your hearthstone here at {p.inn.name}: the route comes back {info.ahead} more times.`
+    if not p.inn or boundHere(p) or guideBinds(g, info.visit) or info.soon < 2 then return nil end
+    return `Bind your hearthstone here at {p.inn.name}: the route comes back {info.soon} more times soon.`
+end
+
+-- Items in your bags a later step of the route needs (collect and buy steps): keep them, or bank
+-- them in a city. Each with the guide that needs it first; at most `max`.
+export interface Keep
+    item: number
+    have: number
+    need: number
+    guide: Guide
+end
+
+export function keepForLater(g: Guide, i: number, max: number): Keep[]
+    local out: Keep[] = {}
+    local listed: { [number]: boolean } = {}
+    eachAhead(g, i + 1, function(o: Guide, _j: number, s: Step): boolean?
+        local id = s.item
+        if id and s.useItem ~= id and not listed[id] and applies(s) then
+            local have = itemCount(id)
+            if have > 0 then
+                listed[id] = true
+                out[#out + 1] = { item = id, have = have, need = s.count ?? 1, guide = o }
+            end
+        end
+        return #out >= max
+    end)
+    return out
 end
 
 const FREE_SLOTS = 6
@@ -222,4 +252,62 @@ export function supplies(p: Place?): Supply[]
         end
     end
     return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Until the next city: what to buy and what to bank
+-- ---------------------------------------------------------------------------
+
+-- A stretch of the route: steps `from`..`to` of `guide`.
+export interface Span
+    guide: Guide
+    from: number
+    to: number
+end
+
+-- The route from the end of the visit step `i` of `g` belongs to, up to the next visit to a place
+-- with `service` ("auction", "bank"): the stretch you have to manage with what you carry. To the
+-- route's end when there's none.
+export function untilNext(g: Guide, i: number, service: string): Span[]
+    local v = visitAt(g, i)
+    local start = v and v.last + 1 or i
+    local out: Span[] = {}
+    local open: Span? = nil
+    eachAhead(g, start, function(o: Guide, j: number, st: Step): boolean?
+        local p = placeOf(st)
+        if p and (p :: any)[service] ~= nil and not (o == g and v and p == v.place and j <= v.last) then
+            return true                                     -- the next one: the stretch ends here
+        end
+        if open and open.guide == o then
+            open.to = j
+        else
+            open = { guide = o, from = j, to = j }
+            out[#out + 1] = open :: Span
+        end
+        return false
+    end)
+    return out
+end
+
+-- Items in your bags a later step of the route needs: `keep` the ones the route needs before the
+-- next bank (they stay in the bags), `bank` the ones it only needs after it. At most `max` of each.
+export function bankAdvice(g: Guide, i: number, max: number): (Keep[], Keep[])
+    local keep: Keep[] = {}
+    local bank: Keep[] = {}
+    local soon: { [number]: boolean } = {}
+    for _, span in ipairs(untilNext(g, i, "bank")) do
+        local steps = span.guide.steps ?? {}
+        for j = span.from, span.to do
+            local id = steps[j].item
+            if id then soon[id] = true end
+        end
+    end
+    for _, k in ipairs(keepForLater(g, i, 2 * max)) do
+        if soon[k.item] then
+            if #keep < max then keep[#keep + 1] = k end
+        elseif #bank < max then
+            bank[#bank + 1] = k
+        end
+    end
+    return keep, bank
 end
