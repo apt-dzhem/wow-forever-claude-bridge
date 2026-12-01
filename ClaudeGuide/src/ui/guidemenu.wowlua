@@ -1,6 +1,6 @@
 -- The Guides menu beside the window: every guide with its progress, folders that expand in place
 -- (db.openFolders remembers which), Reset for the open guide, the welcome screen and feedback.
-import db from "/db"
+import db, char from "/db"
 import type Guide from "/types"
 import * as app from "/app"
 import guides from "/guides/index"
@@ -69,7 +69,7 @@ export class GuideMenu extends Frame
         end
         local function addGuide(g: Guide, depth: number)
             local done, total = guideProgress(g)
-            local mark = db.current == g.id and "|cff59c7ff> |r" or "   "
+            local mark = char().current == g.id and "|cff59c7ff> |r" or "   "
             if g.folder and finished(g) then
                 add(`{mark}{CHECK}|cff59d97f{g.title}|r`, function() app.select(g.id) end, depth)
             else

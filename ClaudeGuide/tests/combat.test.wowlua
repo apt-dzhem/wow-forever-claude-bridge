@@ -3,7 +3,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
-import db from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import targetMacro from "/ui/targetbtn"
 import fakeWorld from "./helpers"
@@ -15,7 +15,7 @@ local G: any = _G
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.compact = false
 end
 

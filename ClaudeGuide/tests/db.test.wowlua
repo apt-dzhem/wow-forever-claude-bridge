@@ -1,7 +1,10 @@
 -- ClaudeGuideDB from before versioning (the plain-Lua addon) is migrated when it loads.
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
-import db from "/db"
+import db, char from "/db"
+import claim from "/legacy"
+import * as app from "/app"
+import progress from "/progress"
 
 @test("saved data from before versioning gets named positions and complete progress at load")
 local function unversioned()
@@ -16,9 +19,56 @@ local function unversioned()
     end
     expect(db.pos).toEqual({ point = "TOPLEFT", rel = "BOTTOMLEFT", x = 100, y = 500 })
     expect(db.arrowPos).toEqual({ point = "TOP", rel = "TOP", x = 0, y = -110 })
-    expect(db.progress.old.cur).toBe(3)
-    expect(db.progress.old.done).toEqual({})
-    expect(db.progress.old.via).toEqual({})
+    expect(char().progress.old.cur).toBe(3)     -- shared before: the first character takes it
+    expect(char().progress.old.done).toEqual({})
+    expect(char().progress.old.via).toEqual({})
+    expect(db.legacy).toBeNil()
     expect(db.welcomed).toBe(0)
     expect(mock.errors()).toEqual({})
+end
+
+@test("shared progress waits for a character whose level fits its open guide; the open guide is placed again")
+local function perCharacter()
+    local function shared(): any
+        return { current = "speed-20-35", progress = {
+            ["speed-20-35"] = { cur = 9, done = { true }, via = {} },
+            ["speed-1-20"] = { cur = 40, done = {}, via = {} },
+        } }
+    end
+    db.chars = {}
+    db.legacy = shared()
+    mock.setPlayer({ level = 5 })            -- an alt far below the open guide: not its progress
+    claim()
+    expect(db.legacy).never.toBeNil()
+    expect(char().current).toBeNil()
+    expect(next(char().progress)).toBeNil()
+    db.chars = {}                            -- a character of level 25: it takes all of it
+    mock.setPlayer({ level = 25 })
+    claim()
+    expect(db.legacy).toBeNil()
+    expect(char().current).toBe("speed-20-35")
+    expect(char().progress["speed-1-20"].cur).toBe(40)
+    expect(char().progress["speed-20-35"]).toBeNil()   -- placed again from its quest log
+    db.legacy = shared()                     -- a character with progress of its own keeps it
+    claim()
+    expect(db.legacy).never.toBeNil()
+    db.legacy = nil
+end
+
+@test("each character has its own open guide and place in it")
+local function twoCharacters()
+    db.pos, db.arrowPos = nil, nil            -- the first test's old-format positions, in this pass
+    mock.setPlayer({ name = "Main", level = 25 })
+    app.select("speed-20-35", true)
+    local g = app.current() :: any
+    progress(g).cur = 7
+    mock.setPlayer({ name = "Alt", level = 5 })
+    expect(char().current).toBeNil()          -- the alt hasn't opened a guide
+    expect(app.current()).toBeNil()
+    app.select("speed-20-35", true)
+    expect(progress(g).cur).never.toBe(7)     -- its own place
+    mock.setPlayer({ name = "Main", level = 25 })
+    expect(char().current).toBe("speed-20-35")
+    expect(progress(g).cur).toBe(7)
+    expect(db.chars["Main-" .. GetRealmName()]).never.toBeNil()
 end

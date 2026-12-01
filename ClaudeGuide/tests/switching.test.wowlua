@@ -2,7 +2,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
-import db from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
@@ -13,7 +13,7 @@ local G: any = _G
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     db.compact = false
 end
 
@@ -54,7 +54,7 @@ end
 @test("a step card's name links and small cards go away when no guide is open")
 local function toNothing()
     openActive()
-    db.current = nil                         -- as when a one-time guide is finished
+    char().current = nil                         -- as when a one-time guide is finished
     app.render()
     mock.waitFrames(2)
     expect(chipsVisible()).toBe(0)
@@ -73,7 +73,7 @@ local function backDropsFocus()
     w.onQuest[9411], w.onQuest[9412] = true, true
     app.select("test-back-focus", true)
     app.step(1)                              -- Done on step 1
-    local p = db.progress["test-back-focus"]
+    local p = char().progress["test-back-focus"]
     expect(p.cur).toBe(2)
     app.focus(3)                             -- a small card clicked
     app.step(-1)

@@ -4,7 +4,7 @@ import guides from "/guides/index"
 import * as app from "/app"
 import remind, newVisit from "/reminders"
 import fakeWorld from "./helpers"
-import db from "/db"
+import db, char from "/db"
 import * as zone from "/zone"
 import * as rooms from "/rooms"
 import type FakeWorld from "./helpers"
@@ -95,7 +95,7 @@ local function roomFirst()
     w2.onQuest[4136] = true
     w2.onQuest[3907] = true
     zone.checkZone()
-    expect(db.current).toBe("brd")
+    expect(char().current).toBe("brd")
     rooms.note()
     local seen = (db.roomsSeen ?? {})["Blackrock Depths"] ?? {}
     expect(seen[1]).toBe("The Grim Guzzler")

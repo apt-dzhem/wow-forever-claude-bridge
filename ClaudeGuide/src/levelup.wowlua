@@ -5,7 +5,7 @@ import onLogin from "wowlua:lifecycle"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 import print from "wowlua:log"
-import db from "/db"
+import db, char from "/db"
 import findGuide from "/guides/index"
 import isChecklist from "/progress"
 import questDone, onQuest from "/quest"
@@ -32,7 +32,7 @@ end
 
 -- a steps guide is open: someone levelling with ClaudeGuide, not just using a checklist
 local function levelling(): boolean
-    local g = db.current and findGuide(db.current)
+    local g = char().current and findGuide(char().current)
     return g ~= nil and not isChecklist(g)
 end
 

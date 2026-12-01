@@ -35,8 +35,16 @@ end
 
 export type AutoQuestMode = "guide" | "all" | "off"
 
-export interface Settings
+-- One character's place in the guides (Settings.chars, by "Name-Realm"): the guide it has open,
+-- its progress through each guide, and the guide an autoZone checklist took over from.
+export interface CharState
     current?: string            -- id of the open guide
+    progress: { [string]: Progress }
+    zonePrev?: string           -- guide to return to after an autoZone checklist
+    zoneGuide?: string
+end
+
+export interface Settings
     shown: boolean              -- window open
     compact: boolean            -- window folded to the current card
     pos?: Point
@@ -45,10 +53,10 @@ export interface Settings
     arrowLocked: boolean
     autoQuest: AutoQuestMode
     lean: boolean               -- skip steps and goals marked optional (/cg lean)
-    progress: { [string]: Progress }
+    chars: { [string]: CharState } -- each character's guide and progress, by "Name-Realm"
+    legacy?: CharState          -- the progress from before it was per character, until its
+                                -- character takes it (legacy.wowlua)
     seen: { [string]: boolean } -- guide ids already announced
-    zonePrev?: string           -- guide to return to after an autoZone checklist
-    zoneGuide?: string
     blocked: BlockedAction[]    -- actions the game blocked and blamed on ClaudeGuide
     roomsSeen?: { [string]: string[] } -- instance name -> room (subzone) names in the order first seen
     reminderLog?: string[]      -- the last reminders that fired (newest last), to look back at a run
@@ -100,8 +108,18 @@ local function welcomeOnce(old: any)
     if type(old.welcomed) ~= "number" then old.welcomed = 0 end
 end
 
+-- 4: progress, the open guide and the checklist's way back are per character (chars). What was
+-- saved before belongs to one character, which one isn't known here: it waits in `legacy`.
+local function perCharacter(old: any)
+    local progress = type(old.progress) == "table" and old.progress or {}
+    if next(progress) ~= nil or old.current then
+        old.legacy = { current = old.current, progress = progress, zonePrev = old.zonePrev, zoneGuide = old.zoneGuide }
+    end
+    old.current, old.progress, old.zonePrev, old.zoneGuide = nil, nil, nil, nil
+end
+
 export local db = saved.bind("ClaudeGuideDB", {
-    version = 3,
+    version = 4,
     defaults = {
         shown = false,
         compact = false,
@@ -109,13 +127,29 @@ export local db = saved.bind("ClaudeGuideDB", {
         arrowLocked = false,
         autoQuest = "guide",
         lean = true,
-        progress = {},
+        chars = {},
         seen = {},
         blocked = {},
         welcomed = 0,
     } :: Settings,
-    migrate = { [2] = upgrade, [3] = welcomeOnce },
+    migrate = { [2] = upgrade, [3] = welcomeOnce, [4] = perCharacter },
 })
+
+-- "Name-Realm" of the character being played
+export function charKey(): string
+    return `{UnitName("player") ?? "?"}-{GetRealmName() ?? "?"}`
+end
+
+-- This character's guide and progress (db.chars), made on first use.
+export function char(): CharState
+    local k = charKey()
+    local c = db.chars[k]
+    if not c then
+        c = { progress = {} }
+        db.chars[k] = c
+    end
+    return c
+end
 
 export function isLoaded(): boolean
     return saved.handle(db):isLoaded()

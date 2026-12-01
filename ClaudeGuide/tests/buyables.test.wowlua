@@ -2,7 +2,7 @@
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
-import db from "/db"
+import char from "/db"
 import * as app from "/app"
 import buyables, money from "/buyables"
 import fakeWorld from "./helpers"
@@ -23,7 +23,7 @@ local questItems: { [number]: { { number } } } = {
 @beforeEach
 local function setup()
     w = fakeWorld()
-    db.progress = {}
+    char().progress = {}
     searched = {}
     mock.fake("C_Item.GetItemNameByID", function(id: number)
         return ({ [9801] = "Red Crystal", [9811] = "Thick Hide", [9821] = "Soil" } :: { [number]: string })[id]

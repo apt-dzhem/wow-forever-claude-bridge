@@ -2,7 +2,7 @@
 -- each companion addon's state as the game's AddOns list tells it.
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
-import db from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import * as welcome from "/ui/welcome"
 import * as window from "/ui/window"
@@ -63,7 +63,7 @@ local function firstLogin()
         -- the guides that come with it are seen without a word, and none opens by itself
         for _, line in ipairs(mock.printed()) do expect(line).never.toContain("new guide") end
         for _, g in ipairs(guides) do expect(db.seen[g.id]).toBe(true) end
-        expect(db.current).toBeNil()
+        expect(char().current).toBeNil()
         expect(window.isShown()).toBe(false)
         mock.click(screen().gotIt)
         expect(welcome.isShown()).toBe(false)

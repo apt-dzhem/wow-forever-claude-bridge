@@ -6,7 +6,7 @@
 -- (C_QuestLog.IsUnitOnQuest), and for members who run ClaudeGuide too, how far they are: each
 -- copy sends its quest progress to the group in a small addon message when the quest log changes,
 -- at most every PROGRESS_GAP seconds.
-import db from "/db"
+import char from "/db"
 import findGuide from "/guides/index"
 import type Guide, Step, Target from "/types"
 import isChecklist, stepText from "/progress"
@@ -199,7 +199,7 @@ end
 
 -- "P1;811:a:3/8,0/1;812:r:": the current step's quest first, then the guide's other quests in the log
 local function progressMessage(): string?
-    local g = findGuide(db.current)
+    local g = findGuide(char().current)
     if not g then return nil end
     local order: number[] = {}
     local seen: { [number]: boolean } = {}

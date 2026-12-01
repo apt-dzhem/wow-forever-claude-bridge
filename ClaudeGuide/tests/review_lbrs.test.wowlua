@@ -4,7 +4,7 @@ import * as mock from "wowlua:mock"
 import * as app from "/app"
 import remind, newVisit from "/reminders"
 import fakeWorld from "./helpers"
-import db from "/db"
+import db, char from "/db"
 import * as window from "/ui/window"
 import type FakeWorld from "./helpers"
 
@@ -35,7 +35,7 @@ local function setup()
     where()
     mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
     db.compact = false
-    db.zoneGuide, db.zonePrev = nil, nil
+    char().zoneGuide, char().zonePrev = nil, nil
     app.select("lbrs-prep", true)
     newVisit()
 end
@@ -96,7 +96,7 @@ local function zoneInFlow()
     w.onQuest[4729] = true
     w.bags[12262] = 1
     zoneIn("Halycon's Lair")
-    expect((db :: any).current).toBe("lbrs")
+    expect(char().current).toBe("lbrs")
     expect(heard("Empty Worg Pup Cage")).toBe(true)
     expect(has(banner(), "Empty Worg Pup Cage")).toBe(true)
     expect(_G.ClaudeGuideUseItem).toBeVisible()
@@ -110,7 +110,7 @@ local function zoneInHandin()
     w.onQuest[4867] = true
     w.complete[4867] = true
     zoneIn("Hordemar City")
-    expect((db :: any).current).toBe("lbrs")
+    expect(char().current).toBe("lbrs")
     expect(heard("Before you leave")).toBe(true)
     expect(has(banner(), "Hand in before you leave")).toBe(true)
     -- leave
@@ -118,18 +118,18 @@ local function zoneInHandin()
     pew()
     mock.waitSeconds(2.5)
     mock.waitFrames(2)
-    expect((db :: any).current).toBe("lbrs-prep")
+    expect(char().current).toBe("lbrs-prep")
     expect(has(banner(), "Hand in before you leave")).toBe(false)
     expect(_G.ClaudeGuideUseItem).never.toBeVisible()
 end
 
 @test("review: leaving the instance when no guide was open before")
 local function leaveNoPrev()
-    db.current = nil
+    char().current = nil
     w.onQuest[4867] = true
     w.complete[4867] = true
     zoneIn("Hordemar City")
-    expect((db :: any).current).toBe("lbrs")
+    expect(char().current).toBe("lbrs")
     inside, sub = false, ""
     pew()
     mock.waitSeconds(2.5)
@@ -202,7 +202,7 @@ local function openInCombat()
     inside, sub = true, "Halycon's Lair"
     mock.fireEvent("ZONE_CHANGED_NEW_AREA")
     mock.waitSeconds(1.5)
-    expect((db :: any).current).toBe("lbrs")
+    expect(char().current).toBe("lbrs")
     expect(_G.ClaudeGuideUseItem).never.toBeVisible()
     mock.player:leaveCombat()
     mock.waitFrames(3)

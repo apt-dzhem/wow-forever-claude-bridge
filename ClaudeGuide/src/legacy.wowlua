@@ -1,0 +1,24 @@
+-- Progress from before it was per character (db.legacy, migration 4) was shared by every
+-- character, so it belongs to one of them: the first to log in whose level fits the guide it had
+-- open (any character when that guide has no level range). That character takes all of it and
+-- the others start fresh. Another character may have passed steps in the open guide that don't
+-- apply to it, so that guide's place is worked out again from the taker's quest log.
+import db, char from "/db"
+import findGuide from "/guides/index"
+import print from "wowlua:log"
+
+-- Gives this character the shared progress when it's the one it belongs to.
+export function claim()
+    local legacy = db.legacy
+    if not legacy then return end
+    local c = char()
+    if c.current or next(c.progress) ~= nil then return end   -- it has its own already
+    local g = legacy.current and findGuide(legacy.current)
+    local lvl = UnitLevel("player")
+    if g and (lvl < (g.minLevel ?? 0) or lvl > (g.maxLevel ?? 999)) then return end
+    c.progress = legacy.progress
+    c.current, c.zonePrev, c.zoneGuide = legacy.current, legacy.zonePrev, legacy.zoneGuide
+    if legacy.current then c.progress[legacy.current] = nil end   -- placed again from the quest log
+    db.legacy = nil
+    print("guide progress is per character now: this character keeps what was saved so far.")
+end

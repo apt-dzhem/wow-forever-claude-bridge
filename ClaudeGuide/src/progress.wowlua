@@ -1,5 +1,5 @@
 -- Where the player is in a guide, worked out from quest state, bags and saved progress.
-import db from "/db"
+import char from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
@@ -59,10 +59,10 @@ end
 -- after a guide edit, keeps `cur` at most one past the last step, and notes what the current step
 -- is (`key`) for the next repair.
 export function progress(g: Guide): Progress
-    local p = db.progress[g.id]
+    local p = char().progress[g.id]
     if not p then
         p = { cur = 1, done = {}, via = {} }
-        db.progress[g.id] = p
+        char().progress[g.id] = p
     end
     local steps = g.steps ?? {}
     if not repaired[g.id] then
