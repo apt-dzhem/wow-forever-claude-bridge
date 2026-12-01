@@ -35,11 +35,27 @@ end
 
 export type AutoQuestMode = "guide" | "all" | "off"
 
+-- A character's PACE on one guide (pace.wowlua): every minute played with it open, as
+-- "<time()>,<kill XP>,<quest XP>,<other XP>,<activity code>", the totals, and the seconds spent per
+-- activity. `done` (time()) locks it: the guide was finished.
+export interface GuidePace
+    started: number
+    last: number
+    lvl0: number                -- level when it started
+    minutes: string[]
+    kill: number
+    quest: number
+    other: number
+    secs: { [string]: number }
+    done?: number
+end
+
 -- One character's place in the guides (Settings.chars, by "Name-Realm"): the guide it has open,
 -- its progress through each guide, and the guide an autoZone checklist took over from.
 export interface CharState
     current?: string            -- id of the open guide
     progress: { [string]: Progress }
+    pace?: { [string]: GuidePace } -- by guide id ("-": no guide open)
     zonePrev?: string           -- guide to return to after an autoZone checklist
     zoneGuide?: string
 end

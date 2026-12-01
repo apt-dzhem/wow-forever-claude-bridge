@@ -1,0 +1,120 @@
+-- PACE: every minute played on a guide, its XP by source and what you did, locked when the guide is done.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import char from "/db"
+import * as app from "/app"
+import record, summary, minutes, minutesLeft from "/pace"
+import fakeWorld from "./helpers"
+
+local xp, max, level = 1000, 3000, 30
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    xp, max, level = 1000, 3000, 30
+    mock.fake("UnitXP", function() return xp end)
+    mock.fake("UnitXPMax", function() return max end)
+    mock.fake("UnitLevel", function() return level end)
+    char().pace = {}
+    char().progress = {}
+end
+
+@test("a minute's XP is split into kills and quests (across a level-up), and an XP-less minute is downtime", { timeout = 600 })
+local function recordsMinutes()
+    table.insert(guides, { id = "test-pace", title = "Test pace", steps = {
+        { kind = "complete", quest = 9001, obj = 1, xp = 3000, text = "Kill boars" },
+        { kind = "do", text = "end" },
+    } })
+    app.select("test-pace", true)
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    mock.waitSeconds(61)                          -- start on a fresh minute
+    char().pace = {}
+    xp = 1500
+    mock.fireEvent("PLAYER_XP_UPDATE", "player")  -- a kill: 500
+    mock.fireEvent("QUEST_TURNED_IN", 9001, 1200, 0)
+    xp = 2700
+    mock.fireEvent("PLAYER_XP_UPDATE", "player")  -- the hand-in: 1200
+    level, xp, max = 31, 200, 4000
+    mock.fireEvent("PLAYER_XP_UPDATE", "player")  -- 300 to ding + 200: a kill again
+    mock.waitSeconds(60)
+    mock.fireEvent("MERCHANT_SHOW")
+    mock.waitSeconds(60)                          -- a minute at the vendor, no XP
+    mock.fireEvent("MERCHANT_CLOSED")
+    local gp = record("test-pace")
+    local ms = minutes(gp)
+    expect(#ms).toBe(2)
+    expect(ms[1].kill).toBe(1000)
+    expect(ms[1].quest).toBe(1200)
+    expect(ms[2].kill + ms[2].quest + ms[2].other).toBe(0)
+    expect(ms[2].code).toBe("V")
+    local s = summary(gp)
+    expect(s.xp).toBe(2200)
+    expect(s.active).toBe(1)
+    expect(s.down.V).toBe(1)
+    expect(s.xph).toBe(2200 * 60 / 2)
+    table.remove(guides)
+end
+
+@test("the rest of a guide at the character's pace; a finished guide's pace is locked", { timeout = 600 })
+local function estimateAndLock()
+    table.insert(guides, { id = "test-pace-2", title = "Test pace 2", steps = {
+        { kind = "complete", quest = 9011, obj = 1, xp = 6000, text = "Kill wolves" },
+        { kind = "complete", quest = 9012, obj = 1, xp = 4000, text = "Kill bears" },
+        { kind = "do", text = "end" },
+    } })
+    local gp = record("test-pace-2")
+    for i = 1, 20 do gp.minutes[i] = `{1000 + i * 60},500,0,0,C` end   -- 20 minutes at 30k XP/h
+    gp.kill = 10000
+    app.select("test-pace-2", true)
+    local g = app.current() :: any
+    expect(minutesLeft(g)).toBe(20)              -- 10,000 XP still to do at 30,000 XP/h
+    app.step(1)
+    app.step(1)
+    app.step(1)                                  -- finished
+    expect(gp.done).never.toBeNil()
+    local before = #gp.minutes
+    mock.waitSeconds(61)
+    expect(#gp.minutes).toBe(before)             -- nothing added after the end
+    table.remove(guides)
+end
+
+@test("/cg pace shows every guide's XP per hour and its minute-by-minute timeline with downtime", { timeout = 600 })
+local function panel()
+    table.insert(guides, { id = "test-pace-3", title = "Test 51: Un'Goro Crater", steps = {
+        { kind = "complete", quest = 9021, obj = 1, xp = 20000, text = "Kill raptors" },
+        { kind = "do", text = "end" },
+    } })
+    local gp = record("test-pace-3")
+    local t = 1796150000
+    local function add(kill: number, quest: number, code: string)
+        t += 60
+        gp.minutes[#gp.minutes + 1] = `{t},{kill},{quest},0,{code}`
+        gp.kill += kill
+        gp.quest += quest
+    end
+    for i = 1, 95 do
+        if i % 17 == 0 then add(0, 5400, "N")
+        elseif i >= 30 and i <= 34 then add(0, 0, "F")
+        elseif i == 50 or i == 51 then add(0, 0, "V")
+        elseif i == 70 then add(0, 0, "E")
+        elseif i >= 80 and i <= 82 then add(0, 0, "A")
+        else add(300 + (i % 5) * 120, 0, "C") end
+        if i == 60 then t += 3600 end         -- logged off for an hour: a session break
+    end
+    app.select("test-pace-3", true)
+    if _G.ClaudeGuideWelcome then _G.ClaudeGuideWelcome:Hide() end
+    mock.slash("/cg pace")
+    mock.waitFrames(2)
+    local p = _G.ClaudeGuidePacePanel
+    expect(p).toBeShown()
+    expect(p.name:GetText()).toContain("Test 51")
+    expect(p.downtime:GetText()).toContain("flight 4 min")
+    expect(p.downtime:GetText()).toContain("AFK 3 min")
+    expect(p.status:GetText()).toContain("left at this pace")
+    expect(p.rowFrames[2].right:GetText()).toContain("k/h")
+    mock.screenshot("pace", p)
+    mock.slash("/cg pace")
+    expect(p).never.toBeShown()
+    table.remove(guides)
+end

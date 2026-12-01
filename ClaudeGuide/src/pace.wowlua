@@ -1,0 +1,320 @@
+-- PACE: how fast each character levels through each guide. Every minute played is recorded on the
+-- guide that's open ("-" with none): the XP it brought, split into kills, quests and other
+-- (exploration), and what you mostly did in it: fighting, moving, a flight, eating or drinking, a
+-- vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. A
+-- minute without XP is downtime, marked by that activity. A guide's record locks when the guide is
+-- finished (lock). ui/pacepanel shows every character's history; minutesLeft estimates the rest of
+-- a guide at the character's pace.
+import char, isLoaded from "/db"
+import type GuidePace from "/db"
+import type Guide from "/types"
+import progress, stepDone from "/progress"
+import applies from "/conditions"
+import event from "wowlua:events"
+import every from "wowlua:timer"
+
+local G: any = _G
+
+-- activity codes, in the order the panel's legend lists them
+export const ACTIVITY_ORDER: string[] = { "C", "M", "F", "E", "V", "B", "R", "N", "D", "A", "I", "L" }
+export const ACTIVITIES: { [string]: string } = {
+    C = "fighting", M = "moving", F = "flight", E = "eating / drinking", V = "vendor",
+    B = "bank / AH / mail", R = "trainer", N = "talking to NPCs", D = "dead", A = "AFK", I = "idle",
+    L = "loading screen",
+}
+
+-- the frames open right now (each makes its activity) and whether a loading screen is up
+local open: { [string]: boolean } = {}
+local loading = true
+
+interface Minute
+    start: number               -- time() it began
+    ticks: number               -- seconds sampled in it
+    secs: { [string]: number }
+    kill: number
+    quest: number
+    other: number
+    guide: string
+end
+
+local function fresh(guide: string): Minute
+    return { start = time(), ticks = 0, secs = {}, kill = 0, quest = 0, other = 0, guide = guide }
+end
+
+local minute: Minute? = nil
+local questXP = 0               -- XP QUEST_TURNED_IN announced, not yet seen in PLAYER_XP_UPDATE
+local exploreXP = 0             -- the same for "Discovered ...: N experience gained"
+local lastXP: number? = nil
+local lastMax = 0
+local lastLevel = 0
+
+-- the guide a minute belongs to: the open one, or "-"
+local function guideId(): string
+    return char().current ?? "-"
+end
+
+-- this character's record of guide `id`, made on first use
+export function record(id: string): GuidePace
+    local c = char()
+    local all = c.pace ?? {}
+    c.pace = all
+    local gp = all[id]
+    if not gp then
+        local now = time()
+        gp = { started = now, last = now, lvl0 = UnitLevel("player"), minutes = {}, kill = 0, quest = 0,
+               other = 0, secs = {} }
+        all[id] = gp
+    end
+    return gp
+end
+
+-- eating or drinking (a food or drink buff); only asked out of combat
+local function eating(): boolean
+    for i = 1, 40 do
+        local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HELPFUL")
+        if not a then return false end
+        local n = a.name
+        if n == "Food" or n == "Drink" or n == "Refreshment" or n == "Food & Drink" then return true end
+    end
+    return false
+end
+
+-- what you're doing this second
+local function activity(): string
+    if loading then return "L" end
+    if UnitIsDeadOrGhost("player") then return "D" end
+    if UnitOnTaxi("player") then return "F" end
+    if UnitAffectingCombat("player") then return "C" end
+    if open.merchant then return "V" end
+    if open.bank or open.auction or open.mail then return "B" end
+    if open.trainer then return "R" end
+    if open.npc then return "N" end
+    if UnitIsAFK("player") then return "A" end
+    local speed = GetUnitSpeed("player")
+    if canaccessvalue(speed) and speed > 0 then return "M" end      -- (eating stops when you move)
+    if eating() then return "E" end
+    return "I"
+end
+
+-- the activity with the most seconds in `secs`
+local function dominant(secs: { [string]: number }): string
+    local best, bestN = "I", -1
+    for _, code in ipairs(ACTIVITY_ORDER) do
+        local n = secs[code] ?? 0
+        if n > bestN then best, bestN = code, n end
+    end
+    return best
+end
+
+-- The minute so far goes into its guide's record (an empty one doesn't, nor one for a finished
+-- guide), and a new one starts.
+local function flush()
+    local m = minute
+    if m and (m.ticks > 0 or m.kill + m.quest + m.other > 0) then
+        local gp = record(m.guide)
+        if not gp.done then
+            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)}`
+            gp.kill += m.kill
+            gp.quest += m.quest
+            gp.other += m.other
+            for c, n in pairs(m.secs) do gp.secs[c] = (gp.secs[c] ?? 0) + n end
+            gp.last = m.start
+        end
+    end
+    minute = fresh(guideId())
+end
+
+-- once a second: what you're doing; a minute is 60 of these, or ends when the open guide changes
+local function sample()
+    if not isLoaded() then return end
+    local m = minute
+    if not m or m.guide ~= guideId() then
+        flush()
+        m = minute
+    end
+    local cur = m :: Minute
+    local code = activity()
+    cur.secs[code] = (cur.secs[code] ?? 0) + 1
+    cur.ticks += 1
+    if cur.ticks >= 60 then flush() end
+end
+
+-- the XP gained since the last update (across a level-up), put on the minute: quest XP as the
+-- hand-ins announced it, exploration likewise, the rest is kills (rested and group bonus included)
+@event("PLAYER_XP_UPDATE")
+local function xpChanged()
+    if not isLoaded() then return end
+    local xp, max, lvl = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
+    local before = lastXP
+    local delta = 0
+    if before ~= nil then
+        delta = lvl > lastLevel and (lastMax - before) + xp or math.max(0, xp - before)
+    end
+    lastXP, lastMax, lastLevel = xp, max, lvl
+    if delta <= 0 then return end
+    if not minute then flush() end
+    local m = minute :: Minute
+    local q = math.min(questXP, delta)
+    questXP -= q
+    local o = math.min(exploreXP, delta - q)
+    exploreXP -= o
+    m.quest += q
+    m.other += o
+    m.kill += delta - q - o
+end
+
+@event("QUEST_TURNED_IN")
+local function handedIn(_questID: number, xpReward: number?)
+    questXP += xpReward ?? 0
+end
+
+-- "Discovered Fire Plume Ridge: 2850 experience gained" from the client's own format
+local explorePattern: string? = nil
+@event("CHAT_MSG_SYSTEM")
+local function system(msg: string)
+    if not explorePattern then
+        local fmt: string = G.ERR_ZONE_EXPLORED_XP ?? "Discovered %s: %d experience gained"
+        local escaped = C_StringUtil.EscapeLuaPatterns(fmt)
+        explorePattern = (string.gsub(string.gsub(escaped, "%%%%s", ".+"), "%%%%d", "(%%d+)"))
+    end
+    local n = string.match(msg, explorePattern :: string)
+    if n then exploreXP += tonumber(n) ?? 0 end
+end
+
+@event("PLAYER_ENTERING_WORLD")
+local function entered()
+    loading = false
+    lastXP, lastMax, lastLevel = UnitXP("player"), UnitXPMax("player"), UnitLevel("player")
+end
+
+@event("PLAYER_LEAVING_WORLD")
+local function leaving()
+    loading = true
+end
+
+@event("PLAYER_LOGOUT")
+local function logout()
+    flush()            -- the minute in progress is saved too
+end
+
+-- the frames that make an activity while they're open
+@event("MERCHANT_SHOW", "MERCHANT_CLOSED", "BANKFRAME_OPENED", "BANKFRAME_CLOSED", "AUCTION_HOUSE_SHOW",
+    "AUCTION_HOUSE_CLOSED", "MAIL_SHOW", "MAIL_CLOSED", "TRAINER_SHOW", "TRAINER_CLOSED", "GOSSIP_SHOW",
+    "GOSSIP_CLOSED", "QUEST_DETAIL", "QUEST_PROGRESS", "QUEST_COMPLETE", "QUEST_GREETING", "QUEST_FINISHED")
+local function frames(e: string)
+    if e == "MERCHANT_SHOW" then open.merchant = true
+    elseif e == "MERCHANT_CLOSED" then open.merchant = false
+    elseif e == "BANKFRAME_OPENED" then open.bank = true
+    elseif e == "BANKFRAME_CLOSED" then open.bank = false
+    elseif e == "AUCTION_HOUSE_SHOW" then open.auction = true
+    elseif e == "AUCTION_HOUSE_CLOSED" then open.auction = false
+    elseif e == "MAIL_SHOW" then open.mail = true
+    elseif e == "MAIL_CLOSED" then open.mail = false
+    elseif e == "TRAINER_SHOW" then open.trainer = true
+    elseif e == "TRAINER_CLOSED" then open.trainer = false
+    elseif e == "GOSSIP_CLOSED" or e == "QUEST_FINISHED" then open.npc = false
+    else open.npc = true end
+end
+
+every(1, sample)
+
+-- Guide `g` is finished: its pace is final from now on.
+export function lock(g: Guide)
+    local c = char()
+    local gp = c.pace and (c.pace :: { [string]: GuidePace })[g.id]
+    if gp and not gp.done then
+        if minute and minute.guide == g.id then flush() end
+        gp.done = time()
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Reading it back
+-- ---------------------------------------------------------------------------
+
+export interface PaceMinute
+    t: number
+    kill: number
+    quest: number
+    other: number
+    code: string
+end
+
+export function minutes(gp: GuidePace): PaceMinute[]
+    local out: PaceMinute[] = {}
+    for _, line in ipairs(gp.minutes) do
+        local t, k, q, o, code = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a)$")
+        if t then
+            out[#out + 1] = { t = tonumber(t) ?? 0, kill = tonumber(k) ?? 0, quest = tonumber(q) ?? 0,
+                              other = tonumber(o) ?? 0, code = code ?? "I" }
+        end
+    end
+    return out
+end
+
+export interface PaceSummary
+    xp: number
+    kill: number
+    quest: number
+    other: number
+    played: number               -- minutes recorded
+    active: number               -- of which with XP
+    xph: number                  -- XP per hour over every minute played
+    activeXph: number            -- per hour of the minutes with XP
+    down: { [string]: number }   -- downtime minutes (no XP) by activity
+end
+
+export function summary(gp: GuidePace): PaceSummary
+    local s: PaceSummary = { xp = gp.kill + gp.quest + gp.other, kill = gp.kill, quest = gp.quest,
+                             other = gp.other, played = 0, active = 0, xph = 0, activeXph = 0, down = {} }
+    for _, m in ipairs(minutes(gp)) do
+        s.played += 1
+        if m.kill + m.quest + m.other > 0 then
+            s.active += 1
+        else
+            s.down[m.code] = (s.down[m.code] ?? 0) + 1
+        end
+    end
+    if s.played > 0 then s.xph = s.xp * 60 / s.played end
+    if s.active > 0 then s.activeXph = s.xp * 60 / s.active end
+    return s
+end
+
+-- the character's pace now: on guide `g` once it has 15 minutes, else over every guide it played
+export function currentXph(g: Guide?): number?
+    local c = char()
+    local all = c.pace
+    if not all then return nil end
+    local gp = g and all[g.id]
+    if gp then
+        local s = summary(gp)
+        if s.played >= 15 and s.xph > 0 then return s.xph end
+    end
+    local xp, played = 0, 0
+    for _, r in pairs(all) do
+        local s = summary(r)
+        xp += s.xp
+        played += s.played
+    end
+    if played < 15 or xp <= 0 then return nil end
+    return xp * 60 / played
+end
+
+-- the XP the steps of `g` still to do are worth (their `xp` hints)
+export function xpLeft(g: Guide): number
+    local steps = g.steps ?? {}
+    local total = 0
+    for i = progress(g).cur, #steps do
+        local s = steps[i]
+        if applies(s) and not stepDone(g, i) then total += s.xp ?? 0 end
+    end
+    return total
+end
+
+-- minutes the rest of `g` takes at the character's pace, or nil without a pace or XP hints
+export function minutesLeft(g: Guide): number?
+    local xph = currentXph(g)
+    local left = xpLeft(g)
+    if not xph or left <= 0 then return nil end
+    return left * 60 / xph
+end
