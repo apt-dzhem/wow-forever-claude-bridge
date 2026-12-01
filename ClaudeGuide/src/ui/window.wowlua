@@ -7,11 +7,13 @@ import * as app from "/app"
 import progress, firstApplicable, guideProgress, isChecklist, listed from "/progress"
 import effective, currentSteps from "/nav"
 import event, bucket from "wowlua:events"
-import ACCENT, Flat, FlatButton, WINDOW_W as W, PAD from "./style"
+import ACCENT, Flat, FlatButton, IconButton, WINDOW_W as W, PAD from "./style"
 import useButton from "./useitem"
 import targetButton, placeChips, followChips from "./targetbtn"
 import StepCard from "./stepcard"
 import MiniCard from "./minicard"
+import BuyPanel from "./buypanel"
+import * as ah from "/ah"
 import StepList from "./steplist"
 import type StepRow from "./steplist"
 import ChecklistView from "./checklistview"
@@ -34,6 +36,8 @@ class GuideWindow extends Frame
     bar: Texture
     card: StepCard
     minis: MiniCard[] = {}      -- the other current steps, a small card each around the main one
+    buy: BuyPanel               -- what the guide's quests need that the Auction House sells
+    buyButton: IconButton       -- the header's coin: opens it
     scroll: StepList            -- the step list
     rows: StepRow[]             -- its rows
     checklist: ChecklistView    -- a checklist's banner and quest cards
@@ -64,7 +68,7 @@ class GuideWindow extends Frame
 
         self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         self.title:SetPoint("TOPLEFT", PAD + 2, -9)
-        self.title:SetPoint("RIGHT", -116, 0)
+        self.title:SetPoint("RIGHT", -140, 0)
         self.title:SetJustifyH("LEFT")
         self.title:SetWordWrap(false)
         self.title:SetTextColor(1, 1, 1)
@@ -87,6 +91,13 @@ class GuideWindow extends Frame
         menuButton:SetPoint("RIGHT", self.fold, "LEFT", -4, 0)
         self.menu = GuideMenu.new(self)
         menuButton:SetScript("OnClick", function() self.menu:toggle() end)
+        self.buy = BuyPanel.new(self)
+        self.buyButton = IconButton.new(self, 18, nil, "Interface\\Icons\\INV_Misc_Coin_01")
+        self.buyButton:SetPoint("RIGHT", menuButton, "LEFT", -4, 0)
+        self.buyButton:SetScript("OnClick", function() self:toggleBuy() end)
+        self.buyButton.tip = function()
+            return { "Buyables", "What this guide's quests need that the Auction House sells, with Auctionator's prices." }
+        end
         -- the next guide in the open one's folder (Duo 45-60: the next part of the route): under the
         -- header's buttons, at the end of the progress bar, so the title keeps its whole width
         self.nextGuideButton = FlatButton.new(self, "Next guide >", NEXT_W, 15)
@@ -246,9 +257,19 @@ class GuideWindow extends Frame
         self:SetHeight(height)
     end
 
+    -- opens or closes the buyables panel (`show`, or flips it)
+    function toggleBuy(show: boolean?)
+        local want = show
+        if want == nil then want = not self.buy:IsShown() end
+        self.buy.byAH = false
+        if want then self.buy:fill(app.current()) end
+        self.buy:SetShown(want)
+    end
+
     -- the header and progress bar, then the open guide (or a hint to pick one)
     function render()
         local g = app.current()
+        if self.buy:IsShown() then self.buy:fill(g) end
         self.fold.label:SetText(db.compact and "+" or "-")
         local hasNext = g ~= nil and app.nextGuide() ~= nil
         self.nextGuideButton:SetShown(hasNext)
@@ -334,8 +355,29 @@ end
 useButton()
 targetButton()
 
--- the Auction House opening or closing shows or hides Find on AH
+-- Opens or closes the buyables panel beside the window (`show`, or flips it), opening the window.
+export function toggleBuy(show: boolean?)
+    toggle(true)
+    local w = win :: GuideWindow
+    w:toggleBuy(show)
+end
+
+-- the Auction House opening or closing shows or hides Find on AH; opening it shows the buyables
+-- when the guide has any (and closing it hides them again, unless you opened them yourself)
 @event("CLAUDEGUIDE_AH_CHANGED")
 local function ahChanged()
+    local w = win
+    if w and w:IsShown() then
+        local panel = w.buy
+        if ah.isOpen() and not panel:IsShown() then
+            if panel:fill(app.current()) > 0 then
+                panel:Show()
+                panel.byAH = true
+            end
+        elseif not ah.isOpen() and panel.byAH then
+            panel:Hide()
+            panel.byAH = false
+        end
+    end
     render()
 end

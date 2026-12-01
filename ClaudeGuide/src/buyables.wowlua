@@ -1,0 +1,189 @@
+-- What a guide's quests need that you can buy at the Auction House instead of farming it: per
+-- step (or checklist goal) still to do, its items with Auctionator's price, and the total. Items:
+-- a step's own `item`/`count` (collect steps, buy steps), and the item objectives of the quests it
+-- works on or hands in (QuestieDB), with the count the quest log gives once you have the quest.
+-- Only items Auctionator has a price for count: the rest (quest items, soulbound drops) can't be
+-- bought. Without Auctionator there's nothing to price.
+import type Guide from "/types"
+import stepDone, isChecklist, listed, goalState, stepText from "/progress"
+import applies from "/conditions"
+import onQuest, questDone, objectives, itemCount from "/quest"
+import questie from "/questinfo"
+
+-- One item to buy for a step: `need` is nil while the count is unknown (the quest isn't in the
+-- log yet), `unit` Auctionator's price in copper.
+export interface BuyItem
+    id: number
+    need?: number
+    have: number
+    unit: number
+end
+
+-- A step (or goal) with items to buy: STEP `num` in the list (nil for a goal), its text.
+export interface BuyRow
+    index: number
+    num?: number
+    text: string
+    items: BuyItem[]
+end
+
+-- Auctionator's price for item `id` (copper), or nil: no Auctionator, or never seen on the AH.
+export function price(id: number): number?
+    local a = (_G :: any).Auctionator
+    local api = a and a.API and a.API.v1
+    if not (api and type(api.GetAuctionPriceByItemID) == "function") then return nil end
+    local p = api.GetAuctionPriceByItemID("ClaudeGuide", id)
+    return (type(p) == "number" and p > 0) and p or nil
+end
+
+-- Auctionator is loaded (prices can be known).
+export function hasPrices(): boolean
+    local a = (_G :: any).Auctionator
+    return a ~= nil and a.API ~= nil and a.API.v1 ~= nil
+end
+
+-- the item objectives of quest `q` (QuestieDB), in order
+local function questItems(q: number): number[]
+    local out: number[] = {}
+    local obj = questie(q, "objectives")
+    local list = type(obj) == "table" and obj[3]
+    if type(list) ~= "table" then return out end
+    for _, entry in ipairs(list) do
+        local id = type(entry) == "table" and tonumber(entry[1])
+        if id then out[#out + 1] = id end
+    end
+    return out
+end
+
+-- How many of each of `ids` quest `q` asks for, from the quest log (nothing when it isn't in it):
+-- an item objective is matched by the item's name in its text, else by its place among them.
+local function logNeeds(q: number, ids: number[]): { [number]: number }
+    local out: { [number]: number } = {}
+    if not onQuest(q) then return out end
+    local k = 0
+    for _, o in ipairs(objectives(q)) do
+        if o.type == "item" then
+            k += 1
+            local id: number? = nil
+            for _, cand in ipairs(ids) do
+                local name = C_Item.GetItemNameByID(cand)
+                if name and string.find(o.text ?? "", name, 1, true) then
+                    id = cand
+                    break
+                end
+            end
+            id = id ?? ids[k]
+            if id and o.numRequired then out[id] = o.numRequired end
+        end
+    end
+    return out
+end
+
+-- the quests step-like `s` works on or hands in (not the ones it only accepts)
+local function questsOf(s: { kind?: string, quest?: number, parts?: { { kind: string, quest: number } } }): number[]
+    local out: number[] = {}
+    if s.quest and s.kind ~= "accept" then out[1] = s.quest end
+    for _, part in ipairs(s.parts ?? {}) do
+        if part.kind == "turnin" then out[#out + 1] = part.quest end
+    end
+    return out
+end
+
+interface Pending
+    index: number
+    text: string
+    num?: number
+    items: { id: number, need?: number }[]
+end
+
+-- The rows to buy for and their total in copper (items with a known count only).
+export function buyables(g: Guide): (BuyRow[], number)
+    local pending: Pending[] = {}
+    local have: { [string]: boolean } = {}       -- "quest:item" (or ":item") already on a row
+    local function add(row: Pending, id: number, need: number?, q: number?)
+        local key = `{q ?? ""}:{id}`
+        if have[key] then return end
+        have[key] = true
+        row.items[#row.items + 1] = { id = id, need = need }
+    end
+    local function questRow(row: Pending, quests: number[])
+        for _, q in ipairs(quests) do
+            if not questDone(q) then
+                local ids = questItems(q)
+                local needs = logNeeds(q, ids)
+                for _, id in ipairs(ids) do
+                    if not have[`:{id}`] then add(row, id, needs[id], q) end
+                end
+            end
+        end
+    end
+    if isChecklist(g) then
+        for i, goal in ipairs(g.goals ?? {}) do
+            if applies(goal) and goalState(goal) ~= "done" then
+                local row: Pending = { index = i, text = goal.title, items = {} }
+                for _, it in ipairs(goal.items ?? {}) do add(row, it.id, it.count ?? 1, goal.quest) end
+                questRow(row, { goal.quest })
+                pending[#pending + 1] = row
+            end
+        end
+    else
+        local steps = g.steps ?? {}
+        local open: number[] = {}
+        local nums: { [number]: number } = {}       -- each step's number in the list
+        local num = 0
+        for i, s in ipairs(steps) do
+            if listed(g, i) then num += 1 end
+            nums[i] = num
+            if applies(s) and not stepDone(g, i) then open[#open + 1] = i end
+        end
+        -- first every step's own item (a collect step names it and its count), then the quests'
+        -- items at the first step that works on them
+        local rows: { [number]: Pending } = {}
+        local function rowFor(i: number): Pending
+            local r = rows[i]
+            if not r then
+                r = { index = i, num = nums[i], text = stepText(steps[i]), items = {} }
+                rows[i] = r
+            end
+            return r
+        end
+        for _, i in ipairs(open) do
+            local s = steps[i]
+            if s.item and s.count and s.useItem ~= s.item then
+                add(rowFor(i), s.item, s.count, s.quest)
+                have[`:{s.item}`] = true
+            end
+        end
+        for _, i in ipairs(open) do questRow(rowFor(i), questsOf(steps[i])) end
+        for _, i in ipairs(open) do
+            if rows[i] then pending[#pending + 1] = rows[i] end
+        end
+    end
+    -- priced and still missing
+    local out: BuyRow[] = {}
+    local total = 0
+    for _, row in ipairs(pending) do
+        local items: BuyItem[] = {}
+        for _, it in ipairs(row.items) do
+            local unit = price(it.id)
+            local n = itemCount(it.id)
+            if unit and (it.need == nil or n < it.need) then
+                items[#items + 1] = { id = it.id, need = it.need, have = n, unit = unit }
+                if it.need then total += (it.need - n) * unit end
+            end
+        end
+        if #items > 0 then out[#out + 1] = { index = row.index, num = row.num, text = row.text, items = items } end
+    end
+    return out, total
+end
+
+-- "1g 20s 5c" in coin colours (gold, silver and copper parts left out when there are none)
+export function money(copper: number): string
+    copper = math.floor(copper + 0.5)
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts: string[] = {}
+    if g > 0 then parts[#parts + 1] = `|cffffd700{g}g|r` end
+    if s > 0 then parts[#parts + 1] = `|cffc7c7cf{s}s|r` end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = `|cffeda55f{c}c|r` end
+    return table.concat(parts, " ")
+end

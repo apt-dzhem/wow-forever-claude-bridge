@@ -1,0 +1,122 @@
+-- Buyables: what a guide's quests need that the Auction House sells, priced by Auctionator.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import db from "/db"
+import * as app from "/app"
+import buyables, money from "/buyables"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+local searched: string[][] = {}
+
+-- Auctionator's prices (copper) and QuestieDB's item objectives, faked
+local prices: { [number]: number } = { [9801] = 120, [9811] = 1000, [9821] = 50, [9831] = 7 }
+local questItems: { [number]: { { number } } } = {
+    [9810] = { { 9811 }, { 9812 } },       -- 9812: a quest item, no price
+    [9820] = { { 9821 } },
+    [9830] = { { 9831 } },
+}
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    db.progress = {}
+    searched = {}
+    mock.fake("C_Item.GetItemNameByID", function(id: number)
+        return ({ [9801] = "Red Crystal", [9811] = "Thick Hide", [9821] = "Soil" } :: { [number]: string })[id]
+    end)
+    G.Auctionator = { API = { v1 = {
+        GetAuctionPriceByItemID = function(_caller: string, id: number) return prices[id] end,
+        MultiSearchExact = function(_caller: string, names: string[]) searched[#searched + 1] = names end,
+    } } }
+    G.LibQuestieDB = { Quest = { Get = function(q: number, key: string)
+        if key == "objectives" then return { nil, nil, questItems[q] } end
+        return nil
+    end } }
+end
+
+@afterEach
+local function teardown()
+    G.Auctionator = nil
+    G.LibQuestieDB = nil
+end
+
+local guide = { id = "test-buy", title = "Test buy", steps = {
+    { kind = "do", quest = 9800, item = 9801, count = 7, text = "Collect 7 Red Crystals" },
+    { kind = "complete", quest = 9810, obj = 1, text = "Loot 3 hides" },
+    { kind = "accept", quest = 9820, text = "Accept the soil quest" },
+    { kind = "turnin", quest = 9820, text = "Hand in the soil" },
+    { kind = "complete", quest = 9830, text = "Already done" },
+    { kind = "do", text = "end" },
+} }
+
+@test("each step still to do lists the items Auctionator prices, with the count left and the total")
+local function rows()
+    w.bags[9801] = 2
+    w.onQuest[9810] = true
+    w.objectives[9810] = {
+        { text = "0/3 Thick Hide", type = "item", finished = false, numFulfilled = 0, numRequired = 3 },
+        { text = "0/1 Quest Thing", type = "item", finished = false, numFulfilled = 0, numRequired = 1 },
+    }
+    w.done[9830] = true
+    local r, total = buyables(guide :: any)
+    expect(#r).toBe(3)
+    expect(r[1].index).toBe(1)
+    expect(r[1].items[1]).toEqual({ id = 9801, need = 7, have = 2, unit = 120 })
+    expect(r[2].index).toBe(2)
+    expect(#r[2].items).toBe(1)                          -- the quest item has no price: not buyable
+    expect(r[2].items[1].need).toBe(3)                   -- from the quest log
+    expect(r[3].index).toBe(4)                           -- the hand-in, not the accept
+    expect(r[3].items[1].need).toBeNil()                 -- not in the log yet: count unknown
+    expect(total).toBe(5 * 120 + 3 * 1000)               -- the unknown count stays out
+end
+
+@test("an item you have enough of, or a step that's done, has nothing to buy")
+local function enough()
+    w.bags[9801] = 7
+    local r = buyables({ id = "test-buy-2", title = "x", steps = {
+        { kind = "do", item = 9801, count = 7, text = "Crystals" },
+        { kind = "do", text = "end" },
+    } } :: any)
+    expect(#r).toBe(0)
+end
+
+@test("money: gold, silver and copper parts")
+local function coins()
+    expect(money(12345)).toBe("|cffffd7001g|r |cffc7c7cf23s|r |cffeda55f45c|r")
+    expect(money(500)).toBe("|cffc7c7cf5s|r")
+    expect(money(0)).toBe("|cffeda55f0c|r")
+end
+
+@test("/cg buy opens the panel beside the window; the Auction House opens it too and searches all")
+local function panel()
+    table.insert(guides, guide)
+    w.bags[9801] = 2
+    w.onQuest[9810] = true
+    w.objectives[9810] = { { text = "0/3 Thick Hide", type = "item", finished = false, numFulfilled = 0, numRequired = 3 } }
+    app.select("test-buy", true)
+    mock.slash("/cg buy")
+    mock.waitFrames(1)
+    local p = G.ClaudeGuideBuyPanel
+    expect(p).toBeShown()
+    expect(p.total:GetText()).toContain("Total")
+    expect(p.lines[1]:IsShown()).toBe(true)
+    expect(p.lines[1].text:GetText()).toContain("5 ×")
+    expect(p.searchAll).never.toBeShown()                -- only at the Auction House
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end   -- the first login's welcome is over it
+    mock.screenshot("buyables", p)
+    mock.slash("/cg buy")
+    expect(p).never.toBeShown()
+    mock.fireEvent("AUCTION_HOUSE_SHOW")                 -- opens with the AH ...
+    mock.waitFrames(1)
+    expect(p).toBeShown()
+    expect(p.searchAll).toBeShown()
+    mock.click(p.searchAll)
+    expect(searched).toEqual({ { "Red Crystal", "Thick Hide", "Soil" } })
+    mock.fireEvent("AUCTION_HOUSE_CLOSED")               -- ... and closes with it
+    expect(p).never.toBeShown()
+    table.remove(guides)
+end

@@ -1,6 +1,7 @@
 -- Buy steps (`buy = true` with an `item`): while the Auction House is open the step card shows a
 -- "Find on AH" button that searches for the item. Auctionator's exact search when it's loaded
--- (its Shopping tab), otherwise the Blizzard Buy tab's search bar.
+-- (its Shopping tab), otherwise the Blizzard Buy tab's search bar. The buyables panel searches
+-- its items one by one or all at once.
 import event, send from "wowlua:events"
 import print from "wowlua:log"
 import itemName from "/quest"
@@ -45,5 +46,24 @@ export function search(item: number)
         f:SetDisplayMode(g.AuctionHouseFrameDisplayMode.Buy)
     end
     f.SearchBar:SetSearchText(name)
+    f.SearchBar:StartSearch()
+end
+
+-- Searches the Auction House for every item in `names` at once (Auctionator's exact multi-search);
+-- without Auctionator, the first one in the Buy tab.
+export function searchAll(names: string[])
+    if #names == 0 then return end
+    local g = _G :: any
+    local api = g.Auctionator and g.Auctionator.API and g.Auctionator.API.v1
+    if api and type(api.MultiSearchExact) == "function" then
+        api.MultiSearchExact("ClaudeGuide", names)
+        return
+    end
+    local f = g.AuctionHouseFrame
+    if not f or not f.SearchBar then
+        print("the Auction House window isn't open.")
+        return
+    end
+    f.SearchBar:SetSearchText(names[1])
     f.SearchBar:StartSearch()
 end
