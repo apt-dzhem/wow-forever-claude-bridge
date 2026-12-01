@@ -129,6 +129,8 @@ export class PlaceBanner extends Frame
             back = " · last visit on the route"
         elseif info.laterOnRoute == 0 then
             back = ` · back {info.laterInGuide}× more in it`
+        elseif info.laterInGuide == 0 then
+            back = ` · back {info.laterOnRoute}× in later guides`
         else
             back = ` · back {info.laterInGuide}× more in it, {info.laterOnRoute}× in later guides`
         end

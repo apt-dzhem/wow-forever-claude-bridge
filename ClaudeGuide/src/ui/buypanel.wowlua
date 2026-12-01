@@ -3,11 +3,12 @@
 -- header's coin and `/cg buy` open it, and it opens by itself with the Auction House when there's
 -- something to buy (closing with it again). At the Auction House a click on an item searches it,
 -- and Search all puts every item in one search.
-import type Guide from "/types"
+import type Guide, Consumable from "/types"
 import * as ah from "/ah"
-import buyables, hasPrices, money from "/buyables"
+import buyables, hasPrices, money, price from "/buyables"
 import type BuyItem, BuyRow from "/buyables"
 import type Span from "/hub"
+import speedups from "/hub"
 import itemName, itemIcon from "/quest"
 import Flat, FlatButton from "./style"
 import linkQuests from "./questlinks"
@@ -54,6 +55,15 @@ export class BuyLine extends Button
         else
             self.cost:SetText(`{money(it.unit)} |cff8890a0each|r`)
         end
+        self:Show()
+    end
+
+    -- an optional speed-up: its name and what it costs (Auctionator), or where it comes from
+    function showExtra(c: Consumable, unit: number?)
+        self.id = c.item
+        self.icon:SetTexture(itemIcon(c.item))
+        self.text:SetText(`|cffb0b8c8{itemName(c.item, c.name)}|r`)
+        self.cost:SetText(unit and `{money(unit)} |cff8890a0each|r` or (c.vendor and "|cff8890a0vendor|r" or "|cff8890a0crafted|r"))
         self:Show()
     end
 
@@ -222,6 +232,41 @@ export class BuyPanel extends Frame
                         y += ROW_H
                     end
                 end
+            end
+        end
+        -- optional speed-ups (not in the total): the XP food for your level (the three cheapest on the
+        -- AH), a Camp Tent, campfire wood and tinder
+        local extras = speedups()
+        local xpShown = 0
+        local list: { c: Consumable, unit: number? }[] = {}
+        for _, c in ipairs(extras) do list[#list + 1] = { c = c, unit = price(c.item) } end
+        table.sort(list, function(a: { c: Consumable, unit: number? }, b: { c: Consumable, unit: number? }): boolean
+            if (a.c.kind == "xpfood") ~= (b.c.kind == "xpfood") then return a.c.kind == "xpfood" end
+            return (a.unit ?? math.huge) < (b.unit ?? math.huge)
+        end)
+        local first = true
+        for _, e in ipairs(list) do
+            local isXp = e.c.kind == "xpfood"
+            if (not isXp or xpShown < 3) and lines < MAX_LINES then
+                if isXp then xpShown += 1 end
+                if first then
+                    first = false
+                    heads += 1
+                    local fs = self:head(heads)
+                    fs:ClearAllPoints()
+                    fs:SetPoint("TOPLEFT", PAD + 3, -(y + 8))
+                    fs:SetText("|cff8890a0SPEED-UPS (optional, not in the total)|r")
+                    fs:Show()
+                    y += 8 + fs:GetStringHeight() + 2
+                end
+                lines += 1
+                local line = self.lines[lines] ?? BuyLine.new(self)
+                self.lines[lines] = line
+                line:ClearAllPoints()
+                line:SetPoint("TOPLEFT", PAD + 9, -y)
+                line:SetPoint("RIGHT", -PAD, 0)
+                line:showExtra(e.c, e.unit)
+                y += ROW_H
             end
         end
         for k = heads + 1, #self.heads do self.heads[k]:Hide() end
