@@ -13,6 +13,11 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 - Buyables (the coin in the header, `/cg buy`): what the guide's quests still need that the Auction House sells, per step, with Auctionator's prices and the total. It opens with the Auction House, and searches one item or all of them.
 - Progress is per character: each character has its own open guide and its own place in every guide, so an alt no longer shows your main's step (or passes steps that only don't apply to the alt). Progress saved before goes to the first character you log in with whose level fits the guide it had open; its open guide is placed again from its quest log.
 
+- Pace: every minute played on a guide is recorded per character, its XP split into kills, quests and other, and what you did in a minute without XP (flight, eating, vendor, bank, trainer, NPCs, dead, AFK, idle, loading). A finished guide's pace is locked. The stopwatch in the header (`/cg pace`) shows every character's guides with their XP per hour and a minute-by-minute timeline; the header estimates the time left in the open guide at your pace.
+- A guide can name the guides it replaces (`replaces`): a character who had one of them open gets the new one.
+- Many new guides at once (an update with whole routes) are announced in one line and none opens by itself.
+- Races on steps, parts, goals and guides; classes on guides (a class branch of a route is only the next guide for those classes); entering a dungeon opens the checklist in the open guide's folder.
+
 ### wow-mcp
 
 - `wow_claudeguide`: ClaudeGuide's open guide, current step and place in every guide, per character.

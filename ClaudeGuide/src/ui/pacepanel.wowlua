@@ -1,0 +1,432 @@
+-- The PACE panel (the header's stopwatch, `/cg pace`): every character on the account and every
+-- guide it played, with its XP per hour, on the left; on the right the chosen guide's totals, its
+-- downtime by activity, and its timeline: a row per hour, a bar per minute (its XP, kills / quests /
+-- other) and, for a minute without XP, a block in the colour of what you did instead. Hover a minute
+-- for its details. Data: pace.wowlua.
+import db, charKey from "/db"
+import type GuidePace from "/db"
+import findGuide from "/guides/index"
+import summary, minutes, minutesLeft, ACTIVITIES, ACTIVITY_ORDER from "/pace"
+import type PaceMinute from "/pace"
+import Flat, FlatButton from "./style"
+
+const W = 720
+const H = 470
+const LIST_W = 236
+const ROW_H = 18
+const ROWS = 23
+const SLOT_W = 7
+const BAR_H = 30
+const HOUR_H = 44
+const HOURS = 6
+
+type RGB = { number }
+export const XP_COLORS: { [string]: RGB } = { kill = { 0.86, 0.33, 0.27 }, quest = { 1, 0.82, 0.1 }, other = { 0.4, 0.7, 1 } }
+export const ACTIVITY_COLORS: { [string]: RGB } = {
+    C = { 0.86, 0.33, 0.27 }, M = { 0.55, 0.6, 0.7 }, F = { 0.35, 0.65, 1 }, E = { 0.4, 0.85, 0.4 },
+    V = { 0.95, 0.65, 0.2 }, B = { 0.85, 0.55, 0.95 }, R = { 0.6, 0.45, 0.95 }, N = { 1, 0.9, 0.5 },
+    D = { 0.6, 0.6, 0.6 }, A = { 0.9, 0.3, 0.6 }, I = { 0.75, 0.75, 0.75 }, L = { 0.35, 0.35, 0.4 },
+}
+
+-- a colour code for `c`
+local function hex(c: RGB): string
+    return string.format("|cff%02x%02x%02x", math.floor(c[1] * 255), math.floor(c[2] * 255), math.floor(c[3] * 255))
+end
+
+-- "36.6k/h"
+export function perHour(xph: number): string
+    if xph >= 1000 then return `{string.format("%.1f", xph / 1000)}k/h` end
+    return `{math.floor(xph + 0.5)}/h`
+end
+
+-- "42 min", "1h 12m"
+export function duration(mins: number): string
+    local m = math.floor(mins + 0.5)
+    if m < 60 then return `{m} min` end
+    return `{math.floor(m / 60)}h {m % 60}m`
+end
+
+local function guideTitle(id: string): string
+    if id == "-" then return "No guide open" end
+    local g = findGuide(id)
+    return g and g.title or id
+end
+
+interface Row
+    char: string
+    guide?: string               -- nil: the character's header row
+end
+
+-- one minute on the timeline: a bar (stacked XP) or a downtime block, and its tooltip
+class Slot extends Button
+    kill: Texture
+    quest: Texture
+    other: Texture
+    down: Texture
+    gap: Texture
+    data: PaceMinute? = nil
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetSize(SLOT_W, BAR_H)
+        self.kill = self:tex(XP_COLORS.kill)
+        self.quest = self:tex(XP_COLORS.quest)
+        self.other = self:tex(XP_COLORS.other)
+        self.down = self:tex({ 1, 1, 1 })
+        self.gap = self:CreateTexture(nil, "OVERLAY")
+        self.gap:SetColorTexture(1, 1, 1, 0.5)
+        self.gap:SetWidth(1)
+        self.gap:SetPoint("TOPLEFT", -1, 2)
+        self.gap:SetPoint("BOTTOMLEFT", -1, -2)
+    end
+
+    function tex(c: RGB): Texture
+        local t = self:CreateTexture(nil, "ARTWORK")
+        t:SetColorTexture(c[1], c[2], c[3], 1)
+        t:SetWidth(SLOT_W - 1)
+        return t
+    end
+
+    -- minute `m`, its bar scaled to `top` XP on a square-root scale (a hand-in minute doesn't flatten
+    -- the kill minutes), split by source; `gap`: a session break before it
+    function show(m: PaceMinute, top: number, gap: boolean)
+        self.data = m
+        local y = 0
+        local total = m.kill + m.quest + m.other
+        local height = total > 0 and math.max(2, BAR_H * math.sqrt(total / top)) or 0
+        for _, part in ipairs({ { self.kill, m.kill }, { self.quest, m.quest }, { self.other, m.other } } :: { { any } }) do
+            local t = part[1] :: Texture
+            local xp = part[2] :: number
+            if xp > 0 then
+                local h = math.max(1, height * xp / total)
+                t:ClearAllPoints()
+                t:SetPoint("BOTTOMLEFT", 0, y)
+                t:SetHeight(h)
+                t:Show()
+                y += h
+            else
+                t:Hide()
+            end
+        end
+        local idle = m.kill + m.quest + m.other == 0
+        self.down:SetShown(idle)
+        if idle then
+            local c = ACTIVITY_COLORS[m.code] ?? ACTIVITY_COLORS.I
+            self.down:SetColorTexture(c[1], c[2], c[3], 0.9)
+            self.down:ClearAllPoints()
+            self.down:SetPoint("BOTTOMLEFT", 0, 0)
+            self.down:SetHeight(5)
+        end
+        self.gap:SetShown(gap)
+        self:Show()
+    end
+
+    @script("OnEnter")
+    function tip()
+        local m = self.data
+        if not m then return end
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine(date("%d/%m %H:%M", m.t), 1, 1, 1)
+        local xp = m.kill + m.quest + m.other
+        if xp > 0 then
+            GameTooltip:AddLine(`{xp} XP: kills {m.kill}, quests {m.quest}, other {m.other}`, 1, 0.82, 0)
+        else
+            GameTooltip:AddLine("No XP: downtime", 0.8, 0.8, 0.8)
+        end
+        GameTooltip:AddLine(`Mostly: {ACTIVITIES[m.code] ?? m.code}`, 0.7, 0.75, 0.85)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+class ListRow extends Button
+    left: FontString
+    right: FontString
+    hl: Texture
+    row: Row? = nil
+    panel: PacePanel? = nil
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetSize(LIST_W - 8, ROW_H)
+        self.hl = self:CreateTexture(nil, "BACKGROUND")
+        self.hl:SetAllPoints()
+        self.hl:SetColorTexture(0.35, 0.78, 1, 0.15)
+        self.hl:Hide()
+        self.right = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.right:SetPoint("RIGHT", -4, 0)
+        self.right:SetJustifyH("RIGHT")
+        self.left = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.left:SetPoint("LEFT", 6, 0)
+        self.left:SetPoint("RIGHT", self.right, "LEFT", -6, 0)
+        self.left:SetJustifyH("LEFT")
+        self.left:SetWordWrap(false)
+        local h = self:CreateTexture(nil, "HIGHLIGHT")
+        h:SetAllPoints()
+        h:SetColorTexture(1, 1, 1, 0.06)
+    end
+
+    @script("OnClick")
+    function clicked()
+        local r, p = self.row, self.panel
+        if r and r.guide and p then p:choose(r.char, r.guide) end
+    end
+end
+
+export class PacePanel extends Frame
+    title: FontString
+    list: Frame
+    rowFrames: ListRow[] = {}
+    rows: Row[] = {}
+    offset: number = 0
+    name: FontString
+    totals: FontString
+    downtime: FontString
+    status: FontString
+    timeline: Frame
+    hourLabels: FontString[] = {}
+    slots: Slot[] = {}
+    hourOffset: number = 0
+    chosenChar: string? = nil
+    chosenGuide: string? = nil
+
+    constructor()
+        super("ClaudeGuidePacePanel", UIParent)
+        self:SetSize(W, H)
+        self:SetPoint("CENTER")
+        self:SetFrameStrata("DIALOG")
+        self:SetMovable(true)
+        self:EnableMouse(true)
+        self:RegisterForDrag("LeftButton")
+        self:SetClampedToScreen(true)
+        local look = Flat.new(self)
+        look:color({ 0.07, 0.08, 0.11, 0.97 }, { 0.24, 0.27, 0.33, 1 })
+        self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        self.title:SetPoint("TOPLEFT", 12, -10)
+        self.title:SetText("Pace")
+        local close = FlatButton.new(self, "x", 20, 18)
+        close:SetPoint("TOPRIGHT", -6, -6)
+        close:SetScript("OnClick", function() self:Hide() end)
+        self.list = CreateFrame("Frame", nil, self)
+        self.list:SetPoint("TOPLEFT", 8, -32)
+        self.list:SetSize(LIST_W, ROWS * ROW_H)
+        self.list:EnableMouseWheel(true)
+        self.list:SetScript("OnMouseWheel", function(_, delta: number)
+            self.offset = math.max(0, math.min(self.offset - delta * 3, math.max(0, #self.rows - ROWS)))
+            self:drawList()
+        end)
+        local x = LIST_W + 20
+        self.name = self:text("GameFontNormal", x, -34)
+        self.totals = self:text("GameFontHighlightSmall", x, -54)
+        self.downtime = self:text("GameFontHighlightSmall", x, -88)
+        self.status = self:text("GameFontNormalSmall", x, -122)
+        self.timeline = CreateFrame("Frame", nil, self)
+        self.timeline:SetPoint("TOPLEFT", x + 24, -146)
+        self.timeline:SetSize(60 * SLOT_W, HOURS * HOUR_H)
+        self.timeline:EnableMouseWheel(true)
+        self.timeline:SetScript("OnMouseWheel", function(_, delta: number)
+            self.hourOffset = math.max(0, self.hourOffset - delta)
+            self:drawTimeline()
+        end)
+        self:Hide()
+        table.insert(UISpecialFrames, "ClaudeGuidePacePanel")
+    end
+
+    @script("OnDragStart")
+    function dragStart()
+        self:StartMoving()
+    end
+
+    @script("OnDragStop")
+    function dragStop()
+        self:StopMovingOrSizing()
+    end
+
+    function text(font: string, x: number, y: number): FontString
+        local fs = self:CreateFontString(nil, "OVERLAY", font)
+        fs:SetPoint("TOPLEFT", x, y)
+        fs:SetWidth(W - x - 14)
+        fs:SetJustifyH("LEFT")
+        fs:SetWordWrap(true)
+        return fs
+    end
+
+    -- every character (this one first) and its guides, most recent first
+    function collect()
+        self.rows = {}
+        local me = charKey()
+        local keys: string[] = {}
+        for k in pairs(db.chars) do keys[#keys + 1] = k end
+        table.sort(keys, function(a: string, b: string): boolean
+            if a == me then return true end
+            if b == me then return false end
+            return a < b
+        end)
+        for _, k in ipairs(keys) do
+            local pace = db.chars[k].pace
+            if pace and next(pace) ~= nil then
+                self.rows[#self.rows + 1] = { char = k }
+                local ids: string[] = {}
+                for id in pairs(pace) do ids[#ids + 1] = id end
+                table.sort(ids, function(a: string, b: string): boolean return pace[a].last > pace[b].last end)
+                for _, id in ipairs(ids) do self.rows[#self.rows + 1] = { char = k, guide = id } end
+            end
+        end
+    end
+
+    function drawList()
+        for i = 1, ROWS do
+            local r = self.rows[i + self.offset]
+            local f = self.rowFrames[i]
+            if not f then
+                f = ListRow.new(self.list)
+                f.panel = self
+                f:SetPoint("TOPLEFT", 0, -(i - 1) * ROW_H)
+                self.rowFrames[i] = f
+            end
+            f.row = r
+            if not r then
+                f:Hide()
+            else
+                if r.guide then
+                    local gp = (db.chars[r.char].pace :: { [string]: GuidePace })[r.guide]
+                    local s = summary(gp)
+                    f.left:SetText(`{gp.done and "|cff59d66b✓|r " or ""}{guideTitle(r.guide)}`)
+                    f.right:SetText(`|cffffd100{perHour(s.xph)}|r |cff8890a0{duration(s.played)}|r`)
+                    f.left:SetTextColor(1, 1, 1)
+                else
+                    f.left:SetText(string.gsub(r.char, "%-$", ""))
+                    f.right:SetText("")
+                    f.left:SetTextColor(0.35, 0.78, 1)
+                end
+                f.hl:SetShown(r.guide ~= nil and r.char == self.chosenChar and r.guide == self.chosenGuide)
+                f:Show()
+            end
+        end
+    end
+
+    -- shows guide `id` of character `key`
+    function choose(key: string, id: string)
+        self.chosenChar, self.chosenGuide, self.hourOffset = key, id, 0
+        self:drawList()
+        self:drawGuide()
+    end
+
+    function drawGuide()
+        local key, id = self.chosenChar, self.chosenGuide
+        local all = key and db.chars[key] and db.chars[key].pace
+        local gp = all and id and all[id]
+        if not (gp and key and id) then
+            self.name:SetText("No pace recorded yet: it fills in as you play.")
+            self.totals:SetText("")
+            self.downtime:SetText("")
+            self.status:SetText("")
+            for _, s in ipairs(self.slots) do s:Hide() end
+            for _, l in ipairs(self.hourLabels) do l:Hide() end
+            return
+        end
+        local s = summary(gp)
+        self.name:SetText(`{guideTitle(id)}  |cff8890a0{string.gsub(key, "%-$", "")}, from level {gp.lvl0}|r`)
+        local function pct(n: number): string
+            return s.xp > 0 and `{math.floor(n * 100 / s.xp + 0.5)}%` or "0%"
+        end
+        self.totals:SetText(`|cffffd100{s.xp} XP|r in {duration(s.played)}: |cffffd100{perHour(s.xph)}|r overall, `
+            .. `{perHour(s.activeXph)} in the {s.active} minutes with XP.\n`
+            .. `{hex(XP_COLORS.kill)}kills {pct(s.kill)}|r · {hex(XP_COLORS.quest)}quests {pct(s.quest)}|r · `
+            .. `{hex(XP_COLORS.other)}other {pct(s.other)}|r`)
+        local parts: string[] = {}
+        for _, code in ipairs(ACTIVITY_ORDER) do
+            local n = s.down[code]
+            if n then
+                local c = ACTIVITY_COLORS[code]
+                parts[#parts + 1] = `{hex(c)}{ACTIVITIES[code]} {n} min|r`
+            end
+        end
+        self.downtime:SetText(#parts > 0 and `Downtime (minutes without XP): {table.concat(parts, " · ")}` or "No downtime.")
+        if gp.done then
+            self.status:SetText(`Finished {date("%d/%m %H:%M", gp.done)}: this pace is locked.`)
+        else
+            local g = findGuide(id)
+            local left = (key == charKey() and g) and minutesLeft(g) or nil
+            self.status:SetText(left and `In progress: about {duration(left)} left at this pace.` or "In progress.")
+        end
+        self:drawTimeline()
+    end
+
+    function drawTimeline()
+        local key, id = self.chosenChar, self.chosenGuide
+        local all = key and db.chars[key] and db.chars[key].pace
+        local gp = all and id and all[id]
+        local ms = gp and minutes(gp) or {}
+        local top = 1
+        for _, m in ipairs(ms) do top = math.max(top, m.kill + m.quest + m.other) end
+        local hours = math.ceil(#ms / 60)
+        self.hourOffset = math.max(0, math.min(self.hourOffset, hours - HOURS))
+        local used = 0
+        for h = 1, HOURS do
+            local hour = h + self.hourOffset
+            local label = self.hourLabels[h]
+            if not label then
+                label = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+                label:SetPoint("TOPRIGHT", self.timeline, "TOPLEFT", -4, -((h - 1) * HOUR_H + BAR_H - 8))
+                self.hourLabels[h] = label
+            end
+            label:SetShown(hour <= hours)
+            label:SetText(`{hour - 1}h`)
+            for minute = 1, 60 do
+                local i = (hour - 1) * 60 + minute
+                local m = ms[i]
+                if m then
+                    used += 1
+                    local slot = self.slots[used]
+                    if not slot then
+                        slot = Slot.new(self.timeline)
+                        self.slots[used] = slot
+                    end
+                    slot:ClearAllPoints()
+                    slot:SetPoint("TOPLEFT", (minute - 1) * SLOT_W, -((h - 1) * HOUR_H))
+                    local prev = ms[i - 1]
+                    slot:show(m, top, prev ~= nil and m.t - prev.t > 90)
+                end
+            end
+        end
+        for k = used + 1, #self.slots do self.slots[k]:Hide() end
+    end
+
+    -- opens it on this character's open guide (or its most recent one)
+    function open(current: string?)
+        self:collect()
+        self.offset = 0
+        local me = charKey()
+        local pace = db.chars[me] and db.chars[me].pace
+        local pick = current and pace and pace[current] and current or nil
+        if not pick and pace then
+            for _, r in ipairs(self.rows) do
+                if r.char == me and r.guide then
+                    pick = r.guide
+                    break
+                end
+            end
+        end
+        self:Show()
+        if pick then self:choose(me, pick) else
+            self.chosenChar, self.chosenGuide = nil, nil
+            self:drawList()
+            self:drawGuide()
+        end
+    end
+end
+
+local panel: PacePanel? = nil
+
+-- Opens or closes the pace panel, on guide `current` when given.
+export function toggle(current: string?)
+    panel ??= PacePanel.new()
+    local p = panel :: PacePanel
+    if p:IsShown() then return p:Hide() end
+    p:open(current)
+end
