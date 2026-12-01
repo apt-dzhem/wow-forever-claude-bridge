@@ -13,6 +13,10 @@ import targetButton, placeChips, followChips from "./targetbtn"
 import StepCard from "./stepcard"
 import MiniCard from "./minicard"
 import BuyPanel from "./buypanel"
+import PlaceBanner from "./placebanner"
+import visitInfo from "/hub"
+import nextInFolder from "/folders"
+import guides from "/guides/index"
 import toggle as togglePace, duration from "./pacepanel"
 import minutesLeft from "/pace"
 import * as ah from "/ah"
@@ -39,6 +43,8 @@ class GuideWindow extends Frame
     card: StepCard
     minis: MiniCard[] = {}      -- the other current steps, a small card each around the main one
     buy: BuyPanel               -- what the guide's quests need that the Auction House sells
+    placeBanner: PlaceBanner        -- the HUB / CITY the main step is at
+    cityVisit: string? = nil    -- the city visit Buyables last opened for by itself ("<guide>:<first step>")
     buyButton: IconButton       -- the header's coin: opens it
     paceButton: IconButton      -- the header's stopwatch: the pace panel
     scroll: StepList            -- the step list
@@ -95,6 +101,8 @@ class GuideWindow extends Frame
         self.menu = GuideMenu.new(self)
         menuButton:SetScript("OnClick", function() self.menu:toggle() end)
         self.buy = BuyPanel.new(self)
+        self.placeBanner = PlaceBanner.new(self)
+        self.placeBanner.onBuy = function() self:toggleBuy(true) end
         self.buyButton = IconButton.new(self, 18, nil, "Interface\\Icons\\INV_Misc_Coin_01")
         self.buyButton:SetPoint("RIGHT", menuButton, "LEFT", -4, 0)
         self.buyButton:SetScript("OnClick", function() self:toggleBuy() end)
@@ -188,6 +196,7 @@ class GuideWindow extends Frame
     function renderChecklist(g: Guide)
         self.card:Hide()
         self:hideMinis(0)
+        self.placeBanner:Hide()
         self.scroll:Hide()
         placeChips(nil)     -- the card's name links are secure buttons on UIParent: hiding the card leaves them
         local sub, h = self.checklist:show(g)
@@ -236,6 +245,22 @@ class GuideWindow extends Frame
         end
         local active: { [number]: boolean } = {}
         local y = 50
+        -- the HUB or CITY the main step is at: its banner first; Buyables opens once per city visit
+        local info = visitInfo(g, ei)
+        if info then
+            local bh = self.placeBanner:show(g, info)
+            self.placeBanner:ClearAllPoints()
+            self.placeBanner:SetPoint("TOPLEFT", PAD, -y)
+            self.placeBanner:SetPoint("TOPRIGHT", -PAD, -y)
+            y += bh + 6
+            local key = `{g.id}:{info.visit.first}`
+            if info.visit.place.kind == "city" and self.cityVisit ~= key then
+                self.cityVisit = key
+                if not self.buy:IsShown() and self.buy:fill(g, self:ahead()) > 0 then self.buy:Show() end
+            end
+        else
+            self.placeBanner:Hide()
+        end
         local last: Frame = self.card
         local minis = 0
         for _, i in ipairs(order) do
@@ -271,19 +296,33 @@ class GuideWindow extends Frame
         self:SetHeight(height)
     end
 
+    -- in a CITY, the next two guides of the open one's folder (Buyables prepares for them too)
+    function ahead(): Guide[]
+        local g = app.current()
+        local info = g and visitInfo(g, effective(g))
+        local out: Guide[] = {}
+        if not (g and info and info.visit.place.kind == "city") then return out end
+        local nxt = nextInFolder(guides, g)
+        while nxt and #out < 2 do
+            out[#out + 1] = nxt
+            nxt = nextInFolder(guides, nxt)
+        end
+        return out
+    end
+
     -- opens or closes the buyables panel (`show`, or flips it)
     function toggleBuy(show: boolean?)
         local want = show
         if want == nil then want = not self.buy:IsShown() end
         self.buy.byAH = false
-        if want then self.buy:fill(app.current()) end
+        if want then self.buy:fill(app.current(), self:ahead()) end
         self.buy:SetShown(want)
     end
 
     -- the header and progress bar, then the open guide (or a hint to pick one)
     function render()
         local g = app.current()
-        if self.buy:IsShown() then self.buy:fill(g) end
+        if self.buy:IsShown() then self.buy:fill(g, self:ahead()) end
         self.fold.label:SetText(db.compact and "+" or "-")
         local hasNext = g ~= nil and app.nextGuide() ~= nil
         self.nextGuideButton:SetShown(hasNext)
@@ -295,6 +334,7 @@ class GuideWindow extends Frame
             self.sub:SetText("No guide selected. Click Guides.")
             self.card:Hide()
             self:hideMinis(0)
+            self.placeBanner:Hide()
             self.scroll:Hide()
             self.checklist:hide()
             useButton():setItem(nil, nil)
