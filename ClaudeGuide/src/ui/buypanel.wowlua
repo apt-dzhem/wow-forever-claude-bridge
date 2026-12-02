@@ -17,7 +17,7 @@ export const BUY_W = 300
 const PAD = 12
 const GAP = 6               -- between the window and the panel
 const ROW_H = 16
-const MAX_LINES = 24        -- item lines shown; the rest is "+N more"
+const MAX_LINES = 24        -- rows shown (step headers and item lines): the rest is "+N more", so it fits the screen
 
 -- one item to buy: icon, "5 × Name" and its cost
 export class BuyLine extends Button
@@ -205,7 +205,7 @@ export class BuyPanel extends Frame
         local hidden = 0
         self.names = {}
         for _, row in ipairs(rows) do
-            if lines >= MAX_LINES then
+            if lines + heads >= MAX_LINES then
                 hidden += #row.items
             else
                 heads += 1
@@ -217,7 +217,7 @@ export class BuyPanel extends Frame
                 fs:Show()
                 y += 4 + fs:GetStringHeight() + 2
                 for _, it in ipairs(row.items) do
-                    if lines >= MAX_LINES then
+                    if lines + heads >= MAX_LINES then
                         hidden += 1
                     else
                         lines += 1
@@ -247,7 +247,7 @@ export class BuyPanel extends Frame
         local first = true
         for _, e in ipairs(list) do
             local isXp = e.c.kind == "xpfood"
-            if (not isXp or xpShown < 3) and lines < MAX_LINES then
+            if (not isXp or xpShown < 3) and lines + heads < MAX_LINES then
                 if isXp then xpShown += 1 end
                 if first then
                     first = false

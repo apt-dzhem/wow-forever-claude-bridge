@@ -74,7 +74,7 @@ The bottom row of the card shows only what the step needs:
 
 ### Hubs and cities
 
-When the step on the card is at a HUB (a place the route keeps coming back to for pickups and hand-ins, like the Crossroads) or a CITY (a bank and an Auction House), a banner shows over the cards:
+When the step on the card is at a HUB (a place the route keeps coming back to for pickups and hand-ins, like the Crossroads) or a CITY (a bank and an Auction House), a banner shows under the cards:
 
 - The badge (HUB or CITY), the place's name, and icons for what's there: innkeeper, flight master, food and drink, repair, bank, Auction House, mailbox. Hover an icon for the NPC.
 - Which visit this is ("Visit 2 of 4 in this guide"), how often the route comes back (in this guide and in the later guides of its folder, which are one route), and the pickups and hand-ins of this visit.
@@ -96,7 +96,7 @@ A guide can offer a trip both ways: hearth, or fly (or ride) there. Exactly one 
 - It's cooling down, but it's back sooner than the other way would get you to where it's bound: wait for it. The card counts down ("Hearthstone back in 3:40 (the other way takes ~11 min)") and tells you to kill what's around meanwhile, so the wait still brings XP. The other way is priced by [Mapzeroth](#companion-addons) when it's installed (flights, boats, zeppelins), else as a straight ride.
 - It's back later than that: the step for the other way shows instead.
 
-Once you've hearthed, the step for the other way never comes up after you land. A hearth step can also be limited to where your hearthstone is bound, so a guide never sends you to the wrong inn. ClaudeGuide remembers the spot you bound at for each character.
+Once you've hearthed, the step for the other way never comes up after you land. If the answer changes on the way (the hearthstone comes back while you ride to the flight master), the guide switches to the hearth. When your hearthstone is bound somewhere else, the other way shows, so a guide never sends you to the wrong inn. ClaudeGuide remembers the spot you bound at for each character.
 
 ### Buyables
 
@@ -109,9 +109,9 @@ It opens by itself when you open the Auction House and the guide has something t
 
 ### Current steps
 
-You can be on several steps at once, the way RestedXP shows them: every step of an any-order group still to do, and other steps you can work on right now (objectives of quests you already have, in the same area, before the next flight). Each gets a card, in guide order, and each is highlighted in the step list.
+You can be on several steps at once, the way RestedXP shows them: every step of an any-order group still to do, and other steps you can work on right now (objectives of quests you already have, in the same area, before the next flight). Each gets a card and is highlighted in the step list. The main card comes first, the others follow in guide order.
 
-One of them is the main card, with everything above: the arrow points at it, and it has the name links and the use-item button. That's the nearest step of a group, or the first one when they have no place. The others are small cards with their number, kind, distance, text and live objectives:
+One of them is the main card, with everything above: the arrow points at it, and it has the name links and the use-item button. That's the nearest step of a group, or the first one when they have no place. It always sits right under the header, so its use-item button stays put in combat. The others are small cards with their number, kind, distance, text and live objectives:
 
 - Click a small card to make it the main one. The guide keeps its place.
 - Its **Skip** (or **Done**) button ticks that step off.

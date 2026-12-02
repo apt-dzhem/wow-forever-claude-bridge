@@ -2,7 +2,8 @@
 -- its number, kind and distance, its text and its live objectives, the way RestedXP shows every
 -- step you're on at once. A click makes it the main step (app.focus: the arrow, the use-item button
 -- and the target links follow it; the guide keeps its place). Its button ticks it off.
-import type Guide from "/types"
+import type Guide, Step from "/types"
+import every from "wowlua:timer"
 import * as app from "/app"
 import progress, tracked, stepText from "/progress"
 import heading from "/nav"
@@ -16,8 +17,12 @@ import type LineRow from "./linelist"
 import type ChipSpot from "./targetbtn"
 import linkQuests, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 
+local shown: MiniCard[] = {}
+
 export class MiniCard extends Button
     index: number = 0
+    step: Step? = nil
+    num: number = 0
     accent: Texture
     icon: Texture
     kind: FontString
@@ -59,6 +64,17 @@ export class MiniCard extends Button
         hl:SetPoint("BOTTOMRIGHT", -1, 1)
         hl:SetColorTexture(1, 1, 1, 0.04)
         enableLinks(self)                -- quest names in the text open the quest
+        shown[#shown + 1] = self
+    end
+
+    -- "STEP 9 · COMPLETE · 120 yd", the distance as it is now (every second while shown)
+    function distance()
+        local s = self.step
+        if not s then return end
+        local k = KINDS[s.kind]
+        local d = heading(s)
+        local far = d and `  ·  |cff8890a0{math.floor(d)} yd|r` or ""
+        self.kind:SetText(`STEP {self.num}  ·  {k.label}{far}`)
     end
 
     -- Step `i` of `g` (STEP `num` in the list). Returns the card's height.
@@ -68,9 +84,8 @@ export class MiniCard extends Button
         local k = KINDS[s.kind]
         self.accent:SetColorTexture(k.color[1], k.color[2], k.color[3], 0.6)
         setStepIcon(self.icon, s)
-        local d = heading(s)
-        local far = d and `  ·  |cff8890a0{math.floor(d)} yd|r` or ""
-        self.kind:SetText(`STEP {num}  ·  {k.label}{far}`)
+        self.step, self.num = s, num
+        self:distance()
         self.kind:SetTextColor(k.color[1], k.color[2], k.color[3])
         self.doneButton.label:SetText(tracked(s) and "Skip" or "Done")
         self.item:SetShown(s.useItem ~= nil)
@@ -115,3 +130,10 @@ export class MiniCard extends Button
         GameTooltip:Hide()
     end
 end
+
+-- the small cards' distances follow you (the main card has the arrow)
+every(1, function()
+    for _, m in ipairs(shown) do
+        if m:IsVisible() then m:distance() end
+    end
+end)

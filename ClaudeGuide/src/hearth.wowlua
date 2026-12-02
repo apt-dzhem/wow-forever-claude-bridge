@@ -1,15 +1,19 @@
 -- The hearthstone: when it's back, where it's bound, and whether it's the way to go right now.
 --
--- A guide offers a trip both ways as two steps: the hearth (onlyIf = { hearth = true }) and the
--- other way, a flight or a ride (onlyIf = { hearth = false }). Exactly one of them applies. The
--- hearthstone is the way when:
+-- A guide offers a trip both ways as two neighbouring steps: the hearth (onlyIf = { hearth = "Town" })
+-- and the other way, a flight or a ride (onlyIf = { notHearth = "Town" }). Exactly one of them
+-- applies. The hearthstone is the way to Town when it's bound there and:
 --   * it's ready (a shaman's Astral Recall counts too),
---   * it's back sooner than the other way would get you to where it's bound: waiting for it beats
---     travelling, so the guide says to wait there and kill what's around meanwhile (Mapzeroth
---     prices the other way when it's installed, else a straight line at riding speed),
+--   * it's back sooner than the other way would get you there: waiting for it beats travelling, so
+--     the guide says to wait and kill what's around meanwhile (Mapzeroth prices the other way when
+--     it's installed, else a straight line at riding speed),
 --   * you just used it (the cast and the loading screen), or you're already at its inn: the trip is
 --     made, and the step for the other way mustn't come up when you land.
--- The pace panel and the step card show its cooldown; the pace timeline marks the wait.
+-- Bound elsewhere, the other way it is. If the answer flips while one of the pair is current (the
+-- hearthstone came back while you rode to the flight master), app.advance moves to the other one.
+-- Answers are kept for a second; the other way is priced at most every 30 seconds and only in the
+-- last 25 minutes of the cooldown. The pace panel and the step card show the cooldown; the pace
+-- timeline marks the wait.
 import char from "/db"
 import type BindSpot from "/db"
 import places from "/places"
@@ -24,8 +28,9 @@ const READY = 2          -- seconds left that count as ready (RestedXP's margin 
 const JUST_USED = 60     -- seconds after using it that the trip is under way (cast done, loading)
 const AT_INN = 150       -- yards from the bind spot that count as being there
 const NO_ESTIMATE = 300  -- with no idea how long the other way takes: wait when it's back within 5 minutes
+const MAX_WAIT = 1500    -- never wait longer than 25 minutes (no trip takes longer): not priced beyond
 const RIDING = 10        -- yards a second the other way, without Mapzeroth (a straight line, mounted)
-const TRIP_CACHE = 10    -- seconds a travel time is reused (each is one Mapzeroth route search)
+const TRIP_CACHE = 30    -- seconds a travel time is reused (each is one Mapzeroth route search)
 
 -- ---------------------------------------------------------------------------
 -- The cooldown
@@ -122,21 +127,29 @@ end
 
 -- The place a hearth takes you: where you stood when you set it (saved), or else the inn of the
 -- route place it's bound at. Nil when neither is known.
+local spotOf: { [string]: BindSpot | false } = {}   -- a place's inn by bind name (false: none)
+
 export function bindSpot(): BindSpot?
     local name = GetBindLocation()
     if type(name) ~= "string" or issecretvalue(name) or name == "" then return nil end
     local saved = char().bind
     if saved and string.lower(saved.name) == string.lower(name) then return saved end
+    local hit = spotOf[name]
+    if hit ~= nil then return hit or nil end
     for _, p in ipairs(places) do
         if p.inn and boundHere(p) then
-            return { map = p.inn.map ?? p.map, x = p.inn.x, y = p.inn.y, name = name }
+            local spot: BindSpot = { map = p.inn.map ?? p.map, x = p.inn.x, y = p.inn.y, name = name }
+            spotOf[name] = spot
+            return spot
         end
     end
+    spotOf[name] = false
     return nil
 end
 
 @event("HEARTHSTONE_BOUND")
 local function bound()
+    memo, memoAt = {}, -1
     local map = C_Map.GetBestMapForUnit("player")
     local name = GetBindLocation()
     if not map or type(name) ~= "string" or issecretvalue(name) then return end
@@ -202,22 +215,50 @@ export function otherWay(): number?
     return tripSecs
 end
 
--- forget the travel time (tests; a new position)
+local memo: { [string]: boolean } = {}
+local memoAt = -1
+
+-- forget everything worked out (tests)
 export function reset()
     tripAt = -math.huge
     tripSecs = nil
     hsStart, hsDuration, arStart, arDuration = 0, 0, 0, 0
+    memo, memoAt = {}, -1
+    spotOf = {}
 end
 
--- The hearthstone is the way to go now (onlyIf.hearth = true), see the top of this file.
-export function takeHearth(): boolean
+-- how long until the hearthstone is back, when it's worth waiting for it (nil: not worth it)
+local function worthWaiting(l: number): boolean
+    if l > MAX_WAIT then return false end
+    return l < (otherWay() ?? NO_ESTIMATE)
+end
+
+local function decide(dest: string): boolean
     if not hasHearth() then return false end
+    if dest ~= "" and not boundAt(dest) then return false end
     local l = left()
     if l <= READY then return true end
     local ago = usedAgo()
     if ago and ago < JUST_USED then return true end
     if atBind(bindSpot()) then return true end
-    return l < (otherWay() ?? NO_ESTIMATE)
+    return worthWaiting(l)
+end
+
+-- The hearthstone is the way to `dest` now (onlyIf.hearth; "" = wherever it's bound): see the top of
+-- this file. Kept for a second.
+export function hearthWay(dest: string): boolean
+    local now = math.floor(GetTime())
+    if now ~= memoAt then memo, memoAt = {}, now end
+    local hit = memo[dest]
+    if hit ~= nil then return hit end
+    local r = decide(dest)
+    memo[dest] = r
+    return r
+end
+
+-- The way to go now is the hearthstone, to wherever it's bound.
+export function takeHearth(): boolean
+    return hearthWay("")
 end
 
 -- m:ss
@@ -226,18 +267,40 @@ export function clock(secs: number): string
     return string.format("%d:%02d", math.floor(s / 60), s % 60)
 end
 
--- What the card of a hearth step says while the hearthstone is cooling down: how long, against the
--- other way, and to wait there. Nil when it's ready or the step isn't a hearth.
-export function waitText(s: { useItem?: number, onlyIf?: { hearth?: boolean } }): string?
-    local hearthStep = s.useItem == HEARTHSTONE or (s.onlyIf ~= nil and s.onlyIf.hearth == true)
-    if not hearthStep or not hasHearth() then return nil end
+-- The town a hearth step goes to ("" = wherever it's bound), or nil for another step.
+local function destOf(s: { useItem?: number, onlyIf?: { hearth?: string } }): string?
+    if s.onlyIf and s.onlyIf.hearth then return s.onlyIf.hearth end
+    if s.useItem == HEARTHSTONE then return "" end
+    return nil
+end
+
+-- What the card of a hearth step says while the hearthstone is cooling down: wait for it (how
+-- long, against the other way) when that's quicker, or else that travelling is. Nil when it's ready,
+-- just used, or the step isn't a hearth.
+export function waitText(s: { useItem?: number, onlyIf?: { hearth?: string } }): string?
+    local dest = destOf(s)
+    if not dest or not hasHearth() then return nil end
     local l = left()
     if l <= READY then return nil end
     local ago = usedAgo()
     if ago and ago < JUST_USED then return nil end
+    if atBind(bindSpot()) then return nil end
+    if not worthWaiting(l) then
+        return `Hearthstone back in {clock(l)}: travelling there is quicker.`
+    end
     local trip = otherWay()
     local other = trip and ` (the other way takes ~{math.max(1, math.floor(trip / 60 + 0.5))} min)` or ""
     return `Hearthstone back in {clock(l)}{other}: wait for it here, kill what's around meanwhile.`
+end
+
+-- On hearth step `s` you're waiting for the hearthstone (it's worth it): pace marks the time.
+export function waiting(s: { useItem?: number, onlyIf?: { hearth?: string } }): boolean
+    if not destOf(s) or not hasHearth() then return false end
+    local l = left()
+    if l <= READY then return false end
+    local ago = usedAgo()
+    if ago and ago < JUST_USED then return false end
+    return not atBind(bindSpot()) and worthWaiting(l)
 end
 
 -- The hearthstone's state in a few words, for the pace panel: "ready" or "back in 23:10", and where
