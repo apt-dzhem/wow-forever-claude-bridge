@@ -4,13 +4,14 @@
 -- level of its own (those decide on a step that has them):
 --   at           the NPC's window closes: vendor, trainer, stable, bank, mailbox, flight map,
 --                innkeeper (its talk window, or the vendor window opened from it), Auction House
---   equip        the item is worn (progress.stepDone reads it; a gear change moves the guide on)
+--   equip        the item is worn (progress.stepDone reads it; main.wowlua moves the guide on at a
+--                gear change)
 --   cast         you cast the spell
 --   resurrect    you come back to life: the spirit healer, your corpse, a resurrection
 --   learnFlight  you learn the flight path, or the flight map shows you know it
--- At the NPC, while auto quest is on (db.autoQuest not "off"), unless Shift is held, never inside a
--- party or raid instance (a gossip there can start an event the group isn't ready for) and never
--- for a sync step:
+-- At the NPC, while auto quest is on (db.autoQuest not "off"), unless Shift is held (or was as you
+-- started talking to it), never inside a party or raid instance (a gossip there can start an event
+-- the group isn't ready for) and never for a sync step:
 --   flyTo        the flight master's taxi option, then the flight to that node (done on take-off, tick)
 --   bind         the innkeeper's bind option and its confirm (done on HEARTHSTONE_BOUND)
 --   gossip       the first of the step's options the NPC offers (done when the NPC's window closes
@@ -27,7 +28,7 @@ import applies, lowerText from "/conditions"
 import itemName from "/quest"
 import inInstance from "/rooms"
 import stepSync from "/sync"
-import event, unitEvent, bucket from "wowlua:events"
+import event, unitEvent from "wowlua:events"
 import after from "wowlua:timer"
 import hook from "wowlua:hooks"
 import print from "wowlua:log"
@@ -73,10 +74,32 @@ local function currentWhere(fits: (s: Step) -> boolean): Step?
     return nil
 end
 
--- NPC automation may act: auto quest is on, Shift isn't held, and you're not in a party or raid
--- instance.
+-- the NPC you're talking to (its GUID; "" when the game doesn't tell)
+local function npcGUID(): string
+    local here = UnitGUID("npc")
+    return (type(here) == "string" and not issecretvalue(here)) and here or ""
+end
+
+-- Shift held as a talk with an NPC starts leaves that whole visit to you: its next pages and the
+-- flight map it opens, also once you let go of Shift (a Shift-click on the flight master, then
+-- "Show me where I can fly", is your flight, not the guide's). Until its windows close.
+local yours: string? = nil     -- that NPC's GUID
+
+-- a talk window showed: Shift makes this visit yours; another NPC's visit starts afresh
+local function shiftAtStart()
+    local who = npcGUID()
+    if IsShiftKeyDown() then
+        yours = who
+    elseif yours ~= who then
+        yours = nil
+    end
+end
+
+-- NPC automation may act: auto quest is on, Shift isn't held (nor was it as this visit began), and
+-- you're not in a party or raid instance.
 export function automating(): boolean
     return db.autoQuest ~= "off" and not IsShiftKeyDown() and not inInstance()
+        and not (yours ~= nil and yours == npcGUID())
 end
 
 -- ---------------------------------------------------------------------------
@@ -140,6 +163,7 @@ local function npcWindow(e: string)
         if opened == "flightmaster" then taxiOpened() end
     elseif shut then
         open[shut] = false
+        if shut == "flightmaster" then yours = nil end   -- the flight master's visit is over
         if shut == "merchant" and innShop then
             innShop = false
             closed("innkeeper")
@@ -154,10 +178,10 @@ end
 
 const BINDER_ICONS: { [number]: boolean } = { [132052] = true, [136458] = true }
 const TAXI_ICONS: { [number]: boolean } = { [132057] = true }
-const MAX_PICKS = 5            -- options picked at one NPC within PICKS_SPAN seconds, so a page that
-const PICKS_SPAN = 10          -- comes back can't loop
+const MAX_PICKS = 5            -- options picked in one talk with an NPC, so a page that comes back
+                               -- can't loop
 
-local picks, picksSince = 0, -100
+local picks = 0
 local picksAt: string? = nil   -- the NPC they were picked at (its GUID)
 local talking = false          -- a gossip window is open
 local picked: { [Step]: boolean } = {}   -- steps whose gossip option was picked in this conversation
@@ -230,6 +254,7 @@ end
 @event("GOSSIP_SHOW")
 local function gossipShown()
     talking = true
+    shiftAtStart()
     shownOptions = gossipOptions()
     if binderOption(shownOptions) then innTalk = true end
 end
@@ -244,6 +269,13 @@ local function gossipClosed()
         innTalkAt = GetTime()
         closed("innkeeper")
     end
+    -- the talk is over once its window stays closed (not the next page, not its flight map): the
+    -- next talk may pick again, and Shift counts afresh
+    after(SETTLE, function()
+        if talking then return end
+        picks = 0
+        if not open.flightmaster then yours = nil end
+    end)
     local was = picked
     picked = {}
     if next(was) == nil then return end
@@ -259,9 +291,9 @@ end
 -- Auto quest's GOSSIP_SHOW, when it took no quest here: the bind, the flight master's map or one
 -- of a current step's options, while automating.
 export function pickGossip()
-    local here = UnitGUID("npc")
-    local who = (type(here) == "string" and not issecretvalue(here)) and here or nil
-    if who ~= picksAt or GetTime() - picksSince > PICKS_SPAN then picks, picksSince, picksAt = 0, GetTime(), who end
+    local who = npcGUID()
+    if who ~= picksAt then picks, picksAt = 0, who end
+    shiftAtStart()                 -- (this handler may run before gossipShown)
     if not automating() or picks >= MAX_PICKS then return end
     local opts = gossipOptions()
     if #opts == 0 then return end
@@ -376,13 +408,26 @@ function taxiOpened()
     end
 end
 
--- "New flight path discovered!" (or one with no paths on from it yet): the current step's flight
--- path is learned.
+-- you're at the place named `name` (any case): your subzone, the minimap's zone text or your zone
+local function standingAt(name: string): boolean
+    local want = string.lower(name)
+    for _, here in ipairs({ GetSubZoneText(), GetMinimapZoneText(), GetZoneText() }) do
+        local text = lowerText(here)
+        if text and string.find(text, want, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+-- "New flight path discovered!" (or one with no paths on from it yet): the flight path of a current
+-- step is learned when it's the one where you stand (the message doesn't name it: discovering
+-- Ratchet isn't the Crossroads). Any other waits for the flight map to show it known.
 @event("UI_INFO_MESSAGE")
 local function infoMessage(_kind: number, message: string)
     if issecretvalue(message) then return end
     if message == ERR_NEWTAXIPATH or message == ERR_TAXINOPATHS then
-        finishWhere(function(s: Step) return s.learnFlight ~= nil end)
+        finishWhere(function(s: Step) return s.learnFlight ~= nil and standingAt(s.learnFlight) end)
     end
 end
 
@@ -410,13 +455,6 @@ local function alive(e: "PLAYER_UNGHOST" | "PLAYER_ALIVE")
     if UnitIsDeadOrGhost("player") or (e == "PLAYER_ALIVE" and not died) then return end
     died = false
     finishWhere(function(s: Step) return s.resurrect == true end)
-end
-
--- a gear change can finish an equip step (progress.stepDone)
-@bucket(0.2, "PLAYER_EQUIPMENT_CHANGED")
-local function gearChanged()
-    local g = app.current()
-    if g and not isChecklist(g) then app.advance() end
 end
 
 -- ---------------------------------------------------------------------------

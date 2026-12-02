@@ -189,6 +189,10 @@ local function equip()
     char().progress = {}
     local again = open({ { kind = "do", equip = 4794, text = "Equip the Wolf Bracers" } })
     expect(cur(again)).toBe(2)               -- worn already: nothing to do
+    cleanup()
+    char().progress = {}
+    local later = open({ { kind = "do", equip = 4794, level = 60, text = "Wear the Wolf Bracers until 60" } })
+    expect(cur(later)).toBe(1)               -- worn, but its level decides
 end
 
 @test("a cast step is done when you cast its spell, not another one")
@@ -235,6 +239,13 @@ local function learnFlight()
         { kind = "do", learnFlight = "orgrimmar", text = "Get the Orgrimmar flight path" },
     })
     expect(button()).toBe("Skip >")
+    local subzone = "Ratchet"
+    mock.fake("GetSubZoneText", function() return subzone end)
+    mock.fake("GetMinimapZoneText", function() return subzone end)
+    mock.fake("GetZoneText", function() return "The Barrens" end)
+    mock.fireEvent("UI_INFO_MESSAGE", 0, ERR_NEWTAXIPATH)
+    expect(cur(g)).toBe(1)                   -- another flight path: not this one
+    subzone = "The Crossroads"
     mock.fireEvent("UI_INFO_MESSAGE", 0, ERR_NEWTAXIPATH)
     expect(cur(g)).toBe(2)
     db.autoQuest = "off"                     -- no automation: you open the map yourself
@@ -289,6 +300,22 @@ local function flyToNot()
     expect(UnitOnTaxi("player")).toBe(false)
 end
 
+@test("Shift held as you start talking to the flight master leaves the flight to you, also once you let go")
+local function flyToShiftVisit()
+    open({ { kind = "fly", flyTo = "Orgrimmar", text = "Fly to Orgrimmar" } })
+    local fm = flightMaster()
+    local take = mock.fake("TakeTaxiNode", function() end)
+    mock.fake("IsShiftKeyDown", function() return true end)
+    talkTo(fm)
+    expect(NumTaxiNodes()).toBe(0)
+    mock.fake("IsShiftKeyDown", function() return false end)
+    C_GossipInfo.SelectOption(1234)          -- "Show me where I can fly."
+    mock.waitSeconds(0.5)
+    expect(NumTaxiNodes()).toBe(2)
+    expect(take).never.toHaveBeenCalled()
+    CloseTaxiMap()
+end
+
 @test("a flight the map can't reach from here is left to you, with a word in chat")
 local function flyToUnknown()
     open({ { kind = "fly", flyTo = "Thunder Bluff", text = "Fly to Thunder Bluff" } })
@@ -303,12 +330,13 @@ end
 @test("a flyTo step that names its flight master takes no flight at another one")
 local function flyToElsewhere()
     open({ { kind = "fly", flyTo = "Orgrimmar", targets = { "Zarok" }, text = "Fly to Orgrimmar" } })
+    local take = mock.fake("TakeTaxiNode", function() end)
     talkTo(flightMaster())                   -- Devrak
     expect(NumTaxiNodes()).toBe(0)           -- the map didn't open
     C_GossipInfo.SelectOption(1234)          -- you open it yourself
     mock.waitSeconds(0.5)
     expect(NumTaxiNodes()).toBe(2)
-    expect(UnitOnTaxi("player")).toBe(false)
+    expect(take).never.toHaveBeenCalled()
     CloseTaxiMap()
 end
 
@@ -390,6 +418,30 @@ local function gossipPick()
     mock.waitSeconds(0.2)
     talkTo(npc("Sovik", storyOptions()))
     expect(select).toHaveBeenCalledWith(3002, "", true)
+end
+
+@test("a talk page that comes back is picked at most 5 times however long the talk lasts; the next talk picks again")
+local function picksBounded()
+    C_GossipInfo.CloseGossip()               -- the last test's talk is over
+    mock.waitSeconds(0.6)
+    w.onQuest[9931] = true                   -- its objective finishes it, not the talk
+    w.objectives[9931] = { { text = "Hear Sovik out 0/1", finished = false, numFulfilled = 0, numRequired = 1 } }
+    open({ { kind = "complete", quest = 9931, obj = 1, gossip = { "" }, text = "Hear Sovik out" } })
+    mock.fake("C_GossipInfo.GetOptions", function()
+        return { { name = "Tell me again.", icon = 132053, gossipOptionID = 3001, rewards = {}, status = 0,
+                   flags = 0, selectOptionWhenOnlyOption = false, orderIndex = 0 } }
+    end)
+    local select = mock.fake("C_GossipInfo.SelectOption", function() end)
+    for _ = 1, 8 do
+        mock.fireEvent("GOSSIP_SHOW", "")    -- the same page again
+        mock.waitSeconds(3)
+    end
+    expect(select).toHaveBeenCalledTimes(5)
+    mock.fireEvent("GOSSIP_CLOSED", false)
+    mock.waitSeconds(0.6)
+    mock.fireEvent("GOSSIP_SHOW", "")
+    expect(select).toHaveBeenCalledTimes(6)
+    mock.fireEvent("GOSSIP_CLOSED", false)
 end
 
 @test("a step that only finishes by its gossip is done when the NPC's window closes after the pick")
