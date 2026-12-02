@@ -36,6 +36,9 @@ import guide as tirisfal3 from "./route_tirisfal_10_12"
 import guide as durotar1 from "./route_durotar_1_5"
 import guide as durotar2 from "./route_durotar_5_9"
 import guide as durotar3 from "./route_durotar_9_12"
+import guide as mulgore1 from "./route_mulgore_1_6"
+import guide as mulgore2 from "./route_mulgore_6_10"
+import guide as mulgore3 from "./route_mulgore_10_12"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -72,6 +75,9 @@ export const guides: Guide[] = {
     durotar1,
     durotar2,
     durotar3,
+    mulgore1,
+    mulgore2,
+    mulgore3,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).
