@@ -228,6 +228,7 @@ When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quest
 - At a flight master, it opens the flight map and takes the flight to where the step goes. Without a flight there from this flight master, it says so in chat and leaves the map open.
 - At an innkeeper, it sets your hearthstone and confirms it.
 - At an NPC with talk options, it picks the option the step names.
+- When the step names its flight master or innkeeper, only that one: another innkeeper you talk to on the way doesn't get your hearthstone.
 
 Then:
 
