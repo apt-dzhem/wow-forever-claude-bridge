@@ -25,6 +25,7 @@ import guide as ubrsKey from "./ubrs_key"
 import guide as onyxiaAttune from "./onyxia_attune"
 import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
+import guide as mulgore1 from "./route_mulgore_1_6"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -51,6 +52,7 @@ export const guides: Guide[] = {
     scholoPrep,
     scholoChains,
     palaCharger,
+    mulgore1,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).
