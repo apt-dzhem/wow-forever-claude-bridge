@@ -239,10 +239,17 @@ local function findPick(pick: GossipPick, opts: GossipOptionUIInfo[]): number?
     return nil
 end
 
+-- where a text or first-option gossip pick may happen: at the step's targets, or, for a step that
+-- names none, only at an object (a crystal, a book: no NPC is talking), never at any NPC you meet
+local function atPickTarget(s: Step): boolean
+    if s.targets then return atTarget(s) end
+    return lowerText(UnitName("npc")) == nil
+end
+
 -- the first of step `s`'s gossip picks the NPC offers (text picks only at its targets)
 local function stepPick(s: Step, opts: GossipOptionUIInfo[]): number?
     for _, pick in ipairs(s.gossip ?? {}) do
-        if type(pick) == "number" or atTarget(s) then
+        if type(pick) == "number" or atPickTarget(s) then
             local id = findPick(pick, opts)
             if id then return id end
         end
