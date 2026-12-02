@@ -1,0 +1,106 @@
+-- A guide pack as a pack generator writes it: plain Lua files of another addon (TOC: ## Dependencies:
+-- ClaudeGuide), each `local _, ns = ...`, one guide per file appended to ns.guides, the last one calling
+-- ClaudeGuideAPI.RegisterGuides. These four came out of such a generator, fed a made-up two-guide route
+-- (quest ids 99000x), with the generator's own name and header comments changed. They run here as the
+-- game runs an addon's files: in TOC order, with the addon's name and its private table.
+import test, expect, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import char from "/db"
+import guides, findGuide from "/guides/index"
+import tree from "/folders"
+import fakeWorld from "./helpers"
+
+local G: any = _G
+
+const FILES: string[] = {
+    -- init.lua
+    [==[
+local _, ns = ...
+ns.guides = {}
+]==],
+    -- g001_solo_1_6_durotar.lua
+    [==[
+local _, ns = ...
+ns.guides[#ns.guides + 1] = {
+  id = "solo-1-6-durotar", title = "Solo 1-6: Durotar", subtitle = "Sample route, 1-6",
+  folder = "Solo 1-60",
+  races = {"Orc", "Troll"}, minLevel = 1, maxLevel = 6,
+  steps = {
+    {kind = "accept", quest = 990001, map = 1411, x = 42, y = 68, text = "Accept |cffffd100Accept Sample Errand|r from Sample Giver", targets = {"Sample Giver"}},
+    {kind = "complete", quest = 990001, obj = 1, map = 1411, x = 44, y = 66, text = "|cffffd100quest 990001|r: Kill Sample Boars", targets = {"Sample Boar"}},
+    {kind = "talk", at = "trainer", map = 1411, x = 42.5, y = 68.5, text = "Train your spells at Sample Trainer", targets = {"Sample Trainer"}, classes = {"HUNTER"}},
+    {kind = "turnin", quest = 990001, map = 1411, x = 42, y = 68, text = "Turn in |cffffd100Turn in Sample Errand|r to Sample Giver", targets = {"Sample Giver"}},
+  },
+}
+]==],
+    -- g002_solo_6_10_durotar.lua
+    [==[
+local _, ns = ...
+ns.guides[#ns.guides + 1] = {
+  id = "solo-6-10-durotar", title = "Solo 6-10: Durotar", subtitle = "Sample route, 6-10",
+  folder = "Solo 1-60",
+  races = {"Orc", "Troll"}, minLevel = 6, maxLevel = 10,
+  steps = {
+    {kind = "talk", map = 1411, x = 52, y = 42, text = "Talk to Second Giver: turn in 1, accept 1", targets = {"Second Giver"}, parts = {{kind = "accept", quest = 990002, text = "Accept |cffffd100Accept Second Errand|r"}, {kind = "turnin", quest = 990002, text = "Turn in |cffffd100Turn in Second Errand|r"}}},
+  },
+}
+]==],
+    -- register.lua
+    [==[
+local _, ns = ...
+local api = ClaudeGuideAPI
+if not (api and api.RegisterGuides) then
+    print("|cffff6060SamplePack:|r this ClaudeGuide can't load guide packs yet: update ClaudeGuide.")
+    return
+end
+api.RegisterGuides("Sample pack", ns.guides)
+]==],
+}
+
+@afterEach
+local function cleanup()
+    G.ClaudeGuideAPI.RegisterGuides("Sample pack", {})
+end
+
+-- runs the pack's files in order, as the client loads an addon
+local function loadPack()
+    local ns: any = {}
+    for i, src in ipairs(FILES) do
+        local chunk, err = loadstring(src, `sample pack file {i}`)
+        expect(err).toBeNil()
+        chunk("SamplePack", ns)
+    end
+end
+
+@test("a generated pack's files load, register and open like ClaudeGuide's own guides")
+local function generatedPack()
+    fakeWorld()
+    local own = #guides
+    loadPack()
+    expect(G.ClaudeGuideAPI.GetPacks()["Sample pack"]).toBe(2)
+    expect(#guides).toBe(own + 2)
+    expect(mock.printed()).never.toContain("guide pack")
+    local first = findGuide("solo-1-6-durotar")
+    expect(first).never.toBeNil()
+    expect(first.folder).toBe("Sample pack/Solo 1-60")
+    expect(first.races).toEqual({ "Orc", "Troll" })
+    expect(#(first.steps ?? {})).toBe(4)
+    expect((first.steps ?? {})[3].classes).toEqual({ "HUNTER" })
+    local second = findGuide("solo-6-10-durotar")
+    expect((second.steps ?? {})[1].parts ?? {}).toHaveLength(2)
+    -- the Guides menu tree has the pack's folder with its route under it
+    local root = tree(guides)
+    local pack = nil
+    for _, f in ipairs(root.folders) do
+        if f.name == "Sample pack" then pack = f end
+    end
+    expect(pack).never.toBeNil()
+    expect(pack.folders[1].name).toBe("Solo 1-60")
+    expect(#pack.folders[1].guides).toBe(2)
+    -- it opens, and its progress is this character's, by id
+    app.select("solo-1-6-durotar", true)
+    expect(char().current).toBe("solo-1-6-durotar")
+    app.jump(2)
+    expect(char().progress["solo-1-6-durotar"]).never.toBeNil()
+end
