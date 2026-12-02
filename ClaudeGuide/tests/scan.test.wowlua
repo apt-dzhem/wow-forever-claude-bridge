@@ -1,0 +1,115 @@
+-- Unit scan (Step.scan, and the mob of a one-kill step): an alert when a nameplate or mouseover
+-- shows one of the units the current steps watch for.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import scanNames from "/nav"
+import scanUnit from "/reminders"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local shouted: string[] = {}
+local flashed = 0
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    shouted = {}
+    flashed = 0
+    mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
+    mock.fake("FlashClientIcon", function() flashed += 1 end)
+    mock.advanceTime(120)                    -- every unit's last alert well over a minute ago
+end
+
+@afterEach
+local function cleanup()
+    table.remove(guides)
+end
+
+local function open(steps: any): any
+    table.insert(guides, { id = "test-scan", title = "Test scan", steps = steps })
+    app.select("test-scan", true)
+    tick()
+    return app.current()
+end
+
+local function heard(text: string): boolean
+    for _, m in ipairs(shouted) do
+        if string.find(m, text, 1, true) then return true end
+    end
+    return false
+end
+
+@test("a nameplate of a scanned unit raises the alarm with a sound and a flash, once a minute")
+local function plate()
+    local sound = mock.spy(PlaySound)
+    mock.stub(_G, "PlaySound", sound)
+    open({
+        { kind = "complete", quest = 893, map = 2652, x = 50, y = 50, text = "Kill Washte Pawne",
+          scan = { "Washte Pawne" } },
+        { kind = "do", text = "end" },
+    })
+    local mob = mock.spawnUnit({ name = "Washte Pawne", reaction = "hostile" })
+    mob:showNameplate()
+    expect(heard("Washte Pawne")).toBe(true)
+    expect(sound).toHaveBeenCalledWith(SOUNDKIT.RAID_WARNING)
+    expect(flashed).toBe(1)
+    shouted = {}
+    mob:hideNameplate()
+    mob:showNameplate()
+    mock.player:mouseover(mob)
+    expect(#shouted).toBe(0)                 -- once a minute per unit
+    mock.advanceTime(61)
+    mock.player:mouseover(mob)               -- a mouseover counts too
+    expect(heard("Washte Pawne")).toBe(true)
+end
+
+@test("other units, dead ones and names kept secret raise nothing")
+local function quiet()
+    open({
+        { kind = "complete", quest = 893, map = 2652, x = 50, y = 50, text = "Kill Washte Pawne",
+          scan = { "Washte Pawne" } },
+        { kind = "do", text = "end" },
+    })
+    mock.spawnUnit({ name = "Savannah Prowler", reaction = "hostile" }):showNameplate()
+    local dead = mock.spawnUnit({ name = "Washte Pawne", reaction = "hostile" })
+    dead:kill()
+    mock.player:mouseover(dead)
+    expect(#shouted).toBe(0)
+    local live = mock.spawnUnit({ name = "Washte Pawne", reaction = "hostile" })
+    mock.player:target(live)                 -- (targeting alone raises nothing)
+    expect(#shouted).toBe(0)
+    -- its name a secret; faked last, as the game's own nameplates read UnitName too
+    mock.fake("UnitName", function() return mock.secret("Washte Pawne") end)
+    scanUnit("target")
+    expect(#shouted).toBe(0)
+end
+
+@test("the named mob of a one-kill step is watched for; a step's units only while it's current")
+local function oneKill()
+    local g = open({
+        { kind = "complete", quest = 852, obj = 1, map = 2652, x = 50, y = 50, kills = 1,
+          text = "Kill Owatanka", targets = { "Owatanka", "Savannah Lioness" } },
+        { kind = "complete", quest = 853, map = 2652, x = 60, y = 60, kills = 8,
+          text = "Kill 8 Savannah Lionesses", targets = { "Savannah Lioness" } },
+        { kind = "do", text = "end" },
+    })
+    local names = scanNames(g)
+    expect(names["owatanka"]).toBe("Owatanka")
+    expect(names["savannah lioness"]).toBe(nil)  -- the mobs on the way aren't
+    mock.spawnUnit({ name = "Owatanka", reaction = "hostile" }):showNameplate()
+    expect(heard("Owatanka")).toBe(true)
+    shouted = {}
+    w.done[852] = true                       -- killed and handed in
+    app.advance()
+    expect(progress(g).cur).toBe(2)
+    mock.advanceTime(70)
+    mock.spawnUnit({ name = "Owatanka", reaction = "hostile" }):showNameplate()
+    expect(#shouted).toBe(0)
+end

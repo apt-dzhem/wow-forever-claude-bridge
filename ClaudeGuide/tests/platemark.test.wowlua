@@ -1,0 +1,124 @@
+-- The nameplate mark: a small mark over the main step's NPC or mob.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import count from "/ui/platemark"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spawned: any[] = {}
+
+-- a unit with its nameplate up, gone again after the test
+local function plate(name: string, reaction: "hostile" | "friendly"): any
+    local u = mock.spawnUnit({ name = name, reaction = reaction })
+    u:showNameplate()
+    spawned[#spawned + 1] = u
+    return u
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+end
+
+@afterEach
+local function cleanup()
+    for _, u in ipairs(spawned) do u:despawn() end
+    spawned = {}
+    table.remove(guides)
+    tick()
+end
+
+local function open(steps: any): any
+    table.insert(guides, { id = "test-plates", title = "Test plates", steps = steps })
+    app.select("test-plates", true)
+    tick()
+    return app.current()
+end
+
+local STEPS = {
+    { kind = "accept", quest = 6382, map = 2652, x = 50, y = 50, text = "Accept The Ashenvale Hunt from Tharg",
+      targets = { "Tharg" } },
+    { kind = "complete", quest = 6382, map = 2652, x = 60, y = 60, kills = 8,
+      text = "Kill 8 Bristleback Quilboars", targets = { "Bristleback Quilboar" } },
+    { kind = "turnin", quest = 6382, map = 2652, x = 50, y = 50, text = "Turn in The Ashenvale Hunt to Tharg",
+      targets = { "Tharg" } },
+    { kind = "do", text = "end" },
+}
+
+local function mark(n: number): any
+    return (_G :: any)[`ClaudeGuidePlateMark{n}`]
+end
+
+-- the screen without the welcome screen and the arrow in front of the plates
+local function clearView()
+    local G: any = _G
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    if G.ClaudeGuideArrow then G.ClaudeGuideArrow:Hide() end
+end
+
+@test("the step's NPC gets a yellow ! over its nameplate, anchored to the plate; the next step's doesn't")
+local function npc()
+    open(STEPS)
+    local tharg = plate("Tharg", "friendly")
+    local np = C_NamePlate.GetNamePlateForUnit(tharg:token() :: string)
+    expect(mark(1)).toBeShown()
+    expect(mark(1)).toBeAnchoredTo(np :: Frame)
+    expect(mark(1).glyph).toHaveText("!")
+    expect(mark(1).icon).never.toBeShown()
+    clearView()
+    mock.screenshot("nameplate-mark")
+    w.onQuest[6382] = true                   -- accepted: on to the kill step, Tharg isn't in it
+    app.advance()
+    tick()
+    expect(mark(1)).never.toBeShown()
+    tharg:hideNameplate()
+    expect(count()).toBe(0)
+end
+
+@test("a kill step's mobs get a red cross, at most five, and only units you can attack")
+local function mobs()
+    local g = open(STEPS)
+    w.onQuest[6382] = true
+    app.advance()
+    tick()
+    expect(progress(g).cur).toBe(2)
+    plate("Bristleback Quilboar", "friendly")    -- charmed, say
+    expect(count()).toBe(0)
+    for _ = 1, 7 do plate("Bristleback Quilboar", "hostile") end
+    expect(count()).toBe(5)
+    expect(mark(1).icon).toBeShown()
+    expect(string.find(tostring(mark(1).icon:GetTextureFilePath()), "RaidTargetingIcon_7", 1, true) ~= nil).toBe(true)
+    clearView()
+    mock.screenshot("nameplate-mark-kill")
+end
+
+@test("a hand-in step's NPC gets a yellow ?; a dead unit and a plate going away lose their mark")
+local function handin()
+    local g = open(STEPS)
+    w.onQuest[6382] = true
+    w.complete[6382] = true
+    app.advance()
+    app.jump(3)
+    tick()
+    expect(progress(g).cur).toBe(3)
+    local tharg = plate("Tharg", "friendly")
+    expect(count()).toBe(1)
+    expect(mark(1).glyph).toHaveText("?")
+    tharg:hideNameplate()
+    expect(count()).toBe(0)
+end
+
+@test("never inside an instance")
+local function instance()
+    open(STEPS)
+    mock.enterInstance("party")
+    plate("Tharg", "friendly")
+    expect(count()).toBe(0)
+end

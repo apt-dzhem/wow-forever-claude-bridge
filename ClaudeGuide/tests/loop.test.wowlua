@@ -1,0 +1,134 @@
+-- Looping spots (Step.loop): a circuit the arrow keeps going round.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import target, checkedSpots from "/nav"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+end
+
+@afterEach
+local function cleanup()
+    table.remove(guides)
+end
+
+local function open(steps: any): any
+    table.insert(guides, { id = "test-loop", title = "Test loop", steps = steps })
+    app.select("test-loop", true)
+    tick()
+    return app.current()
+end
+
+-- the spot the arrow points at
+local function spot(g: any): number
+    local t = target(g) :: any
+    expect(t.isSpot).toBe(true)
+    return t.n
+end
+
+local CAMP = { { x = 10, y = 10 }, { x = 30, y = 10 }, { x = 50, y = 10 } }
+
+@test("a looping step goes round its spots again once every one is checked, from the one you're at")
+local function circuit()
+    w.onQuest[6503] = true
+    w.x, w.y = 0.1, 0.1                      -- at spot 1
+    local g = open({
+        { kind = "complete", quest = 6503, map = 2652, x = 10, y = 10, loop = true, text = "Kill Outrunners",
+          spots = CAMP },
+        { kind = "do", text = "end" },
+    })
+    expect(spot(g)).toBe(2)
+    w.x = 0.3
+    tick()
+    expect(spot(g)).toBe(3)
+    w.x = 0.5
+    tick()                                   -- the last one: round again, this one stays checked
+    expect(spot(g)).toBe(2)
+    local seen = checkedSpots(g, 1)
+    expect(seen[3]).toBe(true)
+    expect(seen[1] == nil and seen[2] == nil).toBe(true)
+    expect((target(g) :: any).checked).toBe(1)
+    expect(progress(g).cur).toBe(1)          -- only its quest finishes it
+    w.complete[6503] = true
+    app.advance()
+    expect(progress(g).cur).toBe(2)
+end
+
+@test("without loop the arrow stays on the nearest spot once all are checked")
+local function noLoop()
+    w.onQuest[6503] = true
+    w.x, w.y = 0.1, 0.1
+    local g = open({
+        { kind = "complete", quest = 6503, map = 2652, x = 10, y = 10, text = "Kill Outrunners", spots = CAMP },
+        { kind = "do", text = "end" },
+    })
+    w.x = 0.3
+    tick()
+    w.x = 0.5
+    tick()
+    expect(spot(g)).toBe(3)                  -- the nearest of all, every one still checked
+    expect((target(g) :: any).checked).toBe(3)
+end
+
+@test("a looping go step isn't finished at a spot")
+local function goLoop()
+    w.x, w.y = 0.1, 0.1
+    local g = open({
+        { kind = "go", map = 2652, x = 10, y = 10, loop = true, text = "Patrol the camp", spots = CAMP },
+        { kind = "do", text = "end" },
+    })
+    w.x = 0.3
+    tick()
+    expect(progress(g).cur).toBe(1)
+    expect(spot(g)).toBe(3)
+end
+
+@test("with a respawn time each spot comes back that long after it was checked")
+local function respawn()
+    w.onQuest[6503] = true
+    w.x, w.y = 0.1, 0.1
+    local g = open({
+        { kind = "complete", quest = 6503, map = 2652, x = 10, y = 10, loop = 30, text = "Kill Outrunners",
+          spots = { { x = 10, y = 10 }, { x = 30, y = 10 } } },
+        { kind = "do", text = "end" },
+    })
+    expect(spot(g)).toBe(2)
+    mock.advanceTime(10)
+    w.x = 0.3
+    tick()                                   -- both checked, neither back yet
+    expect(spot(g)).toBe(1)                  -- the one back soonest
+    expect((target(g) :: any).checked).toBe(2)
+    mock.advanceTime(21)                     -- 31 s after spot 1: it's back, spot 2 isn't
+    expect(spot(g)).toBe(1)
+    expect((target(g) :: any).checked).toBe(1)
+    expect(checkedSpots(g, 1)[2]).toBe(true)
+    w.x = 0.9                                -- walked off (standing there would check it again)
+    mock.advanceTime(10)
+    expect((target(g) :: any).checked).toBe(0)
+end
+
+@test("a circuit saved with every spot checked starts over")
+local function savedAllChecked()
+    w.onQuest[6503] = true
+    w.x, w.y = 0.6, 0.1
+    local g = open({
+        { kind = "complete", quest = 6503, map = 2652, x = 10, y = 10, loop = true, text = "Kill Outrunners",
+          spots = CAMP },
+        { kind = "do", text = "end" },
+    })
+    local p = progress(g)
+    p.checked = { [1] = { [1] = true, [2] = true, [3] = true } }
+    expect(spot(g)).toBe(3)                  -- the nearest, unchecked again
+    expect((target(g) :: any).checked).toBe(0)
+end

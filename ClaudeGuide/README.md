@@ -6,6 +6,9 @@ Step-by-step guides for **World of Warcraft: Forever**. A small window shows the
 - [The welcome screen](#the-welcome-screen)
 - [The window](#the-window)
 - [The arrow](#the-arrow)
+- [Map pins](#map-pins)
+- [Nameplate marks](#nameplate-marks)
+- [Unit alerts](#unit-alerts)
 - [Guides and folders](#guides-and-folders)
 - [Dungeon checklists](#dungeon-checklists)
 - [Auto quest](#auto-quest)
@@ -136,11 +139,32 @@ The floating arrow points at the current step's spot.
 - Below it are the distance and what to do. Without a spot it rests grey and says "no waypoint" or "in a dungeon" (the game gives addons no position inside instances).
 - Steps can have checkpoints that lead around mountains, cliffs and water. The arrow walks you through them in order.
 - A step inside a cave points at the cave's entrance first, then at the spot inside.
-- A step with several possible spots points at the nearest one you haven't checked yet.
+- A step with several possible spots points at the nearest one you haven't checked yet. On a circuit (a camp you walk round) it starts over once you've checked them all, or a spot comes back when its mobs respawn.
 - On a kill step it can search the spawn and patrol points of the step's mobs, with MobSpawns.
 - While Mapzeroth leads a route, ClaudeGuide's arrow steps aside.
 
 Drag the arrow to move it. Right-click it to open or close the window. `/cg arrow` hides or shows it, `/cg lock` locks it in place.
+
+## Map pins
+
+ClaudeGuide puts pins on the world map and the minimap:
+
+- The step on the main card and the next four steps with a place. Each pin has the step's number from the step list and the colour of its kind. The main step's pin is the biggest and lies on top.
+- The main step's checkpoints still to walk and its cave entrance, as small blue dots.
+- A step with several spots gets a pin on each. Spots you've checked are faded.
+- The minimap pin the arrow points at stays on the minimap's edge when it's out of range.
+
+Hover a pin to see its step. `/cg pins` turns the pins off and on. They need Questie or RestedXP, which bring the map library ClaudeGuide uses. Without one of them there are no pins.
+
+## Nameplate marks
+
+A mark shows over the nameplate of the main step's NPC or mob: a yellow `!` over an NPC you pick a quest up from or talk to, a yellow `?` over one you hand a quest in to, and a red cross over the mobs you kill on the step. At most five at once. Inside dungeons and raids there are none: the game doesn't let addons mark nameplates there.
+
+Tip: turn on friendly nameplates in the game's options (Shift+V), so NPCs get a nameplate too. If they still don't, type `/console nameplateShowFriendlyNPCs 1` once.
+
+## Unit alerts
+
+Some steps watch for a unit: a rare, a named mob, or an NPC that walks around. When its nameplate shows up or you mouse over it, a raid warning names it, with a sound, a chat line and a flash of the game's icon in your taskbar. Once a minute per unit at most. A step to kill one named mob watches for that mob by itself.
 
 ## Guides and folders
 
@@ -205,7 +229,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 
 | Addon | Folder | What it adds | Get it |
 |-------|--------|--------------|--------|
-| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB. MobSpawns needs QuestieDB, and Questie (or RestedXP) to mark the map. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
+| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB. Questie (or RestedXP) brings the map library the [map pins](#map-pins) need. MobSpawns needs QuestieDB, and Questie (or RestedXP) to mark the map. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
 | DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
 | ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
 | ForeverGuide | `ForeverClassGuide` | A class guide: talents, trainer abilities, buff food, professions. | [CurseForge](https://www.curseforge.com/wow/addons/foreverguide) |
@@ -231,6 +255,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg kills` | Shows the kills counted on this step. `/cg kills +5` adds 5, `/cg kills -5` takes 5 off, `/cg kills 20` sets the count. |
 | `/cg arrow` | Hides or shows the floating arrow. |
 | `/cg lock` | Locks or unlocks the arrow. |
+| `/cg pins` | Turns the [map pins](#map-pins) off or on. |
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
@@ -273,7 +298,7 @@ ClaudeGuide keeps your last 20 reports in `ClaudeGuideDB`.
 
 ## Your progress and settings
 
-ClaudeGuide saves your progress and its settings in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, but each character has its own open guide and its own place in every guide: an alt starts where it is, not where your main is. The settings (window, arrow, lean mode, auto quest) are shared. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over, and puts you back where your quest log says you are.
+ClaudeGuide saves your progress and its settings in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, but each character has its own open guide and its own place in every guide: an alt starts where it is, not where your main is. The settings (window, arrow, map pins, lean mode, auto quest) are shared. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over, and puts you back where your quest log says you are.
 
 Progress saved before 0.4 was shared by all your characters. It goes to the first character you log in with whose level fits the guide it had open; your other characters start fresh. That character's open guide is placed again from its quest log, since another character may have moved it.
 

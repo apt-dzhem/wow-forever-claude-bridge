@@ -1,0 +1,142 @@
+-- A small mark over the nameplate of the main step's NPC or mob (its `targets`): a yellow ! on a
+-- pickup or talk step, a yellow ? on a hand-in (or a talk step with one left), a red cross over the
+-- mobs of any other step (only on units you can attack). A plain frame anchored to the plate, never the plate itself; at most
+-- MAX at once, and never inside an instance (friendly nameplates are off limits to addons there).
+-- NPCs need the game's friendly nameplates on.
+import type Guide, Step from "/types"
+import isChecklist, partDone from "/progress"
+import lowerText from "/conditions"
+import event from "wowlua:events"
+
+const MAX = 5
+const SIZE = 26
+const PLATES = 40
+const FONT = "Fonts\\FRIZQT__.TTF"
+const KILL_TEX = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_7"
+
+export type MarkKind = "pickup" | "handin" | "kill"
+
+-- A quest giver's yellow ! or ?, or a mob's red cross.
+class PlateMark extends Frame
+    icon: Texture
+    glyph: FontString
+
+    constructor(n: number)
+        super(`ClaudeGuidePlateMark{n}`, UIParent)
+        self:SetSize(SIZE, SIZE)
+        self:SetFrameStrata("LOW")
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetAllPoints()
+        self.icon:SetTexture(KILL_TEX)
+        self.glyph = self:CreateFontString(nil, "OVERLAY")
+        self.glyph:SetFont(FONT, 40, "THICKOUTLINE")
+        self.glyph:SetPoint("BOTTOM", 0, -4)
+        self.glyph:SetTextColor(1, 0.82, 0)
+        self:Hide()
+    end
+
+    -- over `plate`, a nameplate
+    function place(plate: Frame, kind: MarkKind)
+        self.icon:SetShown(kind == "kill")
+        self.glyph:SetText(kind == "pickup" and "!" or kind == "handin" and "?" or "")
+        self:ClearAllPoints()
+        self:SetPoint("BOTTOM", plate, "TOP", 0, 2)
+        self:Show()
+    end
+end
+
+local marks: PlateMark[] = {}
+local names: { [string]: boolean } = {}   -- lowercased
+local npcKind: MarkKind? = nil            -- an NPC visit's mark; nil: the step's mobs get a red cross
+local shownStep: Step? = nil
+local shownGuide: Guide? = nil
+
+-- a hand-in still to do at this NPC: ?, else !
+local function visitKind(s: Step): MarkKind?
+    if s.kind == "turnin" then return "handin" end
+    if s.kind == "accept" then return "pickup" end
+    if s.kind ~= "talk" then return nil end
+    for _, part in ipairs(s.parts ?? {}) do
+        if part.kind == "turnin" and not partDone(part) then return "handin" end
+    end
+    return "pickup"
+end
+
+-- the mark `unit` gets, or nil: not one of the step's, a player, dead, or (on a kill step) a unit
+-- you can't attack
+local function markFor(unit: string): MarkKind?
+    if not UnitExists(unit) then return nil end
+    local key = lowerText(UnitName(unit))
+    if not (key and names[key]) then return nil end
+    local player, dead = UnitIsPlayer(unit), UnitIsDead(unit)
+    if issecretvalue(player) or issecretvalue(dead) or player or dead then return nil end
+    if npcKind then return npcKind end
+    local foe = UnitCanAttack("player", unit)
+    if issecretvalue(foe) or not foe then return nil end
+    return "kill"
+end
+
+-- Marks the plates of the step's units that are up now, and hides the rest. `gone`: a plate
+-- on its way out (its unit still answers during NAME_PLATE_UNIT_REMOVED).
+export function refresh(gone: string?)
+    local n = 0
+    if next(names) ~= nil and not IsInInstance() then
+        for i = 1, PLATES do
+            if n >= MAX then break end
+            local unit = `nameplate{i}`
+            local kind: MarkKind? = nil
+            if unit ~= gone then kind = markFor(unit) end
+            if kind then
+                local plate = C_NamePlate.GetNamePlateForUnit(unit)
+                if plate and not plate:IsForbidden() then
+                    n += 1
+                    local m = marks[n] ?? PlateMark.new(n)
+                    marks[n] = m
+                    m:place(plate, kind)
+                end
+            end
+        end
+    end
+    for k = n + 1, #marks do marks[k]:Hide() end
+end
+
+-- Follows the step on the card (`ei` of `g`; tick.wowlua calls it every tick): its units are the
+-- ones to mark.
+export function follow(g: Guide?, ei: number?)
+    local s = (g and ei and not isChecklist(g)) and (g.steps ?? {})[ei] or nil
+    if s == shownStep and g == shownGuide then return end
+    shownStep, shownGuide = s, g
+    names = {}
+    npcKind = nil
+    if s then
+        for _, n in ipairs(s.targets ?? {}) do names[string.lower(n)] = true end
+        npcKind = visitKind(s)
+    end
+    refresh()
+end
+
+-- how many plates are marked now
+export function count(): number
+    local n = 0
+    for _, m in ipairs(marks) do
+        if m:IsShown() then n += 1 end
+    end
+    return n
+end
+
+@event("NAME_PLATE_UNIT_ADDED")
+local function plateAdded(_unit: string)
+    refresh()
+end
+
+@event("NAME_PLATE_UNIT_REMOVED")
+local function plateRemoved(unit: string)
+    refresh(unit)
+end
+
+-- a hand-in at the NPC got ready (? instead of !), or the world changed (into an instance)
+@event("QUEST_LOG_UPDATE", "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA")
+local function changed(_e: "QUEST_LOG_UPDATE" | "PLAYER_ENTERING_WORLD" | "ZONE_CHANGED_NEW_AREA")
+    if shownStep then npcKind = visitKind(shownStep) end
+    refresh()
+end
