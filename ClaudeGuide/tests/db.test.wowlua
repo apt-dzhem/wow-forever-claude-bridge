@@ -72,3 +72,17 @@ local function twoCharacters()
     expect(progress(g).cur).toBe(7)
     expect(db.chars["Main-" .. GetRealmName()]).never.toBeNil()
 end
+
+@test("on Forever a character is keyed by its full name; one saved under its first name alone moves to it")
+local function foreverKey()
+    mock.setPlayer({ name = "Twin", level = 30 })
+    mock.fake("GetRealmName", function() return "" end)
+    mock.fake("UnitFullName", function() return "Twin", "Oakenfold" end)
+    db.chars["Twin-"] = { current = "speed-20-35", progress = {} }
+    expect(char().current).toBe("speed-20-35")
+    expect(db.chars["Twin-Oakenfold"]).never.toBeNil()
+    expect(db.chars["Twin-"]).toBeNil()
+    mock.fake("UnitFullName", function() return "Twin", "Brightwater" end)
+    expect(char().current).toBeNil()           -- another Twin: a key of its own
+    db.chars["Twin-Oakenfold"], db.chars["Twin-Brightwater"] = nil, nil
+end
