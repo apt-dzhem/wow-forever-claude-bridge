@@ -13,6 +13,7 @@ Step-by-step guides for **World of Warcraft: Forever**. A small window shows the
 - [Dungeon checklists](#dungeon-checklists)
 - [Auto quest](#auto-quest)
 - [Lean mode and steps that don't apply](#lean-mode-and-steps-that-dont-apply)
+- [Quest log](#quest-log)
 - [Playing in a party](#playing-in-a-party)
 - [Companion addons](#companion-addons)
 - [Slash commands](#slash-commands)
@@ -254,6 +255,14 @@ Some steps only apply to some characters: another class, a quest you don't have 
 
 Guides also mark low-value steps as optional. **Lean mode** skips them. It is on by default. `/cg lean` turns it off, and optional steps show with an "optional" tag.
 
+## Quest log
+
+ClaudeGuide checks your quest log against your route: the open guide from the step you're on, the next guides in its folder, and the dungeon checklists on the way.
+
+- **In the quest log**, the quest you open shows a ClaudeGuide line next to the Back button, or under the title of its own window. It names the step that uses the quest next ("Step 41: turn in at Marshal's Refuge", or "Duo 53-54, step 12: complete" in a later guide), its dungeon's checklist, or the step that needs it done first. A quest the route doesn't use again says **Not on your route**, in orange.
+- **At login and with `/cg questlog`**, chat lists the quests in your log the route never uses again. Click one to open it in the quest log. ClaudeGuide never abandons anything: that's up to you. It leaves out escorts and events the party starts together, class quests, and quests a later step or quest still needs.
+- **Missing prerequisites**: when a later step accepts a quest whose prerequisite isn't done, isn't in your log and isn't picked up earlier on the route, chat says which. Once per session for each quest, at login and when you open a guide. `/cg questlog` lists them all again. The prerequisites come from QuestieDB.
+
 ## Playing in a party
 
 - **Chat icon** and `/cg share` post the current step to party chat, at most once every 10 seconds.
@@ -268,7 +277,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 
 | Addon | Folder | What it adds | Get it |
 |-------|--------|--------------|--------|
-| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB. Questie (or RestedXP) brings the map library the [map pins](#map-pins) need. MobSpawns needs QuestieDB, and Questie (or RestedXP) to mark the map. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
+| Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB, and the prerequisites the [quest log](#quest-log) check warns about. Questie (or RestedXP) brings the map library the [map pins](#map-pins) need. MobSpawns needs QuestieDB, and Questie (or RestedXP) to mark the map. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
 | DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
 | ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
 | ForeverGuide | `ForeverClassGuide` | A class guide: talents, trainer abilities, buff food, professions. | [CurseForge](https://www.curseforge.com/wow/addons/foreverguide) |
@@ -298,6 +307,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. Off also stops the flights, the hearthstone and the talk options. |
 | `/cg autoshare` | Turns auto share on or off: guide quests you accept go to party members who run ClaudeGuide and lack them. |
 | `/cg lean` | Turns lean mode on or off. |
+| `/cg questlog` | Lists the quests in your log your route doesn't use again, and the missing prerequisites. See [Quest log](#quest-log). |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
 | `/cg pace` | Opens or closes the [pace panel](#pace): XP per hour on every guide, for all your characters, minute by minute. |
 | `/cg reset` | Resets the open guide's progress (not a dungeon checklist's). |

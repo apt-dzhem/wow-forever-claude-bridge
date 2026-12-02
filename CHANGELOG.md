@@ -6,6 +6,7 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 
 ### ClaudeGuide
 
+- Quest log: the quest you open in the quest log shows which step of your route uses it next ("Step 41: turn in at Marshal's Refuge"), or "Not on your route". At login and with `/cg questlog`, chat lists the quests in your log the route never uses again, as links that open them. Nothing is abandoned for you. A later step that accepts a quest whose prerequisite you skipped (QuestieDB) gets one chat line.
 - Hand-ins close by: a quest in your log that's complete gets a card when you're within 150 yards of where the guide hands it in, also when the guide passed that hand-in earlier (the quest wasn't done yet then). Skip takes the card away.
 - Map pins on the world map and the minimap: the main step and the next four steps with a place, numbered like the step list and coloured by kind, plus the main step's spots (faded once checked), checkpoints and cave entrance. Hover a pin for its step. They need Questie or RestedXP (HereBeDragons). `/cg pins` turns them off and on.
 - Looping spots: a step with `spots` and `loop = true` is a circuit. Once every spot is checked the arrow goes round again, from the spot you're at. `loop = <seconds>` gives each spot a respawn time instead. Reaching a spot never finishes a looping step.
