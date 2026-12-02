@@ -1,10 +1,11 @@
 -- app.jumpTarget: where a later step that's already done puts the guide.
 import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
 import char from "/db"
 import jumpTarget from "/app"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
-import type Guide from "/types"
+import type Guide, Step from "/types"
 
 local w: FakeWorld
 
@@ -48,4 +49,32 @@ local function objectivesDone()
     w.onQuest[9001] = nil
     w.objectives[9001] = nil
     expect(jumpTarget(g, 2)).toBeNil()       -- the flasks alone say nothing
+end
+
+@test("a later hand-in stops at a flight path, the hearthstone, an NPC visit or an action still to do")
+local function owedActions()
+    mock.setPlayer({ class = "WARRIOR" })
+    local function before(s: Step): Guide
+        return { id = "test-jump-act", title = "Test jump actions", steps = {
+            s,
+            { kind = "turnin", quest = 9951, text = "Turn in A" },
+            { kind = "turnin", quest = 9952, text = "Turn in B" },
+        } }
+    end
+    w.done[9952] = true                     -- handed in out of order (a hand-in card nearby)
+    local owedSteps: Step[] = {
+        { kind = "talk", learnFlight = "Crossroads", text = "Get the Crossroads flight path" },
+        { kind = "talk", bind = true, text = "Set your hearthstone here" },
+        { kind = "talk", at = "merchant", text = "Sell your junk" },
+        { kind = "do", equip = 4794, text = "Equip the bracers" },
+        { kind = "do", cast = 3567, text = "Cast Teleport: Orgrimmar" },
+        { kind = "do", resurrect = true, text = "Die and respawn at the Spirit Healer" },
+        { kind = "talk", gossip = { 3001 }, text = "Ask about the story" },
+    }
+    for _, s in ipairs(owedSteps) do
+        expect(jumpTarget(before(s), 1)).toBe(1)
+    end
+    -- one that doesn't apply to this character doesn't hold the guide back
+    local druid: Step = { kind = "talk", learnFlight = "Moonglade", classes = { "DRUID" }, text = "Get the Moonglade flight path" }
+    expect(jumpTarget(before(druid), 1)).toBe(2)
 end
