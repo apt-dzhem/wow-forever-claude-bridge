@@ -1,0 +1,203 @@
+-- Map pins: the step on the card and the next ones on the world map and the minimap, through
+-- HereBeDragons-Pins (a stand-in here that lays them on the map canvas and the minimap).
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import db, char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import count, refresh from "/ui/mappins"
+import run from "/commands"
+import tick from "/tick"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+interface Placed
+    icon: any
+    map: number
+    x: number
+    y: number
+    flag: any
+end
+
+interface FakePins
+    world: Placed[]
+    mini: Placed[]
+    edge: { [any]: boolean }
+end
+
+local w: FakeWorld
+local hbd: FakePins
+
+-- HereBeDragons-Pins as Questie brings it: world map pins go on the map's canvas (at their spot
+-- when the map shows their zone), minimap pins around the minimap's centre (the player)
+local function fakePins(): FakePins
+    local h: any = { world = {}, mini = {}, edge = {} }
+    function h:AddWorldMapIconMap(_ref: any, icon: any, map: number, x: number, y: number, flag: any)
+        self.world[#self.world + 1] = { icon = icon, map = map, x = x, y = y, flag = flag }
+        -- (the real pins keep their size as the map zooms: SetScalingLimits)
+        local canvas = WorldMapFrame:GetCanvas()
+        local scale = UIParent:GetEffectiveScale() / canvas:GetEffectiveScale()
+        icon:SetParent(canvas)
+        icon:SetScale(scale)
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER", canvas, "TOPLEFT", x * canvas:GetWidth() / scale, -y * canvas:GetHeight() / scale)
+        icon:SetFrameLevel(canvas:GetFrameLevel() + 50)
+        icon:Show()
+    end
+    function h:AddMinimapIconMap(_ref: any, icon: any, map: number, x: number, y: number, _parent: any, edge: any)
+        self.mini[#self.mini + 1] = { icon = icon, map = map, x = x, y = y }
+        self.edge[icon] = edge == true
+        local dx, dy = (x - w.x) * 300, (y - w.y) * 300
+        local far = math.sqrt(dx * dx + dy * dy)
+        if far > 62 then
+            if not edge then return icon:Hide() end
+            dx, dy = dx * 62 / far, dy * 62 / far
+        end
+        icon:SetParent(Minimap)
+        icon:ClearAllPoints()
+        icon:SetPoint("CENTER", Minimap, "CENTER", dx, -dy)
+        icon:SetFrameLevel(Minimap:GetFrameLevel() + 5)
+        icon:Show()
+    end
+    function h:RemoveAllWorldMapIcons()
+        for _, p in ipairs(self.world) do p.icon:Hide() end
+        self.world = {}
+    end
+    function h:RemoveAllMinimapIcons()
+        for _, p in ipairs(self.mini) do p.icon:Hide() end
+        self.mini = {}
+        self.edge = {}
+    end
+    rawset(_G, "LibStub", function(name: string) return name == "HereBeDragons-Pins-2.0" and h or nil end)
+    return h
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    db.pins = true
+    hbd = fakePins()
+end
+
+@afterEach
+local function cleanup()
+    rawset(_G, "LibStub", nil)
+    table.remove(guides)
+    mock.advanceTime(1)                      -- the pins go with the library
+end
+
+local function open(steps: any): any
+    table.insert(guides, { id = "test-pins", title = "Test pins", steps = steps })
+    app.select("test-pins", true)
+    mock.advanceTime(1)
+    return app.current()
+end
+
+local STEPS = {
+    { kind = "accept", quest = 6382, map = 2652, x = 40, y = 40, text = "Accept The Ashenvale Hunt from Tharg",
+      via = { { x = 30, y = 46, text = "Round the hill" }, { x = 35, y = 43 } } },
+    { kind = "accept", quest = 6383, map = 2652, x = 41, y = 39, text = "Accept The Ashenvale Hunt (2)", classes = { "MAGE" } },
+    { kind = "complete", quest = 6382, map = 2652, x = 55, y = 30, text = "Kill 8 Bristleback Quilboars" },
+    { kind = "do", text = "Train (no place)" },
+    { kind = "complete", quest = 6384, map = 2652, x = 62, y = 52, text = "Collect 6 Gnoll Paws",
+      spots = { { x = 62, y = 52 }, { x = 66, y = 58 } } },
+    { kind = "turnin", quest = 6382, map = 2652, x = 40, y = 40, text = "Turn in The Ashenvale Hunt to Tharg" },
+    { kind = "go", map = 2652, x = 20, y = 70, text = "Go to the crossroads" },
+    { kind = "fly", map = 2652, x = 21, y = 71, text = "Fly to Orgrimmar" },
+}
+
+-- the numbers on the pins, in the order they were drawn ("." for a checkpoint)
+local function labels(list: Placed[]): string
+    local out: string[] = {}
+    for _, p in ipairs(list) do out[#out + 1] = p.icon.num:GetText() == "" and "." or p.icon.num:GetText() end
+    return table.concat(out, " ")
+end
+
+-- the first pin whose tooltip title says `what`
+local function placed(list: Placed[], what: string): Placed
+    for _, p in ipairs(list) do
+        if string.find(p.icon.title, what, 1, true) then return p end
+    end
+    error(`no pin "{what}"`)
+end
+
+@test("the main step, its checkpoints and the next four steps with a place get pins, numbered like the list")
+local function pins()
+    w.x, w.y = 0.25, 0.5
+    open(STEPS)
+    -- step 2 is a mage's (not listed), step 4 has no place: the numbers skip them like the list;
+    -- the hand-in to the same NPC later (5) is under the main step's pin; the main one comes last
+    -- (drawn on top)
+    expect(labels(hbd.world)).toBe("2 4 6 1 . .")
+    expect(#hbd.mini).toBe(6)
+    expect(count()).toBe(6)
+    local main = placed(hbd.world, "STEP 1  ·  ACCEPT")
+    expect(main.map).toBe(2652)
+    expect(main.x).toBeCloseTo(0.4)
+    expect(main.flag).toBe(1)                -- the zone's map and the one around it
+    expect(main.icon.text).toBe("Accept The Ashenvale Hunt from Tharg")
+    local via = placed(hbd.mini, "Checkpoint 1/2")
+    -- the arrow leads to the first checkpoint: its minimap pin stays on the edge
+    expect(hbd.edge[via.icon]).toBe(true)
+    expect(hbd.edge[placed(hbd.mini, "STEP 1  ·  ACCEPT").icon]).toBe(false)
+    expect(main.icon:GetWidth() > placed(hbd.world, "STEP 2").icon:GetWidth()).toBe(true)   -- the main one is bigger
+    -- the screenshot: the world map open on the zone, with the pins on it, and the minimap
+    local G: any = _G
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    ShowUIPanel(WorldMapFrame)
+    WorldMapFrame:SetMapID(2652)
+    mock.waitFrames(2)
+    refresh()                                -- placed again on the laid-out canvas
+    mock.advanceTime(1)
+    mock.waitFrames(2)
+    mock.screenshot("map-pins")
+    mock.screenshot("minimap-pins", Minimap)
+    HideUIPanel(WorldMapFrame)
+end
+
+@test("pins follow the guide: checkpoints walked go, a step's spots show and dim once checked")
+local function follow()
+    w.x, w.y = 0.3, 0.46                     -- at the first checkpoint
+    local g = open(STEPS)
+    expect(labels(hbd.world)).toBe("2 4 6 1 .")
+    w.onQuest[6382] = true                   -- accepted: the kill step is the main one now
+    app.advance()
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(3)
+    expect(labels(hbd.world)).toBe("4 5 6 7 2")
+    expect(placed(hbd.world, "STEP 2").icon.title).toContain("COMPLETE")
+    app.jump(5)
+    w.onQuest[6384] = true
+    w.x, w.y = 0.62, 0.52                    -- at the first spot
+    mock.advanceTime(1)
+    expect(labels(hbd.world)).toBe("5 6 7 4 4")
+    expect(placed(hbd.world, "Spot 1/2").icon:GetAlpha()).toBeCloseTo(0.45)   -- checked
+    expect(placed(hbd.world, "Spot 2/2").icon:GetAlpha()).toBe(1)
+end
+
+@test("/cg pins turns them off and on; without HereBeDragons there are none")
+local function setting()
+    open(STEPS)
+    expect(count() > 0).toBe(true)
+    run("pins")
+    mock.advanceTime(1)
+    expect(db.pins).toBe(false)
+    expect(count()).toBe(0)
+    expect(#hbd.world).toBe(0)
+    run("pins")
+    mock.advanceTime(1)
+    expect(count() > 0).toBe(true)
+    rawset(_G, "LibStub", nil)
+    app.jump(3)
+    mock.advanceTime(1)
+    expect(count()).toBe(0)
+end
+
+@test("a dungeon checklist gets no pins")
+local function checklist()
+    app.select("maraudon", true)
+    mock.advanceTime(1)
+    expect(count()).toBe(0)
+end

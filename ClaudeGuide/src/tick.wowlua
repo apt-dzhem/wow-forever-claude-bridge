@@ -1,12 +1,14 @@
 -- Twenty times a second: point both arrows, finish "go" steps on arrival and "fly" steps on
 -- take-off, move through checkpoints and into caves, and switch to whichever step of an any-order
--- group is nearest.
+-- group is nearest. The map pins and the nameplate mark follow the step on the card.
 import isLoaded from "/db"
 import * as app from "/app"
 import progress, isChecklist, finish from "/progress"
-import target, heading, effective, viaTarget, caveKey, checkedSpots from "/nav"
+import target, heading, effective, viaTarget, caveKey, checkedSpots, checkSpot from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
+import * as mappins from "/ui/mappins"
+import * as platemark from "/ui/platemark"
 import navigating from "/route"
 import every from "wowlua:timer"
 import type Guide, Step, Target from "/types"
@@ -80,12 +82,12 @@ local function onVia(g: Guide, ei: number, step: Step, t: Target)
 end
 
 -- at spot `t`, one of the step's possible spots: checked; a go step without an objective is done
+-- (unless it loops: then the arrow goes on to the next spot)
 local function onSpot(g: Guide, ei: number, step: Step, t: Target)
-    local seen = checkedSpots(g, ei)
-    if seen[t.n :: number] then return end
-    seen[t.n :: number] = true
+    if checkedSpots(g, ei)[t.n :: number] then return end
+    checkSpot(g, ei, t.n :: number)
     PlaySound(SOUNDKIT.MAP_PING)
-    if step.kind == "go" and not step.obj then
+    if step.kind == "go" and not step.obj and not step.loop then
         finish(g, ei, "done")
         app.advance()
     else
@@ -99,6 +101,8 @@ export function tick()
     local ei = (g and not isChecklist(g)) and effective(g) or nil
     local t = target(g, ei)
     local close = updateArrow(t)
+    mappins.update(g, ei, t)
+    platemark.follow(g, ei)
     if not (g and ei) then
         flew(nil)
         return

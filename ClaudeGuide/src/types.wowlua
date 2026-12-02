@@ -138,6 +138,11 @@ export interface Step
     spots?: StepSpot[]  -- several possible places (an NPC with spawn spots, a patrol, camps): one step;
                         -- the arrow goes to the nearest one you haven't checked, reaching one checks it,
                         -- and a go step without a quest objective is done at any of them. map/x/y = the first
+    loop?: boolean | number -- with spots: a circuit. Once every spot is checked the arrow starts over
+                        -- (true), or each spot comes back this many seconds after you checked it (a
+                        -- respawn time). Reaching a spot never finishes a looping step
+    scan?: string[]     -- units to watch for: a nameplate or mouseover of one raises an alert (sound
+                        -- and raid warning), once a minute per unit, while the step is current
     classes?: string[]  -- classFile tokens ("DRUID", "PRIEST", ...): step only for these classes
     races?: string[]    -- race tokens (UnitRace's second value: "Tauren", "Orc", "Troll", "Scourge"):
                         -- step only for these races
