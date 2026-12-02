@@ -27,6 +27,11 @@ export function current(): Guide?
             pace[g.id] = pace[old]
             pace[old] = nil
         end
+        -- its level-ups too ("<time>,<level>,<seconds>,<guide>[,p]"), or its level splits are lost
+        for k, line in ipairs(c.levels ?? {}) do
+            local head, id, tail = string.match(line, "^(%d+,%d+,%d+,)([^,]*)(.*)$")
+            if head and id == old then (c.levels :: string[])[k] = `{head}{g.id}{tail}` end
+        end
         c.progress[old] = nil
         c.current = g.id
     end

@@ -156,16 +156,24 @@ local function penalised(q: number?, hint: number): number
     return p < 1 and roundXP(hint * p) or hint
 end
 
+-- The factor worked out last, for the list it came from and the turn-ins learned by then: the time
+-- left asks for it once per quest on every redraw.
+local learned = 0
+local factor: { list: number[]?, learned: number, value: number } = { learned = -1, value = 1 }
+
 -- What your turn-ins pay over the guides' hints at your level (Forever's Cozy Sleeping Bag: +3%):
 -- the median of the last RATIOS turn-ins, 1 before any.
 export function xpFactor(): number
     local list = char().questXpRatios
     if not list or #list == 0 then return 1 end
+    if factor.list == list and factor.learned == learned then return factor.value end
     local sorted: number[] = {}
     for i, v in ipairs(list) do sorted[i] = v end
     table.sort(sorted)
     local m = (#sorted + 1) / 2
-    return (sorted[math.floor(m)] + sorted[math.ceil(m)]) / 2
+    factor.list, factor.learned = list, learned
+    factor.value = (sorted[math.floor(m)] + sorted[math.ceil(m)]) / 2
+    return factor.value
 end
 
 -- The XP quest `q` (hint: the guide's `xp`) pays you now: the level penalty, rounded as the game
@@ -186,6 +194,7 @@ export function learnTurnin(q: number, got: number, hint: number)
     c.questXpRatios = list
     list[#list + 1] = math.floor(ratio * 10000 + 0.5) / 10000
     while #list > RATIOS do table.remove(list, 1) end
+    learned += 1
 end
 
 -- ---------------------------------------------------------------------------

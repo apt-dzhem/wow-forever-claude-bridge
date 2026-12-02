@@ -117,6 +117,8 @@ local function learnsFactor()
     expect(realXP(9506, 1450)).toBe(1494)
     mock.fireEvent("QUEST_TURNED_IN", 9599, 5000, 0)  -- a quest whose level isn't known: not learned
     expect(#(char().questXpRatios ?? {})).toBe(1)
+    mock.fireEvent("QUEST_TURNED_IN", 9506, 1537, 0)  -- 6% over: the median of the two
+    expect(xpFactor()).toBeCloseTo(1.045, 3)
 end
 
 @test("XP left counts each quest once (at its turn-in), at your level, and quests' parts at an NPC")

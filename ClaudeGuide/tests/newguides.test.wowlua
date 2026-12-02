@@ -50,8 +50,14 @@ local function replaced()
         { kind = "do", text = "one" },
     } })
     char().current = "test-old-route"
+    char().levels = { "1796150000,31,3600,test-old-route,", "1796153600,32,3500,test-old-route,p",
+                      "1796157000,33,3400,other-guide," }
     local g = app.current()
     expect(g and g.id).toBe("test-new-route")
     expect(char().current).toBe("test-new-route")
+    -- its level splits go with it
+    expect(char().levels).toEqual({ "1796150000,31,3600,test-new-route,", "1796153600,32,3500,test-new-route,p",
+                                    "1796157000,33,3400,other-guide," })
+    char().levels = nil
     table.remove(guides)
 end
