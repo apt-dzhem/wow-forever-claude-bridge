@@ -1,15 +1,17 @@
-import MULGORE, ZEPHRAS from "/maps"
+import ZEPHRAS from "/maps"
 import type Guide from "/types"
 
--- ForeverRoute band 0, part 3: Valanaar, the Gustberry Lowlands and the Shrine of Akir, from about
--- level 9 to the skycutter to Mulgore. Our own route from the Forever quest data, timed with our
--- simulator. Hunters get their pet here (Quel'ana Quickgale's taming quests).
+-- ForeverRoute band 0, part 3: Valanaar and the Gustberry Lowlands, from the road down from the
+-- Highlands (about level 9) to the march on the Shrine of Akir (about 12). Our own route from the
+-- Forever quest data, timed with our simulator. Hunters get their pet here (Quel'ana Quickgale's
+-- taming quests).
 export const guide: Guide = {
-    id = "route-skyborne-10-13",
-    title = "Skyborne 10-13: Valanaar",
+    id = "route-skyborne-10-12",
+    title = "Skyborne 10-12: Valanaar",
     folder = "Levelling/Horde 1-60",
     races = { "Skyborne" },
-    minLevel = 10, maxLevel = 13,
+    minLevel = 10, maxLevel = 12,
+    replaces = { "route-skyborne-10-13" },
     steps = {
         { kind = "accept", quest = 98512, map = ZEPHRAS, x = 56.81, y = 61.11, targets = { "Fendaal Windstone" },
           text = "Accept |cffffd100Al'Aketh Assassins|r from Fendaal Windstone",
@@ -49,12 +51,10 @@ export const guide: Guide = {
           parts = {
               { kind = "turnin", quest = 92700, xp = 80, text = "Turn in |cffffd100The Grand Skyseer|r" },
               { kind = "accept", quest = 93735, text = "Accept |cffffd100The Broken Construct|r" },
-              { kind = "accept", quest = 92708, text = "Accept |cffffd100A Grand Adventure|r" },
           } },
-        { kind = "complete", quest = 92708, map = ZEPHRAS, x = 59.15, y = 79.78, targets = { "Ayessa Dawnsinger" },
-          text = "|cffffd100A Grand Adventure|r: listen to Ayessa Dawnsinger" },
-        { kind = "turnin", quest = 92708, map = ZEPHRAS, x = 59.15, y = 79.78, targets = { "Ayessa Dawnsinger" },
-          xp = 90, text = "Turn in |cffffd100A Grand Adventure|r to Ayessa Dawnsinger" },
+        { kind = "accept", quest = 93736, map = ZEPHRAS, x = 58.13, y = 78.3, targets = { "Endaria Mistgaze" },
+          text = "Accept |cffffd100Unwelcome Spirits|r from Endaria Mistgaze",
+          note = "For later: the Wind Hollows are in Shadowgale Forest, north of the Shrine of Akir." },
         { kind = "talk", map = ZEPHRAS, x = 59.06, y = 72.98, targets = { "Riaani Nightwind" },
           text = "Hand in and pick up at Riaani Nightwind",
           parts = {
@@ -312,6 +312,13 @@ export const guide: Guide = {
               { kind = "turnin", quest = 92881, xp = 90, text = "Turn in |cffffd100The High Elder's Request|r" },
               { kind = "accept", quest = 92643, text = "Accept |cffffd100The Turncoat|r" },
           } },
+        { kind = "accept", map = ZEPHRAS, x = 65.96, y = 74.31, targets = { "Ealaane Nimbuswalker" },
+          text = "Accept quests from Ealaane Nimbuswalker",
+          note = "For later: the ruins of Ban'aethal are in Shadowgale Forest.",
+          parts = {
+              { kind = "accept", quest = 94896, text = "Accept |cffffd100Aid For The Refugees|r" },
+              { kind = "accept", quest = 94897, text = "Accept |cffffd100The Fate of a Loved One|r" },
+          } },
         { kind = "complete", quest = 92643, map = ZEPHRAS, x = 56.29, y = 59.2, targets = { "Dead Cultist" },
           text = "|cffffd100The Turncoat|r: find the cultist turncoat in the house north-west of Valanaar" },
         { kind = "talk", map = ZEPHRAS, x = 56.29, y = 59.2, targets = { "Dead Cultist" },
@@ -368,65 +375,6 @@ export const guide: Guide = {
           parts = {
               { kind = "turnin", quest = 93065, xp = 455, text = "Turn in |cffffd100Prepare for Battle|r" },
               { kind = "accept", quest = 92947, text = "Accept |cffffd100Making Our Move|r" },
-          } },
-        { kind = "turnin", quest = 94638, map = ZEPHRAS, x = 69.81, y = 61.71, targets = { "Urs'endris" },
-          classes = { "DRUID" }, xp = 840, text = "Turn in |cffffd100Strength and Mercy|r to Urs'endris",
-          note = "On the way to the shrine: Urs'endris by the falls." },
-        { kind = "complete", quest = 92947, map = ZEPHRAS, x = 62.1, y = 50.6, group = "shrine",
-          targets = { "Al'Aketh Guardian", "Al'Aketh Spiritcaller", "Al'Aketh Blademaster" }, kills = 21,
-          text = "|cffffd100Making Our Move|r: kill 7 Al'Aketh Guardians, 7 Spiritcallers and 7 Blademasters" },
-        { kind = "complete", quest = 93740, item = 255658, count = 10, map = ZEPHRAS, x = 62.1, y = 50.6,
-          group = "shrine", targets = { "Al'Aketh Guardian", "Al'Aketh Spiritcaller", "Al'Aketh Blademaster" },
-          text = "|cffffd100Blood for Blood|r: loot the rest of the 10 Al'Aketh Windstone Charms" },
-        { kind = "talk", map = ZEPHRAS, x = 63.79, y = 50.54, targets = { "Hyusaa Quickbreeze" },
-          text = "Hand in and pick up at Hyusaa Quickbreeze",
-          parts = {
-              { kind = "turnin", quest = 92947, xp = 910, text = "Turn in |cffffd100Making Our Move|r" },
-              { kind = "accept", quest = 93958, text = "Accept |cffffd100The Inner Sanctum|r" },
-          } },
-        { kind = "talk", map = ZEPHRAS, x = 65.19, y = 50.35, targets = { "Valennia Stormfist" },
-          text = "Hand in and pick up at Valennia Stormfist", note = "Inside the inner sanctum of the shrine.",
-          parts = {
-              { kind = "turnin", quest = 93958, xp = 910, text = "Turn in |cffffd100The Inner Sanctum|r" },
-              { kind = "accept", quest = 92646, text = "Accept |cffffd100Confront Lorthuna|r" },
-          } },
-        { kind = "complete", quest = 92646, map = ZEPHRAS, x = 74.87, y = 53.02, targets = { "Ayessa Dawnsinger" },
-          text = "|cffffd100Confront Lorthuna|r: take the portal to the Rohashi Spires and confront High Priestess Lorthuna",
-          note = "The portal is by Valennia in the sanctum. Talk to Ayessa up there to start the fight." },
-        { kind = "go", useItem = 6948, map = ZEPHRAS, x = 62.19, y = 72.61, onlyIf = { hearth = "Valanaar" },
-          text = "Hearth to Valanaar" },
-        { kind = "go", map = ZEPHRAS, x = 59.15, y = 79.78, onlyIf = { notHearth = "Valanaar" },
-          text = "Go back to Ayessa in Valanaar",
-          note = "Take the portal back down to the shrine and run south to Valanaar." },
-        { kind = "talk", map = ZEPHRAS, x = 59.15, y = 79.78, targets = { "Ayessa Dawnsinger" },
-          text = "Hand in and pick up at Ayessa Dawnsinger",
-          parts = {
-              { kind = "turnin", quest = 92646, xp = 455, text = "Turn in |cffffd100Confront Lorthuna|r" },
-              { kind = "turnin", quest = 93740, xp = 660, text = "Turn in |cffffd100Blood for Blood|r" },
-              { kind = "accept", quest = 93836, text = "Accept |cffffd100The Fate of Zephras|r" },
-          } },
-        { kind = "talk", map = ZEPHRAS, x = 66.17, y = 76.51, targets = { "Talaanis Shadowsong" },
-          text = "Hand in and pick up at Talaanis Shadowsong",
-          parts = {
-              { kind = "turnin", quest = 93836, xp = 455, text = "Turn in |cffffd100The Fate of Zephras|r" },
-              { kind = "accept", quest = 93090, text = "Accept |cffffd100What Comes Next|r" },
-          } },
-        { kind = "talk", map = ZEPHRAS, x = 59.15, y = 79.78, targets = { "Ayessa Dawnsinger" },
-          text = "Hand in and pick up at Ayessa Dawnsinger",
-          parts = {
-              { kind = "turnin", quest = 93090, xp = 455, text = "Turn in |cffffd100What Comes Next|r" },
-              { kind = "accept", quest = 95349, text = "Accept |cffffd100The Earthen Ring|r" },
-          } },
-        { kind = "go", map = ZEPHRAS, x = 57.91, y = 80.78,
-          text = "Take the skycutter to Mulgore at Valanaar Harbor",
-          note = "The ship docks at Skywatcher Plateau, north-west of Thunder Bluff." },
-        { kind = "go", map = MULGORE, x = 34.3, y = 25.76, text = "Ride the skycutter to Skywatcher Plateau" },
-        { kind = "talk", map = MULGORE, x = 33.38, y = 22.57, targets = { "Alaana Stormwalker" },
-          text = "Hand in and pick up at Alaana Stormwalker",
-          note = "Welcome to Azeroth sends you to Thrall in Orgrimmar: keep it for when the route passes there.",
-          parts = {
-              { kind = "turnin", quest = 95349, xp = 90, text = "Turn in |cffffd100The Earthen Ring|r" },
-              { kind = "accept", quest = 95350, text = "Accept |cffffd100Welcome to Azeroth|r" },
           } },
     },
 }
