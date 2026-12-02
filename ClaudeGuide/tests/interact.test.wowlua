@@ -426,7 +426,7 @@ local function picksBounded()
     mock.waitSeconds(0.6)
     w.onQuest[9931] = true                   -- its objective finishes it, not the talk
     w.objectives[9931] = { { text = "Hear Sovik out 0/1", finished = false, numFulfilled = 0, numRequired = 1 } }
-    open({ { kind = "complete", quest = 9931, obj = 1, gossip = { "" }, text = "Hear Sovik out" } })
+    open({ { kind = "complete", quest = 9931, obj = 1, gossip = { "" }, targets = { "Sovik" }, text = "Hear Sovik out" } })
     mock.fake("C_GossipInfo.GetOptions", function()
         return { { name = "Tell me again.", icon = 132053, gossipOptionID = 3001, rewards = {}, status = 0,
                    flags = 0, selectOptionWhenOnlyOption = false, orderIndex = 0 } }
@@ -678,4 +678,26 @@ local function corpseArrow()
     mock.waitSeconds(0.5)
     tick()
     expect(arrow.label:GetText()).toBe("Last step")
+end
+
+@test("a first-option pick on a step without targets happens at an object, never at an NPC you happen to talk to")
+local function untargetedPick()
+    C_GossipInfo.CloseGossip()
+    mock.waitSeconds(0.6)
+    open({ { kind = "do", gossip = { "" }, text = "Touch the crystal" } })
+    mock.fake("C_GossipInfo.GetOptions", function()
+        return { { name = "Make this inn your home.", icon = 136458, gossipOptionID = 3101, rewards = {}, status = 0,
+                   flags = 0, selectOptionWhenOnlyOption = false, orderIndex = 0 } }
+    end)
+    local select = mock.fake("C_GossipInfo.SelectOption", function() end)
+    mock.fireEvent("GOSSIP_SHOW", "")        -- an innkeeper on the way: left alone
+    mock.waitSeconds(0.6)
+    expect(select).never.toHaveBeenCalled()
+    mock.fireEvent("GOSSIP_CLOSED", false)
+    mock.waitSeconds(0.6)
+    mock.fake("UnitName", function(unit: string) if unit == "npc" then return nil end return "Player" end)
+    mock.fireEvent("GOSSIP_SHOW", "")        -- the crystal: an object, no NPC talking
+    mock.waitSeconds(0.6)
+    expect(select).toHaveBeenCalled()
+    mock.fireEvent("GOSSIP_CLOSED", false)
 end
