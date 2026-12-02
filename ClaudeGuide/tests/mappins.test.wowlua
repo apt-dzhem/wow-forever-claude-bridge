@@ -174,6 +174,26 @@ local function follow()
     expect(labels(hbd.world)).toBe("5 6 7 4 4")
     expect(placed(hbd.world, "Spot 1/2").icon:GetAlpha()).toBeCloseTo(0.45)   -- checked
     expect(placed(hbd.world, "Spot 2/2").icon:GetAlpha()).toBe(1)
+    -- the main step's spots are bigger than the next steps' pins
+    expect(placed(hbd.world, "Spot 2/2").icon:GetWidth() > placed(hbd.world, "STEP 5").icon:GetWidth()).toBe(true)
+end
+
+@test("while the arrow searches the main step's mobs, the step's own minimap pin stays on the edge")
+local function mobEdge()
+    rawset(_G, "MobSpawnsAPI", {
+        points = function(name: string)
+            if name ~= "Gammerita" then return {} end
+            return { { map = 2652, x = 10, y = 10 }, { map = 2652, x = 30, y = 10 } }
+        end,
+    })
+    w.x, w.y = 0.5, 0.5
+    open({
+        { kind = "complete", quest = 7816, obj = 1, map = 2652, x = 90, y = 90, kills = 1,
+          text = "Kill Gammerita (elite)", targets = { "Gammerita" } },
+        { kind = "do", text = "end" },
+    })
+    expect(hbd.edge[placed(hbd.mini, "STEP 1").icon]).toBe(true)
+    rawset(_G, "MobSpawnsAPI", nil)
 end
 
 @test("/cg pins turns them off and on; without HereBeDragons there are none")
