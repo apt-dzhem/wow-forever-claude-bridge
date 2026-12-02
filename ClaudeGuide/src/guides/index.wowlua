@@ -25,6 +25,15 @@ import guide as ubrsKey from "./ubrs_key"
 import guide as onyxiaAttune from "./onyxia_attune"
 import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
+import guide as routeB2a from "./route_b2_12_14_crossroads"
+import guide as routeB2b from "./route_b2_14_17_ratchet"
+import guide as routeB2c from "./route_b2_17_18_south"
+import guide as routeB2d from "./route_b2_18_22_stonetalon"
+import guide as routeDB2a from "./route_d_b2_12_14_crossroads"
+import guide as routeDB2b from "./route_d_b2_14_17_ratchet"
+import guide as routeDB2c from "./route_d_b2_17_18_south"
+import guide as routeDB2wc from "./route_d_b2_wailing_caverns"
+import guide as routeDB2d from "./route_d_b2_18_22_stonetalon"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -51,6 +60,15 @@ export const guides: Guide[] = {
     scholoPrep,
     scholoChains,
     palaCharger,
+    routeB2a,
+    routeB2b,
+    routeB2c,
+    routeB2d,
+    routeDB2a,
+    routeDB2b,
+    routeDB2c,
+    routeDB2wc,
+    routeDB2d,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).

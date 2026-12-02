@@ -1,0 +1,44 @@
+import BARRENS, THUNDER_BLUFF from "/maps"
+import type Guide from "/types"
+
+-- ForeverRoute band B2, dungeon variant: every Wailing Caverns quest the route carries, in the order the
+-- run meets them. Opens by itself inside the dungeon.
+export const guide: Guide = {
+    id = "route-d-b2-wailing-caverns",
+    title = "Wailing Caverns quests", folder = "Levelling/Horde 1-60 (dungeons)",
+    mode = "checklist",
+    autoZone = "Wailing Caverns",
+    instanceID = 43,
+    goals = {
+        { quest = 1486, title = "Deviate Hides",
+          tip = "Every deviate beast can drop a Deviate Hide: loot them all the way through.",
+          pickup = "Nalpak, above the cave mouth", turnin = "Nalpak, above the cave mouth",
+          map = BARRENS, x = 45.99, y = 35.66, tmap = BARRENS, tx = 45.99, ty = 35.66,
+          items = { { id = 6443, name = "Deviate Hide", count = 20 } } },
+        { quest = 1487, title = "Deviate Eradication",
+          tip = "Seven each of Deviate Ravagers, Vipers, Shamblers and Dreadfangs, all inside.",
+          pickup = "Ebru, above the cave mouth", turnin = "Ebru, above the cave mouth",
+          map = BARRENS, x = 46.01, y = 35.74, tmap = BARRENS, tx = 46.01, ty = 35.74,
+          targets = { "Deviate Ravager", "Deviate Viper", "Deviate Shambler", "Deviate Dreadfang" } },
+        { quest = 959, title = "Trouble at the Docks",
+          tip = "Mad Magglish, the goblin hiding in the caves, carries the 99-Year-Old Port.",
+          pickup = "Crane Operator Bigglefuzz, Ratchet", turnin = "Crane Operator Bigglefuzz, Ratchet",
+          map = BARRENS, x = 63.09, y = 37.61, tmap = BARRENS, tx = 63.09, ty = 37.61,
+          reminders = {
+              { on = "kill", name = "Mad Magglish", item = 5334, text = "Loot the 99-Year-Old Port from Mad Magglish." },
+          } },
+        { quest = 962, title = "Serpentbloom", classes = { "DRUID", "PALADIN" },
+          tip = "Pick the Serpentbloom flowers in the caves.",
+          pickup = "Apothecary Zamah, Thunder Bluff", turnin = "Apothecary Zamah, Thunder Bluff",
+          map = THUNDER_BLUFF, x = 22.81, y = 20.89, tmap = THUNDER_BLUFF, tx = 22.81, ty = 20.89,
+          items = { { id = 5339, name = "Serpentbloom", count = 10 } } },
+        { quest = 6981, title = "The Glowing Shard", startsInside = true,
+          tip = "Mutanus the Devourer, at the end, can drop the Glowing Shard: use it to start the quest.",
+          pickup = "the Glowing Shard, from Mutanus", turnin = "Falla Sagewind, west of the Crossroads",
+          tmap = BARRENS, tx = 48.18, ty = 32.78,
+          reminders = {
+              { on = "kill", name = "Mutanus the Devourer", missing = true,
+                text = "Loot the Glowing Shard from Mutanus and use it: The Glowing Shard." },
+          } },
+    },
+}

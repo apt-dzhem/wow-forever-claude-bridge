@@ -1,0 +1,12 @@
+import guide as solo from "./route_b2_12_14_crossroads"
+import type Guide from "/types"
+
+-- ForeverRoute band B2, dungeon variant: Barrens 12-14: the Crossroads has no dungeon run, so this guide is the
+-- solo guide's steps in the dungeon route's folder.
+export const guide: Guide = {
+    id = "route-d-b2-12-14",
+    title = solo.title,
+    folder = "Levelling/Horde 1-60 (dungeons)",
+    minLevel = 12, maxLevel = 15,
+    steps = solo.steps,
+}

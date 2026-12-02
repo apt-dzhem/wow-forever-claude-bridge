@@ -1,0 +1,244 @@
+-- ForeverRoute band B2 (the Barrens and Stonetalon, 12 to 22): a character of every Horde race and
+-- class enters at the Crossroads with the quest log its start hands over, plays the band's guides
+-- from the first step to the last, sees its own class and race steps and no other's, and the folder
+-- chains the guides. The same for the dungeon variant.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide, Step from "/types"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import applies from "/conditions"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: boolean } = {}
+local level = 12
+local race = "Orc"
+local class = "WARRIOR"
+
+-- the band's guides of one folder, in list order
+local function route(prefix: string): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        if string.sub(g.id, 1, #prefix) == prefix and (g.mode ?? "steps") == "steps" then table.insert(out, g) end
+    end
+    return out
+end
+
+local function checklists(prefix: string): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        if string.sub(g.id, 1, #prefix) == prefix and g.mode == "checklist" then table.insert(out, g) end
+    end
+    return out
+end
+
+local function setPlayer()
+    mock.setPlayer({ class = class, level = level, race = race })
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells = {}
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
+end
+
+-- what doing a step changes in the world: quests taken, finished and handed in, items, spells, levels
+local function doStep(s: Step)
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            if p.kind == "accept" then
+                if not w.done[p.quest] then w.onQuest[p.quest] = true end
+            else
+                w.done[p.quest], w.onQuest[p.quest] = true, nil
+            end
+        end
+    end
+    local q = s.quest
+    if q then
+        if s.kind == "accept" then
+            if not w.done[q] then w.onQuest[q] = true end
+        elseif s.kind == "turnin" then
+            w.done[q], w.onQuest[q] = true, nil
+        elseif s.kind == "complete" then
+            w.complete[q] = true
+        end
+    end
+    if s.item then w.bags[s.item] = s.count ?? 1 end
+    if s.spell then spells[s.spell] = true end
+    if s.level and s.level > level then
+        level = s.level
+        setPlayer()
+    end
+end
+
+-- plays the guide from its first step to the end: the texts of the steps it showed
+local function play(g: Guide): string[]
+    app.select(g.id, true)
+    local seen: string[] = {}
+    local steps = g.steps ?? {}
+    local guard = 0
+    while progress(g).cur <= #steps and guard < 600 do
+        guard += 1
+        local i = progress(g).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        for _, p in ipairs(s.parts ?? {}) do
+            if applies(p) then table.insert(seen, p.text) end
+        end
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(g).cur > i).toBe(true)
+    end
+    expect(progress(g).cur).toBe(#steps + 1)
+    return seen
+end
+
+local function has(list: string[], text: string): boolean
+    for _, t in ipairs(list) do
+        if string.find(t, text, 1, true) then return true end
+    end
+    return false
+end
+
+-- each start's hand-off (planner/bands/*_start.md): the level and the quests left in the log
+interface Entry
+    race: string
+    classes: string[]
+    level: number
+    log: number[]
+    classLog: { [string]: number[] }
+end
+
+local ENTRIES: Entry[] = {
+    { race = "Orc", classes = { "WARRIOR", "HUNTER", "ROGUE", "SHAMAN", "MAGE", "WARLOCK" }, level = 12,
+      log = { 924 }, classLog = { WARRIOR = { 1498 }, SHAMAN = { 1524 }, ROGUE = { 1963 } } },
+    { race = "Troll", classes = { "WARRIOR", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK" }, level = 12,
+      log = { 924 }, classLog = { WARRIOR = { 1498 }, SHAMAN = { 1524 }, ROGUE = { 1963 } } },
+    { race = "Tauren", classes = { "WARRIOR", "HUNTER", "SHAMAN", "DRUID" }, level = 12,
+      log = {}, classLog = { WARRIOR = { 1505 }, SHAMAN = { 2984 } } },
+    { race = "Scourge", classes = { "WARRIOR", "PALADIN", "ROGUE", "PRIEST", "MAGE", "WARLOCK" }, level = 12,
+      log = {}, classLog = {} },
+    { race = "Skyborne", classes = { "WARRIOR", "HUNTER", "ROGUE", "SHAMAN", "DRUID" }, level = 15,
+      log = { 95350 }, classLog = {} },
+}
+
+-- steps only some characters see (a piece of their text)
+local CLASS_STEPS: { [string]: string[] } = {
+    WARRIOR = { "Path of Defense", "Forged Steel" },
+    SHAMAN = { "Call of Fire" },
+    ROGUE = { "Plundering the Plunderers" },
+    DRUID = { "Turak Runetotem" },
+    PALADIN = { "Alodan the Hopeful" },
+    HUNTER = { "Buy arrows" },
+}
+
+local function playBand(prefix: string, e: Entry, cls: string): string[]
+    char().progress = {}
+    w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
+    spells = {}
+    race, class, level = e.race, cls, e.level
+    for _, q in ipairs(e.log) do w.onQuest[q] = true end
+    for _, q in ipairs(e.classLog[cls] ?? {}) do w.onQuest[q] = true end
+    local all: string[] = {}
+    for _, g in ipairs(route(prefix)) do
+        if (g.minLevel ?? 0) > level then level = g.minLevel ?? level end
+        setPlayer()
+        for _, t in ipairs(play(g)) do table.insert(all, t) end
+    end
+    return all
+end
+
+local function everyCharacter(prefix: string)
+    for _, e in ipairs(ENTRIES) do
+        for _, cls in ipairs(e.classes) do
+            local all = playBand(prefix, e, cls)
+            -- the band ends with the character in Orgrimmar and the start's hand-offs dealt with
+            expect(w.onQuest[95350] ?? false).toBe(false)
+            expect(has(all, "Plainstrider Menace")).toBe(true)
+            expect(w.done[906] ?? false).toBe(true)                     -- the southern Barrens, B2's last quests
+            expect(w.done[868] ?? false).toBe(true)
+            for other, theirs in pairs(CLASS_STEPS) do
+                local mine = other == cls
+                for _, t in ipairs(theirs) do
+                    if not mine then expect(has(all, t)).toBe(false) end
+                end
+            end
+            if cls == "WARRIOR" and e.race ~= "Scourge" and e.race ~= "Skyborne" then
+                expect(has(all, "Path of Defense")).toBe(true)
+                expect(w.done[1503] ?? false).toBe(true)
+            end
+            if cls == "SHAMAN" and e.race ~= "Scourge" and e.race ~= "Skyborne" then
+                expect(w.done[1527] ?? false).toBe(true)
+            end
+            if cls == "ROGUE" then expect(w.done[2381] ?? false).toBe(true) end
+            expect(mock.errors()).toEqual({})
+        end
+    end
+end
+
+@test("the B2 guides are one route in Levelling/Horde 1-60, by level, for every Horde race")
+local function shape()
+    local r = route("route-b2-")
+    expect(#r).toBe(4)
+    expect(r[1].id).toBe("route-b2-12-14")
+    for k, g in ipairs(r) do
+        expect(g.folder).toBe("Levelling/Horde 1-60")
+        expect(g.races).toBeNil()
+        expect(g.minLevel ~= nil and g.maxLevel ~= nil).toBe(true)
+        if k > 1 then expect((g.minLevel ?? 0) <= (r[k - 1].maxLevel ?? 0)).toBe(true) end
+    end
+end
+
+@test("every Horde race and class plays the solo B2 route from its start's hand-off to the end")
+local function everySolo()
+    everyCharacter("route-b2-")
+end
+
+@test("the folder chains the solo B2 guides in order")
+local function chainSolo()
+    race, class, level = "Orc", "HUNTER", 14
+    setPlayer()
+    local r = route("route-b2-")
+    for k = 1, #r - 1 do
+        expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+    end
+end
+
+@test("the dungeon variant is its own route in Levelling/Horde 1-60 (dungeons), with a checklist per run")
+local function shapeDungeon()
+    local r = route("route-d-b2-")
+    expect(#r >= 4).toBe(true)
+    for _, g in ipairs(r) do
+        expect(g.folder).toBe("Levelling/Horde 1-60 (dungeons)")
+    end
+    local c = checklists("route-d-b2-")
+    expect(#c >= 1).toBe(true)
+    for _, g in ipairs(c) do
+        expect(g.autoZone ~= nil).toBe(true)
+        expect(#(g.goals ?? {}) >= 1).toBe(true)
+    end
+end
+
+@test("every Horde race and class plays the B2 dungeon route from its start's hand-off to the end")
+local function everyDungeon()
+    everyCharacter("route-d-b2-")
+end
+
+@test("the folder chains the dungeon B2 guides in order, past the checklists")
+local function chainDungeon()
+    race, class, level = "Orc", "HUNTER", 14
+    setPlayer()
+    local r = route("route-d-b2-")
+    for k = 1, #r - 1 do
+        expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+    end
+end
