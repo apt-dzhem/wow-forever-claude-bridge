@@ -10,6 +10,7 @@ import type Guide from "/types"
 -- Gold: 150 (censer) + 150 (Ott) + 50 (Nathanos) = 350g plus materials.
 -- Some quest givers are inferred (who hands out the Ott and scryer parts): if an accept step
 -- doesn't light up at that NPC, ask Danitha.
+-- Coordinates on Eastern Plaguelands (1423) are Forever's own map percent (era2forever.py).
 export const guide: Guide = {
     id = "pala-charger",
     title = "Paladin charger (Horde)",
@@ -34,7 +35,7 @@ export const guide: Guide = {
           text = "Bring the censer back to Danitha" },
         { kind = "accept", quest = 97176, map = TIRISFAL, x = 22.0, y = 44.6, targets = { "Danitha Morr" },
           text = "Accept |cffffd100Exorcising Terrordale|r" },
-        { kind = "complete", quest = 97176, map = EASTERN_PLAGUELANDS, x = 12.0, y = 26.0,
+        { kind = "complete", quest = 97176, map = EASTERN_PLAGUELANDS, x = 9.15, y = 19.63,
           targets = { "Terrordale Spirit" },
           text = "Terrordale (north-west Eastern Plaguelands): exorcise 25 spirits",
           note = "Approximate spot from the quest data." },
@@ -64,7 +65,7 @@ export const guide: Guide = {
         -- Horse feed (Nathanos) and Dire Maul
         { kind = "do", item = 13724, count = 20, text = "Have 20 |cffffd100Enriched Manna Biscuits|r",
           note = "Argent Dawn quartermaster." },
-        { kind = "turnin", quest = 97186, map = EASTERN_PLAGUELANDS, x = 26.6, y = 74.8,
+        { kind = "turnin", quest = 97186, map = EASTERN_PLAGUELANDS, x = 22.29, y = 63.57,
           targets = { "Nathanos Blightcaller" },
           text = "Marris Stead: give the biscuits and 50g to |cffffd100Nathanos Blightcaller|r",
           note = "Manna-Enriched Horse Feed: you need it for the spirit in Dire Maul." },

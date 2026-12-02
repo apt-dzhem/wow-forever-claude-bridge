@@ -11,6 +11,7 @@ import type Guide from "/types"
 -- Route: Scholo run 1 -> Arathi -> Light's Hope -> Winterspring -> Burning Steppes + UBRS ->
 -- Stratholme -> Light's Hope -> Caer Darrow -> Scholo run 2.
 -- Data: ForeverQuest quest/item/object DBs, Forever Dungeon Journal QuestChains.lua.
+-- Coordinates on Eastern Plaguelands (1423) are Forever's own map percent (era2forever.py).
 export const guide: Guide = {
     id = "scholo-chains",
     title = "Scholomance: The Lich + Dawn's Gambit",
@@ -69,10 +70,10 @@ export const guide: Guide = {
           text = "Accept |cffffd100The Dying, Ras Frostwhisper|r" },
 
         -- Light's Hope
-        { kind = "turnin", quest = 5462, map = EASTERN_PLAGUELANDS, x = 81.7, y = 57.8,
+        { kind = "turnin", quest = 5462, map = EASTERN_PLAGUELANDS, x = 71.86, y = 48.27,
           targets = { "Leonid Barthalomew the Revered" },
           text = "Light's Hope Chapel: turn in |cffffd100The Dying, Ras Frostwhisper|r to Leonid Barthalomew" },
-        { kind = "accept", quest = 5463, map = EASTERN_PLAGUELANDS, x = 81.7, y = 57.8,
+        { kind = "accept", quest = 5463, map = EASTERN_PLAGUELANDS, x = 71.86, y = 48.27,
           targets = { "Leonid Barthalomew the Revered" },
           text = "Accept |cffffd100Menethil's Gift|r (Stratholme, later)",
           note = "Keep the Keepsake of Remembrance: it goes on Menethil's Gift in the Baron's room." },
@@ -130,22 +131,22 @@ export const guide: Guide = {
           note = "It gives you the Soulbound Keepsake." },
 
         -- Light's Hope
-        { kind = "turnin", quest = 5464, map = EASTERN_PLAGUELANDS, x = 81.7, y = 57.8,
+        { kind = "turnin", quest = 5464, map = EASTERN_PLAGUELANDS, x = 71.86, y = 48.27,
           targets = { "Leonid Barthalomew the Revered" },
           text = "Light's Hope: turn in |cffffd100Menethil's Gift|r to Leonid" },
-        { kind = "accept", quest = 5465, map = EASTERN_PLAGUELANDS, x = 81.7, y = 57.8,
+        { kind = "accept", quest = 5465, map = EASTERN_PLAGUELANDS, x = 71.86, y = 48.27,
           targets = { "Leonid Barthalomew the Revered" },
           text = "Accept |cffffd100Soulbound Keepsake|r" },
-        { kind = "turnin", quest = 5522, map = EASTERN_PLAGUELANDS, x = 81.7, y = 57.8,
+        { kind = "turnin", quest = 5522, map = EASTERN_PLAGUELANDS, x = 71.86, y = 48.27,
           targets = { "Leonid Barthalomew the Revered" },
           text = "Turn in |cffffd100Leonid Barthalomew|r (the frozen eggs)" },
-        { kind = "accept", quest = 5531, map = EASTERN_PLAGUELANDS, x = 81.7, y = 57.8,
+        { kind = "accept", quest = 5531, map = EASTERN_PLAGUELANDS, x = 71.86, y = 48.27,
           targets = { "Leonid Barthalomew the Revered" },
           text = "Accept |cffffd100Betina Bigglezink|r" },
-        { kind = "turnin", quest = 5531, map = EASTERN_PLAGUELANDS, x = 81.5, y = 59.7,
+        { kind = "turnin", quest = 5531, map = EASTERN_PLAGUELANDS, x = 71.68, y = 49.98,
           targets = { "Betina Bigglezink" },
           text = "Turn in |cffffd100Betina Bigglezink|r right next to him" },
-        { kind = "accept", quest = 4771, map = EASTERN_PLAGUELANDS, x = 81.5, y = 59.7,
+        { kind = "accept", quest = 4771, map = EASTERN_PLAGUELANDS, x = 71.68, y = 49.98,
           targets = { "Betina Bigglezink" },
           text = "Accept |cffffd100Dawn's Gambit|r" },
 
@@ -165,7 +166,7 @@ export const guide: Guide = {
         { kind = "turnin", quest = 5466, map = WESTERN_PLAGUELANDS, x = 70.6, y = 74.1,
           targets = { "Magistrate Marduke" },
           text = "After the run: turn in |cffffd100The Lich, Ras Frostwhisper|r to Marduke" },
-        { kind = "turnin", quest = 4771, map = EASTERN_PLAGUELANDS, x = 81.5, y = 59.7,
+        { kind = "turnin", quest = 4771, map = EASTERN_PLAGUELANDS, x = 71.68, y = 49.98,
           targets = { "Betina Bigglezink" },
           text = "Light's Hope: turn in |cffffd100Dawn's Gambit|r to Betina" },
     },
