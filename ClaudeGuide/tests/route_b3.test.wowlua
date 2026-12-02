@@ -1,5 +1,5 @@
--- ForeverRoute band B3 (levels 22-32): every Horde class enters at the band's contract state (level
--- 22 in Orgrimmar, Egg Hunt in the log) and plays the solo guides, then the dungeon variant's, from
+-- ForeverRoute band B3 (levels 21.8-30.7): every Horde class enters at the band's entry state (about
+-- 21.8 in Orgrimmar, Journey to Tarren Mill in the log) and plays the solo guides, then the dungeon variant's, from
 -- the first step to the last; it sees its own class steps and no other class's, and each folder
 -- chains its guides (the dungeon checklists stay out of the chain).
 import test, expect, beforeEach from "wowlua:test"
@@ -41,12 +41,12 @@ local function setup()
     mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
 end
 
--- the contract's entry: Egg Hunt (from the Barrens band) in the log
+-- the band's entry: Journey to Tarren Mill (from the Barrens band) in the log
 local function enter()
     w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
     spells = {}
     char().progress = {}
-    w.onQuest[868] = true
+    w.onQuest[1065] = true
 end
 
 -- what doing a step changes in the world: quests taken, finished and handed in, items, spells
@@ -101,18 +101,18 @@ local function has(list: string[], text: string): boolean
     return false
 end
 
--- one class step of each class in the band (training texts), and the classes with a trainer at 32
--- in the Undercity
+-- class steps of each class in the band (training at 22-30 where the route passes its trainer,
+-- hunters' ammunition, druids' Thunder Bluff hops)
 local CLASS_STEPS: { [string]: string[] } = {
-    WARRIOR = { "Train Execute and your other level-24", "Train Execute and your other level-32" },
-    PALADIN = { "Train Hammer of Justice", "Train Frost Resistance Aura" },
-    HUNTER = { "Train Beast Lore", "Hunters: restock arrows" },
-    ROGUE = { "Train Detect Traps", "Train Eviscerate" },
-    PRIEST = { "Train Mana Burn", "Train Abolish Disease" },
-    SHAMAN = { "Train Frost Resistance Totem" },
-    MAGE = { "Train Counterspell", "Train Fire Ward" },
-    WARLOCK = { "Train Drain Mana", "Train Shadow Ward" },
-    DRUID = { "Train Rake", "Fly to Thunder Bluff" },
+    WARRIOR = { "Train Intimidating Shout", "Train Execute", "Train Challenging Shout", "Train Slam" },
+    PALADIN = { "Train Concentration Aura", "Train Hammer of Justice", "Train Divine Intervention" },
+    HUNTER = { "Train Beast Lore", "Train Rapid Fire", "Hunters: restock arrows" },
+    ROGUE = { "Train Distract", "Train Detect Traps", "Train Kidney Shot" },
+    PRIEST = { "Train Mind Vision", "Train Mana Burn", "Train Shadow Protection" },
+    SHAMAN = { "Train Frost Resistance Totem", "Train Far Sight" },
+    MAGE = { "Train Frost Ward", "Train Counterspell", "Train Amplify Magic" },
+    WARLOCK = { "Train Eye of Kilrogg", "Train Drain Mana", "Train Demon Armor" },
+    DRUID = { "Train Rake", "Train Dash", "Fly to Thunder Bluff" },
 }
 local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
 
@@ -129,16 +129,16 @@ end
 @test("the band's solo and dungeon guides are routes in their folders, for every Horde race, by level")
 local function shape()
     local solo, dng = route("route-b3-", true), route("route-d-b3-", true)
-    expect(#solo).toBe(3)
-    expect(#dng).toBe(3)
+    expect(#solo).toBe(6)
+    expect(#dng).toBe(6)
     for _, set in ipairs({ solo, dng }) do
         for k, g in ipairs(set) do
             expect(g.races).toBeNil()
             expect(g.minLevel ~= nil and g.maxLevel ~= nil).toBe(true)
             if k > 1 then expect(g.minLevel).toBe(set[k - 1].maxLevel) end
         end
-        expect(set[1].minLevel).toBe(22)
-        expect(set[#set].maxLevel).toBe(32)
+        expect(set[1].minLevel).toBe(21)
+        expect(set[#set].maxLevel).toBe(31)
     end
     for _, g in ipairs(solo) do expect(g.folder).toBe("Levelling/Horde 1-60") end
     for _, g in ipairs(dng) do expect(g.folder).toBe("Levelling/Horde 1-60 (dungeons)") end
@@ -159,7 +159,8 @@ local function everyClassSolo()
         for other, theirs in pairs(CLASS_STEPS) do
             if other ~= class then expect(has(all, theirs[1])).toBe(false) end
         end
-        expect(has(all, "Egg Hunt")).toBe(true)
+        expect(has(all, "Hand in and pick up at Apothecary Lydon")).toBe(true)
+        expect(has(all, "Get the Freewind Post flight path")).toBe(true)
         expect(mock.errors()).toEqual({})
     end
 end

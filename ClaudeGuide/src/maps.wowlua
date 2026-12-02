@@ -34,3 +34,4 @@ export const HILLSBRAD = 1424
 export const SILVERPINE = 1421
 export const ALTERAC = 1416
 export const THOUSAND_NEEDLES = 1441
+export const ASHENVALE = 1440

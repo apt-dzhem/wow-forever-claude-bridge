@@ -1,7 +1,7 @@
-import guide as solo from "./route_b3_25_26_needles"
+import guide as solo from "./route_b3_24_25_barrens_needles"
 import type Guide, Step from "/types"
 
--- ForeverRoute band B3 (dungeon variant): the same steps as the solo guide route-b3-25-26-needles, in the
+-- ForeverRoute band B3 (dungeon variant): the same steps as the solo guide route-b3-24-25-barrens-needles, in the
 -- dungeon folder's chain. Nothing in this part of the band changes for the dungeon route.
 local function copy(list: Step[]): Step[]
     local out: Step[] = {}
@@ -14,9 +14,9 @@ local function copy(list: Step[]): Step[]
 end
 
 export const guide: Guide = {
-    id = "route-d-b3-25-26-needles",
+    id = "route-d-b3-24-25-barrens-needles",
     title = solo.title,
     folder = "Levelling/Horde 1-60 (dungeons)",
-    minLevel = 25, maxLevel = 26,
+    minLevel = 24, maxLevel = 25,
     steps = copy(solo.steps ?? {}),
 }
