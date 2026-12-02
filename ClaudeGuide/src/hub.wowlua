@@ -10,6 +10,7 @@ import guidesAfter, eachAhead from "/guidegroup"
 import stepDone from "/progress"
 import applies from "/conditions"
 import itemCount from "/quest"
+import boundHere from "/hearth"
 
 -- the place the spot (map, x, y) is in: the nearest one whose radius covers it
 export function placeAt(map: number?, x: number?, y: number?): Place?
@@ -136,17 +137,6 @@ end
 -- ---------------------------------------------------------------------------
 -- Advice
 -- ---------------------------------------------------------------------------
-
--- the hearthstone is bound here (its bind location names this place)
-export function boundHere(p: Place): boolean
-    local bind = string.lower(GetBindLocation() ?? "")
-    if bind == "" then return false end
-    local names = { string.lower(p.name), p.subzone and string.lower(p.subzone) or "" }
-    for _, n in ipairs(names) do
-        if n ~= "" and (string.find(n, bind, 1, true) or string.find(bind, n, 1, true)) then return true end
-    end
-    return false
-end
 
 -- the guide binds the hearthstone at this place itself somewhere in the visit
 local function guideBinds(g: Guide, v: Visit): boolean

@@ -1,0 +1,158 @@
+-- The hearthstone: a trip offered both ways (hearth, or fly), waiting for it when it's back sooner
+-- than the other way, the bind conditions, the card's countdown and the pace timeline's wait.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import char from "/db"
+import * as app from "/app"
+import applies from "/conditions"
+import takeHearth, left, bindSpot, reset as resetHearth, waitText from "/hearth"
+import record, minutes from "/pace"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+import type Step from "/types"
+
+local w: FakeWorld
+local G: any = _G
+local cdStart, cdDur = 0, 0
+local bind = "Gadgetzan"
+local trip: number? = 600
+
+-- the hearthstone has `secs` left on its hour (0: ready)
+local function cooldown(secs: number)
+    if secs <= 0 then
+        cdStart, cdDur = 0, 0
+    else
+        cdStart, cdDur = GetTime() - (3600 - secs), 3600
+    end
+    resetHearth()
+end
+
+local HEARTH: Step = { kind = "go", useItem = 6948, map = 1446, x = 52.5, y = 27.9, text = "Hearth to Gadgetzan",
+                       onlyIf = { hearth = true, boundAt = "Gadgetzan" } }
+local FLY: Step = { kind = "fly", map = 1445, x = 35.6, y = 31.9, text = "Fly to Gadgetzan",
+                    onlyIf = { hearth = false } }
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    w.map, w.x, w.y = 1445, 0.356, 0.319
+    w.bags[6948] = 1
+    bind, trip = "Gadgetzan", 600
+    mock.fake("C_Container.GetItemCooldown", function(id: number)
+        if id == 6948 then return cdStart, cdDur, 1 end
+        return 0, 0, 1
+    end)
+    mock.fake("GetBindLocation", function() return bind end)
+    G.MapzerothAPI = { RouteTo = function() return true end, TimeTo = function() return trip end }
+    char().bind = { map = 1446, x = 52.5, y = 27.9, name = "Gadgetzan" }
+    char().progress = {}
+    cooldown(0)
+end
+
+@afterEach
+local function teardown()
+    G.MapzerothAPI = nil
+    char().bind = nil
+end
+
+@test("a trip offered both ways: hearth when it's ready, back sooner than the other way, or just used; else the other way")
+local function eitherWay()
+    expect(applies(HEARTH)).toBe(true)                 -- ready
+    expect(applies(FLY)).toBe(false)
+    cooldown(1800)                                     -- 30 min left, the flight takes 10
+    expect(applies(HEARTH)).toBe(false)
+    expect(applies(FLY)).toBe(true)
+    cooldown(240)                                      -- 4 min left: wait for it
+    expect(applies(HEARTH)).toBe(true)
+    expect(applies(FLY)).toBe(false)
+    expect(waitText(HEARTH)).toContain("back in 4:00")
+    expect(waitText(HEARTH)).toContain("the other way takes ~10 min")
+    cooldown(3590)                                     -- just used: the trip is under way
+    expect(applies(HEARTH)).toBe(true)
+    expect(applies(FLY)).toBe(false)
+    expect(waitText(HEARTH)).toBeNil()
+    cooldown(3000)                                     -- landed at the inn: the flight never comes up
+    w.map, w.x, w.y = 1446, 0.525, 0.279
+    expect(applies(FLY)).toBe(false)
+end
+
+@test("the bind conditions: a hearth only where it's bound, a bind step only when it isn't bound there yet")
+local function bindConditions()
+    local setHome: Step = { kind = "talk", text = "Set your hearthstone at Gadgetzan", onlyIf = { notBoundAt = "Gadgetzan" } }
+    expect(applies(setHome)).toBe(false)
+    bind = "Orgrimmar"
+    expect(applies(HEARTH)).toBe(false)                -- it would take you to Orgrimmar
+    expect(applies(setHome)).toBe(true)
+    expect(applies({ kind = "do", text = "x", onlyIf = { boundAt = "orgrimmar" } } :: Step)).toBe(true)
+end
+
+@test("without Mapzeroth the other way is a straight line at riding speed; with no hearthstone it's never the way")
+local function noMapzeroth()
+    G.MapzerothAPI = nil
+    w.map, w.x, w.y = 1446, 0, 0                        -- 594 yards from the inn: about a minute
+    cooldown(30)
+    expect(takeHearth()).toBe(true)
+    cooldown(120)
+    expect(takeHearth()).toBe(false)
+    w.bags[6948] = 0
+    cooldown(0)
+    expect(takeHearth()).toBe(false)
+    expect(applies(FLY)).toBe(true)
+end
+
+@test("a shaman's Astral Recall counts as a hearthstone")
+local function astralRecall()
+    mock.fake("UnitClass", function() return "Shaman", "SHAMAN", 7 end)
+    mock.fake("IsSpellKnown", function(id: number) return id == 556 end)
+    mock.fake("C_Spell.GetSpellCooldown", function()
+        return { startTime = 0, duration = 0, isEnabled = true, isActive = false, modRate = 1 }
+    end)
+    cooldown(1800)
+    expect(left()).toBe(0)
+    expect(applies(HEARTH)).toBe(true)
+end
+
+@test("setting the hearthstone saves where you stood")
+local function bindSaved()
+    char().bind = nil
+    w.map, w.x, w.y = 1413, 0.52, 0.3
+    bind = "The Crossroads"
+    mock.fireEvent("HEARTHSTONE_BOUND")
+    local b = char().bind :: any
+    expect(b.name).toBe("The Crossroads")
+    expect(math.floor(b.x + 0.5)).toBe(52)
+    expect((bindSpot() :: any).map).toBe(1413)
+end
+
+@test("the hearth step's card counts the wait down, the pace timeline marks it, the pace panel shows the cooldown", { timeout = 600 })
+local function cardAndPace()
+    table.insert(guides, { id = "test-hearth", title = "Test hearth", steps = {
+        { kind = "go", useItem = 6948, map = 1446, x = 52.5, y = 27.9, text = "Hearth to Gadgetzan" },
+        { kind = "do", text = "end" },
+    } })
+    char().pace = {}
+    cooldown(240)
+    app.select("test-hearth", true)
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    mock.waitFrames(2)
+    local card = G.ClaudeGuideFrame.card
+    expect(card.hearthLine).toBeShown()
+    expect(card.hearthLine:GetText()).toContain("back in 4:00")
+    mock.screenshot("hearth-wait", G.ClaudeGuideFrame)
+    mock.waitSeconds(2)
+    expect(card.hearthLine:GetText()).toContain("back in 3:5")
+    mock.waitSeconds(61)
+    local ms = minutes(record("test-hearth"))
+    expect(ms[#ms].code).toBe("H")
+    mock.slash("/cg pace")
+    mock.waitFrames(2)
+    expect(G.ClaudeGuidePacePanel.hearth:GetText()).toContain("Hearthstone back in")
+    expect(G.ClaudeGuidePacePanel.hearth:GetText()).toContain("bound at Gadgetzan")
+    mock.slash("/cg pace")
+    cooldown(0)                                        -- back: the line goes
+    mock.waitSeconds(2)
+    expect(card.hearthLine).never.toBeShown()
+    table.remove(guides)
+end
