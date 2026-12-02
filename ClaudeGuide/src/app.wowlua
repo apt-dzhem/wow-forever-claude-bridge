@@ -248,7 +248,13 @@ export function finishStep(i: number)
     local s = (g.steps ?? {})[i]
     if not s then return end
     local p = progress(g)
-    finish(g, i, stepDone(g, i) and "done" or (tracked(s) and "skip" or "manual"))
+    if p.done[i] then
+        -- passed earlier and on a card again (a hand-in nearby): the click is yours now
+        if p.log then p.log[i] = nil end
+        finish(g, i, tracked(s) and "skip" or "manual")
+    else
+        finish(g, i, stepDone(g, i) and "done" or (tracked(s) and "skip" or "manual"))
+    end
     if p.focus == i then p.focus = nil end
     advance()
 end

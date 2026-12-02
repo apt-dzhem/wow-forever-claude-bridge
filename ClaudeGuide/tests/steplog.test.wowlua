@@ -444,3 +444,37 @@ local function groupHysteresis()
     expect(effective(g)).toBe(1)
     table.remove(guides)
 end
+
+@test("a complete quest's hand-in close by gets a card, also one the guide passed earlier; your Skip takes it away")
+local function handinNearby()
+    table.insert(guides, { id = "test-near", title = "Test near", steps = {
+        { kind = "accept", quest = 9201, map = 1413, x = 40, y = 40, text = "Accept A" },
+        { kind = "turnin", quest = 9202, map = 1413, x = 50.5, y = 50, text = "Turn in B" },
+        { kind = "complete", quest = 9201, obj = 1, map = 1413, x = 60, y = 60, text = "Kill boars" },
+        { kind = "turnin", quest = 9201, map = 1413, x = 70, y = 70, text = "Turn in A" },
+        { kind = "do", text = "end" },
+    } })
+    w.map, w.x, w.y = 1413, 0.505, 0.5
+    w.onQuest[9201], w.onQuest[9202] = true, true
+    app.select("test-near", true)
+    local g = app.current() :: any
+    local p = progress(g)
+    p.cur = 3
+    p.done[1], p.done[2] = true, true
+    p.log = { [2] = { how = "passed", t = 1, lvl = 10, xp = 0 } }
+    local function has(i: number): boolean
+        for _, k in ipairs(currentSteps(g)) do
+            if k == i then return true end
+        end
+        return false
+    end
+    expect(has(2)).toBe(false)               -- not complete yet
+    w.complete[9202] = true
+    expect(has(2)).toBe(true)                -- complete, and you're at its NPC
+    w.x = 0.9
+    expect(has(2)).toBe(false)               -- 400 yards away
+    w.x = 0.505
+    app.finishStep(2)
+    expect(has(2)).toBe(false)               -- you skipped it
+    table.remove(guides)
+end

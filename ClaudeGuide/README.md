@@ -143,6 +143,7 @@ You can be on several steps at once, the way RestedXP shows them: every step of 
 
 One of them is the main card, with everything above: the arrow points at it, and it has the name links and the use-item button. That's the nearest step of a group, or the first one when they have no place. It always sits right under the header, so its use-item button stays put in combat. The others are small cards with their number, kind, distance, text and live objectives:
 
+- A complete quest whose hand-in is within 150 yards also gets a card, even when the guide passed that step earlier. Skip takes it away.
 - Click a small card to make it the main one. The guide keeps its place.
 - Its **Skip** (or **Done**) button ticks that step off.
 - An item icon means the step uses an item. The main card's use-item button has it when the main step has none.
