@@ -27,6 +27,7 @@ import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
 import guide as durotar1 from "./route_durotar_1_5"
 import guide as durotar2 from "./route_durotar_5_9"
+import guide as durotar3 from "./route_durotar_9_12"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -55,6 +56,7 @@ export const guides: Guide[] = {
     palaCharger,
     durotar1,
     durotar2,
+    durotar3,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).
