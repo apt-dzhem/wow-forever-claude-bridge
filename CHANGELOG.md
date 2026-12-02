@@ -10,6 +10,12 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 - Looping spots: a step with `spots` and `loop = true` is a circuit. Once every spot is checked the arrow goes round again, from the spot you're at. `loop = <seconds>` gives each spot a respawn time instead. Reaching a spot never finishes a looping step.
 - Unit alerts: a step's `scan` names, and the mob of a one-kill step, raise a raid warning with a sound and a taskbar flash when its nameplate shows up or you mouse over it. Once a minute per unit.
 - Nameplate marks: a yellow `!` or `?` over the main step's quest NPC, a red cross over its mobs. At most five, never inside an instance. Turn on friendly nameplates for NPCs.
+- Steps that tick themselves: a visit to a vendor, trainer, stable master, bank, mailbox, flight master, innkeeper or the Auction House is done when you close its window (`at`); equip an item when you wear it (`equip`); cast a spell when you cast it (`cast`); die and respawn when you're alive again (`resurrect`); get a flight path when you discover it or the flight map shows you know it (`learnFlight`). Their button reads Skip.
+- Auto quest also acts at the NPC for the steps on your cards: at the flight master it takes the flight (`flyTo`), at the innkeeper it sets your hearthstone and confirms it (`bind`), at an NPC with talk options it picks the step's option (`gossip`). Shift held, auto quest off or inside a dungeon or raid: it leaves them to you. `/cg auto` off stops them too.
+- Reward choice: a hand-in can name the reward to take (`reward`, an item or its place). Auto quest takes it, and the card says "Take: [item]".
+- A spell button (`useSpell`) right of the use-item button, for Walk on Air, a teleport and the like.
+- Keys in the game's Key Bindings, under AddOns: use the step's item, cast the step's spell, target the step's mob.
+- While you're a ghost the arrow points at your corpse, or on a step to respawn at a spirit healer, at that spirit healer.
 
 ## 0.4.0
 

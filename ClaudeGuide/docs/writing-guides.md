@@ -11,7 +11,9 @@ A guide is a typed table in `ClaudeGuide/src/guides/`. The compiler checks every
 - [One step per NPC: parts](#one-step-per-npc-parts)
 - [Conditions: classes, races, onlyIf and optional](#conditions-classes-races-onlyif-and-optional)
 - [Any-order groups](#any-order-groups)
-- [Buttons: targets, useItem and buy](#buttons-targets-useitem-and-buy)
+- [NPCs and actions: windows, gear, spells, death, flights, the hearthstone and gossip](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip)
+- [Rewards](#rewards)
+- [Buttons: targets, useItem, useSpell and buy](#buttons-targets-useitem-usespell-and-buy)
 - [Effort hints](#effort-hints)
 - [Party quests: sync](#party-quests-sync)
 - [Dungeon checklists](#dungeon-checklists)
@@ -111,7 +113,17 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `targets` | string[] | Mobs or NPCs to target. |
 | `scan` | string[] | Units to watch for: an alert when one shows up. |
 | `useItem` | number | A button that uses this item. |
+| `useSpell` | number | A button that casts this spell. |
 | `buy` | boolean | An Auction House purchase of `item`. |
+| `at` | string | Done when you close this NPC's window: `"merchant"`, `"trainer"`, `"stable"`, `"bank"`, `"mail"`, `"flightmaster"`, `"innkeeper"` or `"auction"`. |
+| `equip` | number | Done once this item is worn. |
+| `cast` | number | Done when you cast this spell. |
+| `resurrect` | boolean | Done when you're alive again. Its place is the spirit healer. |
+| `learnFlight` | string | Done when you learn this flight path (a part of its name). |
+| `flyTo` | string | At the flight master: takes the flight to this node (a part of its name). |
+| `bind` | boolean | At the innkeeper: sets the hearthstone here. Done once it's set. |
+| `gossip` | (number or string)[] | At the NPC: picks the first of these options it offers. |
+| `reward` | number | A hand-in's reward: its item ID, or its place (1-10) among the choices. |
 | `classes` | string[] | Only for these classes. |
 | `races` | string[] | Only for these races: race tokens, `UnitRace`'s second value (`"Tauren"`, `"Orc"`, `"Troll"`, `"Scourge"`; `"Undead"` counts as `"Scourge"`). |
 | `onlyIf` | Cond | Only while this holds. |
@@ -131,9 +143,10 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `fly` | You take off while it's the current step, or you land 200+ yards from its flight master. Arriving at the flight master doesn't finish it. |
 | `do` | Its quest is complete, or its `obj` is done. |
 | any | Its quest is handed in, `item` reaches `count` in the bags, or the character reaches `level`. |
+| without `quest`, `parts`, `item` or `level` | Its `at` window closes, its `equip` item is worn, its `cast` spell is cast, you're alive again (`resurrect`), its `learnFlight` path is learned, the hearthstone is set (`bind`), or (only `gossip`) the NPC's window closes after a pick. See [NPCs and actions](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip). |
 | with `parts` | Every part that applies is done. Nothing else counts on such a step. |
 
-The card's button reads **Skip** on a step that can finish by itself: one with a `quest`, an `item`, a `level` or `parts`, or a `go` or `fly` step with a place (`map` and `x`). Every other step shows **Done**, and only the player's click finishes it: a `do` or `talk` step with none of those, and a `go` or `fly` step without a place (a `fly` step still finishes when you take off). Prefer a step that tracks itself: give it a `quest`, an `item`, an `obj` or a `level`.
+The card's button reads **Skip** on a step that can finish by itself: one with a `quest`, an `item`, a `level`, `parts` or one of the fields of [NPCs and actions](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip), or a `go` or `fly` step with a place (`map` and `x`). Every other step shows **Done**, and only the player's click finishes it: a `do` or `talk` step with none of those, and a `go` or `fly` step without a place (a `fly` step still finishes when you take off). Prefer a step that tracks itself: give it a `quest`, an `item`, an `obj`, a `level`, or an `at`, `equip` or `cast`.
 
 A later quest step that's already done moves the guide past the steps before it. Only a `turnin` step or `turnin` part that's handed in, or a `complete` step without an `item` whose objectives are done, counts. An accept, or items already in the bags, never does. The guide stops at the first earlier step with a `quest`, an `item` or `parts` that applies and isn't done yet (a quest step, crafting, shopping), or at a trip still needed to get to the next stop. A travel step (a `go` or `fly` with no quest, item, level or targets) is skipped once everything it leads to is done, or when you're already where it goes. With Mapzeroth installed, it plans the travel and those steps leave the list.
 
@@ -211,6 +224,7 @@ Several hand-ins and accepts at one NPC are one step with `parts`. Use kind `acc
 | `quest` | The quest ID. |
 | `text` | The part's line on the card. |
 | `note`, `xp` | As on a step. |
+| `reward` | A hand-in's reward, as on a step. See [Rewards](#rewards). |
 | `classes`, `races`, `onlyIf`, `optional`, `sync` | As on a step, for this part only. |
 
 The step is done when every part that applies is. It applies while any part does. The card lists each part with a tick, or the reason it can't be done yet ("not finished: 3/8", "after First Quest"). Auto quest takes each part.
@@ -267,11 +281,59 @@ Give neighbouring steps the same `group` when they can be done in any order ("ki
 
 Give a step a place only when it happens there. A step done anywhere, such as opening a container in your bags, has no `map`, `x` or `y`, so the arrow doesn't lead to the turn-in by mistake.
 
-## Buttons: targets, useItem and buy
+## NPCs and actions: windows, gear, spells, death, flights, the hearthstone and gossip
+
+These fields make a step finish by itself, instead of waiting for **Done**. Each counts only while the step is on a card (the main card, the rest of its any-order group, or another current step), and only on a step without a `quest`, `parts`, an `item` or a `level`: on a step with those, they decide. Give a vendor visit after the hand-ins its own step.
+
+| Field | Done when |
+|-------|-----------|
+| `at = "merchant"` | You close that NPC's window: `"merchant"` (any vendor), `"trainer"`, `"stable"`, `"bank"`, `"mail"`, `"flightmaster"` (the flight map), `"innkeeper"` (its talk window, or the vendor window opened from it) or `"auction"`. |
+| `equip = itemID` | The item is worn, also when it already is. |
+| `cast = spellID` | You cast the spell. |
+| `resurrect = true` | You're alive again: at the spirit healer, at your corpse, or by a resurrection. |
+| `learnFlight = "Crossroads"` | You discover a flight path, or the flight map shows one whose name holds this text (any case). |
+| `bind = true` | Your hearthstone is set. |
+| `gossip = { ... }` | On a step with nothing else that finishes it: the NPC's window closes after one of its options was picked. |
+
+While [auto quest](../README.md#auto-quest) is on, ClaudeGuide also acts at the NPC. Shift held, auto quest off, a party or raid instance, or a `sync` step: it leaves it to the player. It takes the guide's quests first.
+
+- `flyTo = "Orgrimmar"`: at the flight master, picks "Show me where I can fly", then takes the flight to the node whose name holds this text. Give it a `fly` step: it's done when you take off.
+- `bind = true`: at the innkeeper, picks "Make this inn your home" and confirms it.
+- `gossip = { 141556, "rest of the story", "" }`: at the NPC, picks the first of these options it offers. A number is a `gossipOptionID`. A string is a part of the option's text (any case), only at one of the step's `targets` when it has any; `""` is the first option. It picks on every page of the talk, at most 5 times.
+
+```wowlua
+{ kind = "talk", at = "merchant", targets = { "Some Innkeeper" }, map = BARRENS, x = 45.6, y = 59.0,
+  text = "Sell your junk and restock on food at Some Innkeeper" },
+{ kind = "talk", bind = true, targets = { "Some Innkeeper" }, map = BARRENS, x = 45.6, y = 59.0,
+  text = "Set your hearthstone here", onlyIf = { notBoundAt = "Some Town" } },
+{ kind = "talk", learnFlight = "Some Town", targets = { "Some Flight Master" }, map = BARRENS, x = 46.0, y = 58.0,
+  text = "Get the Some Town flight path" },
+{ kind = "fly", flyTo = "Orgrimmar", targets = { "Some Flight Master" }, map = BARRENS, x = 46.0, y = 58.0,
+  text = "Fly to Orgrimmar" },
+{ kind = "do", equip = 4794, useItem = 4794, text = "Equip the new bracers" },
+{ kind = "do", cast = 3567, text = "Cast Teleport: Orgrimmar" },
+{ kind = "do", resurrect = true, map = WINTERSPRING, x = 62.0, y = 35.6,
+  text = "Die and respawn at the Spirit Healer" },
+```
+
+Use `do` or `talk` for these steps, not `go`: a `go` step is done on arrival. A step with one of them (`flyTo` aside) is never skipped as pointless travel.
+
+The place of a `resurrect` step is the spirit healer: while you're a ghost the arrow points there. On every other step a ghost's arrow points at the corpse.
+
+## Rewards
+
+`reward` on a `turnin` step, or on a `turnin` part, names the reward to take when the quest offers a choice: its item ID, or its place among the choices (1 to 10, in the order the quest window shows them). The card says "Take: [item]" (or "Take: reward 2"), and auto quest takes it. Without `reward`, or when the quest doesn't offer it, the player picks.
+
+```wowlua
+{ kind = "turnin", quest = 12345, reward = 4794, text = "Turn in |cffffd100First Quest|r" },
+```
+
+## Buttons: targets, useItem, useSpell and buy
 
 - `targets = { "Mob Name" }`: names in the text become target links. Clicking one targets that mob or NPC when it's nearby and marks it with a cross. Names the text doesn't contain get one link under the text. On the main step, a mark shows over their nameplates too: a yellow `!` (accept, talk) or `?` (hand-in) over the NPC, a red cross over the mobs of any other step.
 - `scan = { "Rare Name" }`: while the step is one of the current steps, a nameplate or mouseover of that unit raises an alert: a raid warning, a sound and a chat line, at most once a minute per unit. Use it for rares, named mobs and wandering NPCs worth stopping for. A step with `kills = 1` watches for the mob its text names without it.
 - `useItem = itemID`: a button that uses the item. Use it on every step that says "use X".
+- `useSpell = spellID`: a button that casts the spell, right of the use-item button. Add `cast` with the same spell when casting it finishes the step.
 - `buy = true` with `item` and `count`: while the Auction House is open, the card shows **Find on AH**, which searches the item (in Auctionator, else the Blizzard Buy tab).
 
 ## Effort hints

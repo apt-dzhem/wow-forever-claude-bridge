@@ -1,18 +1,83 @@
--- The clickable quest item on a step card or a checklist's banner. It's a secure button, so it can
--- use items; ./overlay says how it sits over the window.
+-- The clickable quest item on a step card or a checklist's banner, and the step's spell button
+-- (Step.useSpell) beside it. They're secure buttons, so they can use items and cast spells;
+-- ./overlay says how they sit over the window. Bindings.xml binds a key to each
+-- (CLICK ClaudeGuideUseItem / ClaudeGuideUseSpell): a button with nothing to show has nothing set,
+-- so its key does nothing.
 import outOfCombat from "wowlua:combat"
 import after from "wowlua:timer"
 import itemCount, itemIcon from "/quest"
 import BTN_BG, Flat from "./style"
 import SecureOverlay from "./overlay"
 
+const SPELL_ICON = "Interface\\Icons\\INV_Misc_QuestionMark"
+
+-- The step's spell (Step.useSpell): right of the use-item button, or in its place without an item.
+class UseSpellButton extends SecureOverlay
+    spellID: number? = nil
+    icon: Texture
+
+    constructor()
+        super("ClaudeGuideUseSpell")
+        self:SetSize(26, 26)
+        local look = Flat.new(self)
+        look:color(BTN_BG, { 0.55, 0.8, 1, 0.9 })
+        self:SetAttribute("type", "spell")
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetPoint("TOPLEFT", 2, -2)
+        self.icon:SetPoint("BOTTOMRIGHT", -2, 2)
+        self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+        self:Hide()
+    end
+
+    @script("OnEnter")
+    function tip()
+        if not self.spellID then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetSpellByID(self.spellID)
+        GameTooltip:AddLine("Click to cast", 0.4, 1, 0.45)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+
+    override function active(): boolean
+        return self.spellID ~= nil
+    end
+
+    -- shows the spell `shift` pixels right of where the use-item button sits, or hides it; in
+    -- combat a button for another spell or spot fades out until the fight is over
+    function setSpell(id: number?, anchor: Frame?, shift: number, inside: number?)
+        self:fadeIfStale(id ~= self.spellID or anchor ~= self.anchor or shift ~= self.shift or inside ~= self.inside)
+        self:applySpell(id, anchor, shift, inside)
+    end
+
+    @outOfCombat
+    function applySpell(id: number?, anchor: Frame?, shift: number, inside: number?)
+        self.spellID = id
+        self.anchor, self.shift, self.inside = anchor, shift, inside
+        self:SetAttribute("spell", id)
+        if not (id and anchor and anchor:IsVisible()) then
+            self:Hide()
+            return
+        end
+        self.icon:SetTexture(C_Spell.GetSpellTexture(id) ?? SPELL_ICON)
+        self.icon:SetDesaturated(not IsPlayerSpell(id))
+        after(0, function() self:place() end)
+    end
+end
+
 class UseItemButton extends SecureOverlay
     itemID: number? = nil
     icon: Texture
     count: FontString
+    spell: UseSpellButton       -- the step's spell, beside it
 
     constructor()
         super("ClaudeGuideUseItem")
+        self.spell = UseSpellButton.new()
         self:SetSize(26, 26)
         local look = Flat.new(self)
         look:color(BTN_BG, { 1, 0.82, 0, 0.9 })
@@ -45,22 +110,30 @@ class UseItemButton extends SecureOverlay
     end
 
     -- shows the item to the right of `anchor` (or, with `inside`, in its top-right corner that
-    -- many pixels in from the right edge), or hides the button without one. In combat it can't
-    -- change: a button for another item or spot fades out until the fight is over.
-    function setItem(id: number?, anchor: Frame?, inside: number?)
+    -- many pixels in from the right edge), or hides the button without one; the spell button
+    -- (`spell`) goes right of it, or in its place. In combat they can't change: a button for
+    -- another item or spot fades out until the fight is over.
+    function setItem(id: number?, anchor: Frame?, inside: number?, spell: number?)
         self:fadeIfStale(id ~= self.itemID or anchor ~= self.anchor or inside ~= self.inside)
         self:applyItem(id, anchor, inside)
+        self.spell:setSpell(spell, anchor, id and 32 or 0, inside)
+    end
+
+    -- keeps up with the window while it's dragged, the spell button too
+    override function follow()
+        super:follow()
+        self.spell:follow()
     end
 
     @outOfCombat
     function applyItem(id: number?, anchor: Frame?, inside: number?)
         self.itemID = id
         self.anchor, self.inside = anchor, inside
+        self:SetAttribute("item", id and `item:{id}` or nil)
         if not (id and anchor and anchor:IsVisible()) then
             self:Hide()
             return
         end
-        self:SetAttribute("item", `item:{id}`)
         self.icon:SetTexture(itemIcon(id))
         local n = itemCount(id)
         self.count:SetText(n > 1 and tostring(n) or "")

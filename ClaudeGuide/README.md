@@ -16,6 +16,7 @@ Step-by-step guides for **World of Warcraft: Forever**. A small window shows the
 - [Playing in a party](#playing-in-a-party)
 - [Companion addons](#companion-addons)
 - [Slash commands](#slash-commands)
+- [Keys](#keys)
 - [Feedback](#feedback)
 - [Your progress and settings](#your-progress-and-settings)
 
@@ -54,12 +55,13 @@ The card shows the current step. When you're on several steps at once (an any-or
 | Coloured bar and icon | The kind of step: go, fly, talk, accept, complete, turn in or do. A dungeon quest gets the dungeon icon. |
 | "STEP 12 · ACCEPT" | The step number and its kind. "5 spots" means the step can happen at several places. |
 | Info icon | Click it for the step's note (a tip, or where exactly to look) in a panel beside the guide. Click again, its x or Escape closes it. |
-| **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. |
+| **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. See [Steps that tick themselves](#steps-that-tick-themselves). |
 | The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
 | "[49D]" before a quest | The quest's level, in its difficulty colour, and its type: `+` elite or group, `D` dungeon, `R` raid, `C` class quest. |
 | Names with a crosshair | NPC and mob names you can click: ClaudeGuide targets that NPC or mob when it's nearby and marks it with a cross. When it isn't nearby your target stays as it was. |
 | "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. On a step where you kill, your count takes the place of the estimate: "5/12 kills". |
 | "Start together: wait for everyone" | An escort or event the whole party has to start at the same moment. See [Auto quest](#auto-quest). |
+| "Take: [item]" | On a hand-in: the reward the guide takes. [Auto quest](#auto-quest) picks it for you. |
 | Objective lines | The quest's objectives with live counts, and items in your bags ("Tough Tusk: 3/8"). A tick means done. Click a line to open the quest. |
 | Place and coordinates | Where the step happens: the zone and x, y, or "Checkpoint 2/4", "Spot 1/3", the cave entrance or "Searching Mob Name" while the arrow leads you there. |
 | Route icon | Shows with [Mapzeroth](#companion-addons): plans the trip there by flights, boats and your hearth. |
@@ -72,8 +74,23 @@ The bottom row of the card shows only what the step needs:
 | Part | What it does |
 |------|--------------|
 | Use-item button (left) | Uses the step's quest item. It also works in combat. When the step has no item but another current step has, the button uses that one. |
+| Spell button | Casts the step's spell (Walk on Air, a teleport). It sits right of the use-item button, or in its place. It also works in combat. |
 | Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
+
+### Steps that tick themselves
+
+Besides quests, items and places, these steps tick themselves while they're on a card:
+
+- A visit to a vendor, trainer, stable master, bank, mailbox, flight master, innkeeper or the Auction House: when you close its window. The innkeeper's vendor window counts as part of the visit.
+- Equip an item: once you wear it, or at once when you already do.
+- Cast a spell (a teleport, Walk on Air): when you cast it.
+- Die and respawn: when you're alive again, at the spirit healer or at your corpse.
+- Get a flight path: when you discover it, or when the flight map shows you know it already.
+- Set your hearthstone: when it's set.
+- Talk to an NPC: when its window closes after the step's option was picked.
+
+Their button reads **Skip >**.
 
 ### Hubs and cities
 
@@ -142,6 +159,7 @@ The floating arrow points at the current step's spot.
 - A step with several possible spots points at the nearest one you haven't checked yet. On a circuit (a camp you walk round) it starts over once you've checked them all, or a spot comes back when its mobs respawn.
 - On a kill step it can search the spawn and patrol points of the step's mobs, with MobSpawns.
 - While Mapzeroth leads a route, ClaudeGuide's arrow steps aside.
+- While you're dead and released (a ghost), it points at your corpse. On a step to respawn at a spirit healer, it points at that spirit healer instead, when the step has its spot.
 
 Drag the arrow to move it. Right-click it to open or close the window. `/cg arrow` hides or shows it, `/cg lock` locks it in place.
 
@@ -194,12 +212,18 @@ A checklist shows every quest of a dungeon at once instead of one step at a time
 
 ## Auto quest
 
-When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quests for you.
+When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quests for you. It also does what the step on the card says at that NPC:
+
+- At a flight master, it opens the flight map and takes the flight to where the step goes. Without a flight there from this flight master, it says so in chat and leaves the map open.
+- At an innkeeper, it sets your hearthstone and confirms it.
+- At an NPC with talk options, it picks the option the step names.
+
+Then:
 
 - Hold **Shift** while you talk to the NPC to do it yourself.
-- When a quest offers a choice of rewards, ClaudeGuide leaves the choice to you.
+- When a quest offers a choice of rewards, ClaudeGuide takes the one the guide names (the card says "Take: [item]"). When the guide names none, or the quest doesn't offer it, the choice is yours.
 - Escorts and events the party has to start together are never accepted or handed in for you. The card says "Start together: wait for everyone".
-- Inside a dungeon or raid it does nothing, so the group can get ready for what a hand-in starts.
+- Inside a dungeon or raid it does nothing, so the group can get ready for what a hand-in or a talk option starts.
 - It leaves the quests of skipped steps alone.
 
 `/cg auto` switches between three modes:
@@ -208,7 +232,9 @@ When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quest
 |------|--------------|
 | On for this guide's quests | The default. Only the open guide's quests. |
 | On for every quest | Every quest, except grey ones, and every hand-in. |
-| Off | Nothing. |
+| Off | Nothing: no quests, flights, hearthstone or talk options. |
+
+Flights, the hearthstone and talk options only ever follow the steps on your cards, in both modes that are on.
 
 ## Lean mode and steps that don't apply
 
@@ -256,7 +282,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg arrow` | Hides or shows the floating arrow. |
 | `/cg lock` | Locks or unlocks the arrow. |
 | `/cg pins` | Turns the [map pins](#map-pins) off or on. |
-| `/cg auto` | Switches auto quest: this guide's quests, every quest, off. |
+| `/cg auto` | Switches auto quest: this guide's quests, every quest, off. Off also stops the flights, the hearthstone and the talk options. |
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
 | `/cg pace` | Opens or closes the [pace panel](#pace): XP per hour on every guide, for all your characters, minute by minute. |
@@ -264,6 +290,18 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg feedback` | Opens the [feedback dialog](#feedback): a bug, a problem with a guide, or an idea. |
 | `/cg bug` | Opens the feedback dialog for a bug report. |
 | `/cg help` | Lists the commands in chat. |
+
+## Keys
+
+The game's Key Bindings list ClaudeGuide's keys under AddOns:
+
+| Key | What it does |
+|-----|--------------|
+| Use the step's item | The use-item button. |
+| Cast the step's spell | The spell button. |
+| Target the step's mob | Targets the main card's mob or NPC when it's nearby and marks it, like a click on its name. In a checklist, the quest's target button. |
+
+They also work in combat. A step that comes up during a fight gets the keys once the fight is over.
 
 ## Feedback
 
