@@ -188,9 +188,9 @@ local function playerClass(): string
     return token
 end
 
--- The character's class is one of `classes` (class tokens, any case).
-export function classFits(classes: string[]): boolean
-    local mine = playerClass()
+-- The character's class (or `token`, another player's) is one of `classes` (class tokens, any case).
+export function classFits(classes: string[], token: string?): boolean
+    local mine = token ?? playerClass()
     for _, c in ipairs(classes) do
         if string.upper(c) == mine then return true end
     end
@@ -204,9 +204,10 @@ local function playerRace(): string
     return token
 end
 
--- The character's race is one of `races` (race tokens, any case; "Undead" counts as "Scourge").
-export function raceFits(races: string[]): boolean
-    local mine = string.lower(playerRace())
+-- The character's race (or `token`, another player's) is one of `races` (race tokens, any case;
+-- "Undead" counts as "Scourge").
+export function raceFits(races: string[], token: string?): boolean
+    local mine = string.lower(token ?? playerRace())
     for _, r in ipairs(races) do
         local want = string.lower(r)
         if want == mine or (want == "undead" and mine == "scourge") then return true end
