@@ -23,6 +23,7 @@ export const AZSHARA = 1447
 export const UNGORO = 1449
 export const FELWOOD = 1448
 export const SWAMP_OF_SORROWS = 1435
+export const BLASTED_LANDS = 1419
 export const EASTERN_PLAGUELANDS = 1423
 export const WESTERN_PLAGUELANDS = 1422
 export const WINTERSPRING = 1452

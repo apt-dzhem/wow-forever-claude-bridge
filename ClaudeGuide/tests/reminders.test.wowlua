@@ -38,6 +38,8 @@ local function everyReminder()
                 w.complete = {}
                 w.bags = {}
                 if not r.missing then w.onQuest[goal.quest] = true end
+                -- a quest in the log has its prerequisites (the goal's onlyIf.done) handed in
+                for _, id in ipairs(goal.onlyIf and goal.onlyIf.done or {}) do w.done[id] = true end
                 if r.onlyReady then w.complete[goal.quest] = true end
                 if r.needs then w.bags[r.needs] = 1 end
                 newVisit()
