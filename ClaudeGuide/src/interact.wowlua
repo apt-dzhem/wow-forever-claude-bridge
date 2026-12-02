@@ -1,0 +1,453 @@
+-- Steps that finish by themselves at an NPC or on an action, and what ClaudeGuide does for you at an
+-- NPC (types.Step). All of it only for the current steps (nav.currentSteps: the main card, the rest
+-- of its any-order group, the active steps). These finish a step without a quest, parts, an item or a
+-- level of its own (those decide on a step that has them):
+--   at           the NPC's window closes: vendor, trainer, stable, bank, mailbox, flight map,
+--                innkeeper (its talk window, or the vendor window opened from it), Auction House
+--   equip        the item is worn (progress.stepDone reads it; a gear change moves the guide on)
+--   cast         you cast the spell
+--   resurrect    you come back to life: the spirit healer, your corpse, a resurrection
+--   learnFlight  you learn the flight path, or the flight map shows you know it
+-- At the NPC, while auto quest is on (db.autoQuest not "off"), unless Shift is held, never inside a
+-- party or raid instance (a gossip there can start an event the group isn't ready for) and never
+-- for a sync step:
+--   flyTo        the flight master's taxi option, then the flight to that node (done on take-off, tick)
+--   bind         the innkeeper's bind option and its confirm (done on HEARTHSTONE_BOUND)
+--   gossip       the first of the step's options the NPC offers (done when the NPC's window closes
+--                after a pick, on a step with no other way to finish)
+-- The reward of a hand-in (Step.reward, StepPart.reward) is picked by auto quest (rewardOf,
+-- rewardChoice). While you're a ghost the arrow points at your corpse (corpseTarget), except on a
+-- resurrect step: that one points at its own place, the spirit healer.
+import db from "/db"
+import type Guide, Step, Target, NpcWindow, GossipPick from "/types"
+import * as app from "/app"
+import progress, finish, isChecklist, tracksItself, byState from "/progress"
+import currentSteps from "/nav"
+import applies, lowerText from "/conditions"
+import itemName from "/quest"
+import inInstance from "/rooms"
+import stepSync from "/sync"
+import event, unitEvent, bucket from "wowlua:events"
+import after from "wowlua:timer"
+import hook from "wowlua:hooks"
+import print from "wowlua:log"
+
+-- ---------------------------------------------------------------------------
+-- The current steps
+-- ---------------------------------------------------------------------------
+
+-- the open steps guide and the steps you're on (none for a checklist or no guide)
+local function onSteps(): (Guide?, Step[], number[])
+    local g = app.current()
+    if not g or isChecklist(g) then return nil, {}, {} end
+    return g, g.steps ?? {}, currentSteps(g)
+end
+
+-- Finishes every current step `fits` says is done now (as finished by itself) and moves the guide
+-- on. A step with a quest, parts, an item or a level of its own is left to those (progress.byState).
+-- True when one was.
+local function finishWhere(fits: (s: Step) -> boolean): boolean
+    local g, steps, idx = onSteps()
+    if not g then return false end
+    local p = progress(g)
+    local any = false
+    for _, i in ipairs(idx) do
+        local s = steps[i]
+        if s and not p.done[i] and not byState(s) and fits(s) then
+            finish(g, i, "done")
+            any = true
+        end
+    end
+    if any then app.advance() end
+    return any
+end
+
+-- the first current step `fits` picks (a step the party starts together never)
+local function currentWhere(fits: (s: Step) -> boolean): Step?
+    local g, steps, idx = onSteps()
+    if not g then return nil end
+    for _, i in ipairs(idx) do
+        local s = steps[i]
+        if s and fits(s) and not stepSync(g, s) then return s end
+    end
+    return nil
+end
+
+-- NPC automation may act: auto quest is on, Shift isn't held, and you're not in a party or raid
+-- instance.
+export function automating(): boolean
+    return db.autoQuest ~= "off" and not IsShiftKeyDown() and not inInstance()
+end
+
+-- ---------------------------------------------------------------------------
+-- NPC windows (Step.at)
+-- ---------------------------------------------------------------------------
+
+local OPENS: { [string]: NpcWindow } = {
+    MERCHANT_SHOW = "merchant", TRAINER_SHOW = "trainer", PET_STABLE_SHOW = "stable",
+    BANKFRAME_OPENED = "bank", MAIL_SHOW = "mail", TAXIMAP_OPENED = "flightmaster",
+    AUCTION_HOUSE_SHOW = "auction",
+}
+local CLOSES: { [string]: NpcWindow } = {
+    MERCHANT_CLOSED = "merchant", TRAINER_CLOSED = "trainer", PET_STABLE_CLOSED = "stable",
+    BANKFRAME_CLOSED = "bank", MAIL_CLOSED = "mail", TAXIMAP_CLOSED = "flightmaster",
+    AUCTION_HOUSE_CLOSED = "auction",
+}
+
+-- A window that closes because the next one opens (the innkeeper's talk window when you pick "Let
+-- me browse your goods") isn't the end of the visit: wait this long before calling it closed.
+const SETTLE = 0.5
+
+local taxiOpened: () -> ()
+
+local open: { [string]: boolean } = {}
+local innTalk = false          -- talking to an innkeeper (its gossip offers the bind)
+local innTalkAt = -100         -- GetTime() its talk window last closed
+local innShop = false          -- the vendor window opened from it
+
+local function isOpen(w: NpcWindow): boolean
+    if w == "innkeeper" then return innTalk or innShop end
+    return open[w] == true
+end
+
+-- window `w` closed: once it stays closed, the current steps waiting for it are done
+local function closed(w: NpcWindow)
+    after(SETTLE, function()
+        if isOpen(w) then return end
+        finishWhere(function(s: Step) return s.at == w end)
+    end)
+end
+
+@event("MERCHANT_SHOW", "TRAINER_SHOW", "PET_STABLE_SHOW", "BANKFRAME_OPENED", "MAIL_SHOW", "TAXIMAP_OPENED",
+    "AUCTION_HOUSE_SHOW", "MERCHANT_CLOSED", "TRAINER_CLOSED", "PET_STABLE_CLOSED", "BANKFRAME_CLOSED",
+    "MAIL_CLOSED", "TAXIMAP_CLOSED", "AUCTION_HOUSE_CLOSED")
+local function npcWindow(e: string)
+    local opened, shut = OPENS[e], CLOSES[e]
+    if opened then
+        open[opened] = true
+        -- the innkeeper's goods: a vendor window from its talk window (open, or just closed for it)
+        if opened == "merchant" and (innTalk or GetTime() - innTalkAt < 1) then innShop = true end
+        if opened == "flightmaster" then taxiOpened() end
+    elseif shut then
+        open[shut] = false
+        if shut == "merchant" and innShop then
+            innShop = false
+            closed("innkeeper")
+        end
+        closed(shut)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Gossip: the innkeeper, the flight master, the step's options (Step.bind, flyTo, gossip)
+-- ---------------------------------------------------------------------------
+
+const BINDER_ICONS: { [number]: boolean } = { [132052] = true, [136458] = true }
+const TAXI_ICONS: { [number]: boolean } = { [132057] = true }
+const MAX_PICKS = 5            -- options picked at one NPC within PICKS_SPAN seconds, so a page that
+const PICKS_SPAN = 10          -- comes back can't loop
+
+local picks, picksSince = 0, -100
+local picksAt: string? = nil   -- the NPC they were picked at (its GUID)
+local talking = false          -- a gossip window is open
+local picked: { [Step]: boolean } = {}   -- steps whose gossip option was picked in this conversation
+local binding = -100           -- GetTime() ClaudeGuide picked the bind option (its confirm follows)
+
+local function gossipOptions(): GossipOptionUIInfo[]
+    return C_GossipInfo.GetOptions() ?? {}
+end
+
+-- the option with icon `icons`, or whose text holds `words`
+local function optionLike(opts: GossipOptionUIInfo[], icons: { [number]: boolean }, words: string): number?
+    for _, o in ipairs(opts) do
+        local name = lowerText(o.name) ?? ""
+        if o.gossipOptionID and (icons[o.icon] or string.find(name, words, 1, true)) then
+            return o.gossipOptionID
+        end
+    end
+    return nil
+end
+
+-- the innkeeper's "Make this inn your home."
+local function binderOption(opts: GossipOptionUIInfo[]): number?
+    return optionLike(opts, BINDER_ICONS, "your home")
+end
+
+-- the flight master's "Show me where I can fly."
+local function taxiOption(opts: GossipOptionUIInfo[]): number?
+    return optionLike(opts, TAXI_ICONS, "where i can fly")
+end
+
+-- you're talking to one of the step's targets (any NPC when it names none)
+local function atTarget(s: Step): boolean
+    if not s.targets then return true end
+    local npc = lowerText(UnitName("npc"))
+    if not npc then return false end
+    for _, name in ipairs(s.targets) do
+        if string.lower(name) == npc then return true end
+    end
+    return false
+end
+
+-- option `pick` among `opts`: by its gossipOptionID, or the first whose text holds the piece
+local function findPick(pick: GossipPick, opts: GossipOptionUIInfo[]): number?
+    for _, o in ipairs(opts) do
+        if o.gossipOptionID then
+            if type(pick) == "number" then
+                if o.gossipOptionID == pick then return o.gossipOptionID end
+            else
+                local name = lowerText(o.name)
+                if name and string.find(name, string.lower(pick), 1, true) then return o.gossipOptionID end
+            end
+        end
+    end
+    return nil
+end
+
+-- the first of step `s`'s gossip picks the NPC offers (text picks only at its targets)
+local function stepPick(s: Step, opts: GossipOptionUIInfo[]): number?
+    for _, pick in ipairs(s.gossip ?? {}) do
+        if type(pick) == "number" or atTarget(s) then
+            local id = findPick(pick, opts)
+            if id then return id end
+        end
+    end
+    return nil
+end
+
+-- the gossip window: remembers an innkeeper's (Step.at = "innkeeper")
+@event("GOSSIP_SHOW")
+local function gossipShown()
+    talking = true
+    if binderOption(gossipOptions()) then innTalk = true end
+end
+
+-- A step that only finishes by its gossip (nothing else of its own does: the pick is the step) is
+-- done once the NPC's window closes after a pick, and stays closed (not the next page).
+@event("GOSSIP_CLOSED")
+local function gossipClosed()
+    talking = false
+    if innTalk then
+        innTalk = false
+        innTalkAt = GetTime()
+        closed("innkeeper")
+    end
+    local was = picked
+    picked = {}
+    if next(was) == nil then return end
+    after(SETTLE, function()
+        if talking then
+            for s in pairs(was) do picked[s] = true end
+            return
+        end
+        finishWhere(function(s: Step) return was[s] == true and not tracksItself(s) end)
+    end)
+end
+
+-- Auto quest's GOSSIP_SHOW, when it took no quest here: the bind, the flight master's map or one
+-- of a current step's options, while automating.
+export function pickGossip()
+    local here = UnitGUID("npc")
+    local who = (type(here) == "string" and not issecretvalue(here)) and here or nil
+    if who ~= picksAt or GetTime() - picksSince > PICKS_SPAN then picks, picksSince, picksAt = 0, GetTime(), who end
+    if not automating() or picks >= MAX_PICKS then return end
+    local opts = gossipOptions()
+    if #opts == 0 then return end
+    local g, steps, idx = onSteps()
+    if not g then return end
+    for _, i in ipairs(idx) do
+        local s = steps[i]
+        if s and not stepSync(g, s) then
+            local id: number? = nil
+            if s.bind then id = binderOption(opts) end
+            if s.bind and id then binding = GetTime() end
+            if not id and s.flyTo then id = taxiOption(opts) end
+            if not id and s.gossip then
+                id = stepPick(s, opts)
+                if id then picked[s] = true end
+            end
+            if id then
+                picks += 1
+                C_GossipInfo.SelectOption(id, "", true)
+                return
+            end
+        end
+    end
+end
+
+-- You picked a current step's option yourself (Shift held, or auto quest off): it counts like
+-- ClaudeGuide's pick.
+@hook(C_GossipInfo, "SelectOption")
+local function optionSelected(optionID: number)
+    local _, steps, idx = onSteps()
+    for _, i in ipairs(idx) do
+        local s = steps[i]
+        for _, pick in ipairs(s.gossip ?? {}) do
+            if pick == optionID then picked[s] = true end
+        end
+    end
+end
+
+-- The bind's confirm, when ClaudeGuide picked the bind option a moment ago. Accepting it the way
+-- Blizzard's own dialog does; the dialog then closes by itself (it watches the interaction). A frame
+-- later, so the dialog is up first.
+@event("CONFIRM_BINDER")
+local function confirmBinder()
+    if GetTime() - binding > 10 then return end
+    binding = -100
+    after(0, function()
+        C_PlayerInteractionManager.ConfirmationInteraction(Enum.PlayerInteractionType.Binder)
+        C_PlayerInteractionManager.ClearInteraction(Enum.PlayerInteractionType.Binder)
+    end)
+end
+
+@event("HEARTHSTONE_BOUND")
+local function bound()
+    finishWhere(function(s: Step) return s.bind == true end)
+end
+
+-- ---------------------------------------------------------------------------
+-- The flight map: flights to take (Step.flyTo) and flight paths known (Step.learnFlight)
+-- ---------------------------------------------------------------------------
+
+-- the flight map's node whose name holds `name` (any case): its index and type, or nil
+local function taxiNode(name: string): (number?, string?)
+    local want = string.lower(name)
+    for i = 1, NumTaxiNodes() do
+        local node = lowerText(TaxiNodeName(i))
+        if node and string.find(node, want, 1, true) then return i, TaxiNodeGetType(i) end
+    end
+    return nil, nil
+end
+
+-- Known: on the flight map, and not as "NONE".
+local function knowsFlight(name: string): boolean
+    local i, kind = taxiNode(name)
+    return i ~= nil and kind ~= "NONE"
+end
+
+function taxiOpened()
+    finishWhere(function(s: Step) return s.learnFlight ~= nil and knowsFlight(s.learnFlight) end)
+    if not automating() then return end
+    local s = currentWhere(function(st: Step) return st.flyTo ~= nil end)
+    if not s then return end
+    local where = s.flyTo :: string
+    local i, kind = taxiNode(where)
+    if i and kind == "REACHABLE" then
+        GetNumRoutes(i)        -- as the map's own button does on hover, before the flight
+        TakeTaxiNode(i)
+    elseif kind ~= "CURRENT" then
+        print(`no flight to {where} from here: pick one on the flight map.`)
+    end
+end
+
+-- "New flight path discovered!" (or one with no paths on from it yet): the current step's flight
+-- path is learned.
+@event("UI_INFO_MESSAGE")
+local function infoMessage(_kind: number, message: string)
+    if issecretvalue(message) then return end
+    if message == ERR_NEWTAXIPATH or message == ERR_TAXINOPATHS then
+        finishWhere(function(s: Step) return s.learnFlight ~= nil end)
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- Spells, gear, death
+-- ---------------------------------------------------------------------------
+
+@unitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+local function spellCast(_unit: UnitToken, _cast: string, spellID: number)
+    if issecretvalue(spellID) then return end
+    finishWhere(function(s: Step) return s.cast == spellID end)
+end
+
+local died = false             -- you died this session (PLAYER_ALIVE then means a resurrection)
+
+@event("PLAYER_DEAD")
+local function dead()
+    died = true
+end
+
+-- alive again: at the spirit healer or your corpse (PLAYER_UNGHOST), or a resurrection taken before
+-- you released (PLAYER_ALIVE after a death; it fires on release too, as a ghost: that one isn't it)
+@event("PLAYER_UNGHOST", "PLAYER_ALIVE")
+local function alive(e: "PLAYER_UNGHOST" | "PLAYER_ALIVE")
+    if UnitIsDeadOrGhost("player") or (e == "PLAYER_ALIVE" and not died) then return end
+    died = false
+    finishWhere(function(s: Step) return s.resurrect == true end)
+end
+
+-- a gear change can finish an equip step (progress.stepDone)
+@bucket(0.2, "PLAYER_EQUIPMENT_CHANGED")
+local function gearChanged()
+    local g = app.current()
+    if g and not isChecklist(g) then app.advance() end
+end
+
+-- ---------------------------------------------------------------------------
+-- The corpse arrow
+-- ---------------------------------------------------------------------------
+
+local corpse: Target = { text = "Your corpse", kind = "corpse", radius = 10 }
+
+-- While you're a ghost: your corpse, for the arrow (on the map you're on, or a map above it). nil
+-- when you're alive, without a guide, or on a resurrect step (its own place is the spirit healer).
+export function corpseTarget(g: Guide?, ei: number?): Target?
+    if not g or not UnitIsGhost("player") then return nil end
+    local s = ei and (g.steps ?? {})[ei]
+    if s and s.resurrect then return nil end
+    local map = C_Map.GetBestMapForUnit("player")
+    for _ = 1, 4 do
+        if not map then break end
+        local pos = C_DeathInfo.GetCorpseMapPosition(map)
+        if pos then
+            local x, y = pos:GetXY()
+            corpse.map, corpse.x, corpse.y = map, x * 100, y * 100
+            return corpse
+        end
+        local info = C_Map.GetMapInfo(map)
+        map = (info and info.parentMapID ~= 0) and info.parentMapID or nil
+    end
+    return nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Rewards (Step.reward, StepPart.reward)
+-- ---------------------------------------------------------------------------
+
+-- The reward guide `g` takes at quest `questID`'s hand-in: the `reward` of a step or part that
+-- hands it in and applies (lean mode aside); nil when it names none.
+export function rewardOf(g: Guide?, questID: number): number?
+    if not g then return nil end
+    for _, s in ipairs(g.steps ?? {}) do
+        if s.reward and s.quest == questID and applies(s, true) then return s.reward end
+        for _, p in ipairs(s.parts ?? {}) do
+            if p.reward and p.quest == questID and p.kind == "turnin" and applies(s, true) and applies(p, true) then
+                return p.reward
+            end
+        end
+    end
+    return nil
+end
+
+-- A reward up to this is a place among the choices, above it an item ID.
+export const REWARD_PLACES = 10
+
+-- Which of the `choices` the quest window offers `reward` is: that place, or the choice whose item
+-- it is. nil when it isn't offered.
+export function rewardChoice(reward: number, choices: number): number?
+    if reward <= REWARD_PLACES then return reward <= choices and reward or nil end
+    for i = 1, choices do
+        local link = GetQuestItemLink("choice", i)
+        if type(link) == "string" and not issecretvalue(link) and tonumber(string.match(link, "item:(%d+)")) == reward then
+            return i
+        end
+    end
+    return nil
+end
+
+-- The card's line for a hand-in's reward: "Take: [Item]", or "Take: reward 2" (its place).
+export function rewardText(reward: number): string
+    if reward <= REWARD_PLACES then return `|cff8890a0Take:|r reward {reward}` end
+    return `|cff8890a0Take:|r |cffffffff[{itemName(reward)}]|r`
+end

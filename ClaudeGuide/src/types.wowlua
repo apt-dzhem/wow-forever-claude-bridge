@@ -48,6 +48,7 @@ export interface StepPart
     onlyIf?: Cond
     optional?: boolean
     sync?: boolean
+    reward?: number     -- as on a Step: the reward to take at this hand-in
 end
 
 -- When a step or goal applies (Step.onlyIf, Goal.onlyIf). Every field given must hold, and a
@@ -85,6 +86,7 @@ end
 --   do        its quest is complete, or its `obj` is done
 --   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
 --             reaches `level`; a step with `parts`: every part that applies is done
+--   also      `at`, `equip`, `cast`, `resurrect`, `learnFlight`, `bind` and `gossip` (below)
 -- The card's button is Skip on a step that can finish by itself (progress.tracked) and Done on
 -- the others (progress.log keeps which steps were done, skipped or passed, and when).
 --
@@ -147,7 +149,34 @@ export interface Step
     drop?: number       -- drop chance (%) of the step's item objective, shown on the card as "@N%"
     optional?: boolean  -- a low-value step: skipped while lean mode is on (/cg lean)
     sync?: boolean      -- the party accepts/starts it together: never auto accepted or handed in
+    -- Steps that finish by themselves (interact.wowlua), all while the step is one of the current ones,
+    -- and only on a step without a quest, parts, an item or a level (those decide on a step that has them):
+    at?: NpcWindow      -- done when you close this NPC's window ("merchant": a vendor, ...)
+    equip?: number      -- done once this item is equipped (also when it already is)
+    cast?: number       -- done when you cast this spell
+    resurrect?: boolean -- done when you come back to life: spirit healer, corpse or a resurrection.
+                        -- Its place (map/x/y) is the spirit healer: the arrow points there as a ghost
+    learnFlight?: string -- done when you learn this flight path (a part of its name, any case), or the
+                        -- flight map shows you know it already
+    -- What ClaudeGuide does for you at the NPC while auto quest is on (not "off"), unless Shift is
+    -- held, never inside a party or raid instance or on a sync step:
+    flyTo?: string      -- at the flight master: opens the flight map and takes the flight to this node
+                        -- (a part of its name, any case); a fly step, done on take-off
+    bind?: boolean      -- at the innkeeper: sets your hearthstone here and confirms it; done once it's set
+    gossip?: GossipPick[] -- at the NPC: picks the first of these options it offers; on a step with no
+                        -- other way to finish, done when the NPC's window closes after a pick
+    reward?: number     -- a turn-in: the reward to take, its item ID or its place among the choices
+                        -- (1-10); auto quest takes it, the card says "Take: [item]"
+    useSpell?: number   -- a clickable button that casts this spell
 end
+
+-- An NPC's window, for Step.at: the vendor, trainer, stable master, bank, mailbox, flight map, the
+-- innkeeper (its talk window, or the vendor window opened from it) or the Auction House.
+export type NpcWindow = "merchant" | "trainer" | "stable" | "bank" | "mail" | "flightmaster" | "innkeeper" | "auction"
+
+-- One gossip option to pick (Step.gossip): its gossipOptionID, or a piece of its text (any case,
+-- only at the step's `targets` when it has any; "" is the first option).
+export type GossipPick = number | string
 
 -- A place in a checklist's zone for one quest. Done once objective `obj` or `item` is;
 -- `needs` holds it back until you have that item.

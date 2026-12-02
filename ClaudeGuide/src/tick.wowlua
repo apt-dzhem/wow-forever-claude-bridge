@@ -1,6 +1,6 @@
 -- Twenty times a second: point both arrows, finish "go" steps on arrival and "fly" steps on
 -- take-off, move through checkpoints and into caves, and switch to whichever step of an any-order
--- group is nearest.
+-- group is nearest. While you're a ghost the arrow points at your corpse (interact.corpseTarget).
 import isLoaded from "/db"
 import * as app from "/app"
 import progress, isChecklist, finish from "/progress"
@@ -8,6 +8,7 @@ import target, heading, effective, viaTarget, caveKey, checkedSpots from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
 import navigating from "/route"
+import corpseTarget from "/interact"
 import every from "wowlua:timer"
 import type Guide, Step, Target from "/types"
 
@@ -97,7 +98,7 @@ export function tick()
     if not isLoaded() then return end
     local g = app.current()
     local ei = (g and not isChecklist(g)) and effective(g) or nil
-    local t = target(g, ei)
+    local t = corpseTarget(g, ei) ?? target(g, ei)
     local close = updateArrow(t)
     if not (g and ei) then
         flew(nil)
