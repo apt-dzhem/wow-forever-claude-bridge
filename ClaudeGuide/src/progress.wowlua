@@ -160,7 +160,7 @@ end
 
 -- A step with something to do at an NPC or an action of its own (interact.wowlua: a window, gear,
 -- a spell, a resurrection, a flight path, the hearthstone, gossip), a flight aside.
-local function npcAction(s: Step): boolean
+export function npcAction(s: Step): boolean
     return s.at ~= nil or s.equip ~= nil or s.cast ~= nil or s.resurrect == true or s.learnFlight ~= nil
         or s.bind == true or s.gossip ~= nil
 end
@@ -276,10 +276,11 @@ export function placeStep(g: Guide): number
 end
 
 -- A step that only moves you somewhere (fly, zeppelin, ride): a go or fly step with nothing of its own
--- (no NPC or action either: a flight path to learn or a deathskip is never skipped as travel).
+-- (no NPC or action either: a flight path to learn or a deathskip is never skipped as travel; nor
+-- spots or units to watch for: a rare's patrol is walked, not handed to Mapzeroth as a trip).
 export function isTravel(s: Step): boolean
     return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil
-        and s.spell == nil and s.targets == nil and not npcAction(s)
+        and s.spell == nil and s.targets == nil and s.spots == nil and s.scan == nil and not npcAction(s)
 end
 
 -- With Mapzeroth installed it plans the trip (flights, zeppelins, hearth), so a travel step is

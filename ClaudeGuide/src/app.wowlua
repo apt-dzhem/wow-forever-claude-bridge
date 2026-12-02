@@ -4,7 +4,7 @@ import findGuide, guides from "/guides/index"
 import nextInFolder from "/folders"
 import type Guide from "/types"
 import type Progress from "/db"
-import progress, stepDone, skipped, listed, groupSpan, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone, pairBack from "/progress"
+import progress, stepDone, skipped, listed, groupSpan, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone, pairBack, npcAction from "/progress"
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
@@ -69,8 +69,8 @@ end
 
 -- Where a later step that's already done puts the guide, looking from step `from`: a quest step
 -- handed in (or its objectives done) means everything before it is behind you. Except the first
--- bag or quest step before it still owed, or a trip still needed to reach the next stop: the
--- guide stops there. nil when no later step is done.
+-- bag, quest, spell, NPC or action step before it still owed, or a trip still needed to reach the
+-- next stop: the guide stops there. nil when no later step is done.
 export function jumpTarget(g: Guide, from: number): number?
     local steps = g.steps ?? {}
     for i = #steps, from + 1, -1 do
@@ -86,10 +86,12 @@ export function jumpTarget(g: Guide, from: number): number?
             -- steps that check the bags (crafting, shopping) are still owed if the items aren't
             -- there, and a spell not trained yet. A quest step reports its own state: a later hand-in from another chain (The
             -- Stone Circle done long ago) must not tick "accept Pool of Tears" when it isn't in
-            -- the log.
+            -- the log. So is a step at an NPC or an action of its own still to do (a flight path,
+            -- the hearthstone, a vendor): a hand-in done first, out of order, mustn't pass it.
             local stop = i
             for j = from, i - 1 do
-                if (steps[j].item or steps[j].quest or steps[j].parts or steps[j].spell) and applies(steps[j]) and not stepDone(g, j) then
+                local o = steps[j]
+                if (o.item or o.quest or o.parts or o.spell or npcAction(o)) and applies(o) and not stepDone(g, j) then
                     stop = j
                     break
                 end

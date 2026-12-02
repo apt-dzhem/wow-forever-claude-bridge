@@ -3,7 +3,7 @@ import guides from "/guides/index"
 import char from "/db"
 import * as app from "/app"
 import effective from "/nav"
-import stepDone, handedOver, guideProgress from "/progress"
+import stepDone, handedOver, guideProgress, progress from "/progress"
 import fakeWorld from "./helpers"
 
 local routed: any[]
@@ -128,4 +128,25 @@ local function backOverTravel()
     expect(effective(g)).toBe(1)
     table.remove(guides)
     G.MapzerothAPI = nil
+end
+
+@test("with Mapzeroth, a go step that walks a circuit or watches for a unit isn't travel: it stays")
+local function circuitStays()
+    local own: any[] = {
+        { kind = "go", map = 2652, x = 10, y = 10, loop = true, scan = { "Rare Mob" }, text = "Walk the rare's patrol",
+          spots = { { x = 10, y = 10 }, { x = 20, y = 20 } } },
+        { kind = "go", map = 2652, x = 10, y = 10, scan = { "Rare Mob" }, text = "Watch for the rare on the way" },
+    }
+    for _, s in ipairs(own) do
+        table.insert(guides, { id = "test-mz-circuit", title = "Test circuit", steps = {
+            s,
+            { kind = "do", map = 2652, x = 80, y = 80, text = "Next stop" },
+        } })
+        char().progress = {}
+        app.select("test-mz-circuit", true)
+        local g = app.current() :: any
+        expect(handedOver(g, 1)).toBe(false)
+        expect(progress(g).cur).toBe(1)
+        table.remove(guides)
+    end
 end
