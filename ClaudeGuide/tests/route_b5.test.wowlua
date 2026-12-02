@@ -135,7 +135,7 @@ local function shape()
     local r = band(SOLO)
     expect(#r).toBe(5)
     expect(r[1].id).toBe("route-b5-43-44-tanaris")
-    expect(r[#r].id).toBe("route-b5-47-tanaris")
+    expect(r[#r].id).toBe("route-b5-46-47-tanaris")
     expect(r[1].minLevel).toBe(43)
     expect(r[#r].maxLevel).toBe(47)
     for k, g in ipairs(r) do

@@ -1,53 +1,23 @@
-import RIVERGLADES, SEARING_GORGE, TANARIS, THOUSAND_NEEDLES from "/maps"
+import TANARIS, THOUSAND_NEEDLES from "/maps"
 import type Guide from "/types"
 
--- ForeverRoute band 5 (dungeon route), part 5: back to Tanaris by the Riverglades (Powderfuse Port) boat: the
--- Dunemaul Compound, Thistleshrub Valley, Tooga, and Gadgetzan, where band 6 starts. Our own route from the Forever quest data, timed with our simulator.
+-- ForeverRoute band 5 (dungeon route), part 5: hearth back to Gadgetzan: the Dunemaul Compound, the Thirsty Goblin,
+-- Tooga, the Noxious Lair chain, and Gadgetzan, where band 6 starts. Our own route from the Forever quest data, timed with our simulator.
 export const guide: Guide = {
     id = "route-d-b5-47-48-tanaris-zulfarrak",
     title = "Horde 47-48: Tanaris and Zul'Farrak",
     folder = "Levelling/Horde 1-60 (dungeons)",
     minLevel = 47, maxLevel = 48,
     steps = {
-        { kind = "fly", map = SEARING_GORGE, x = 34.83, y = 30.58, targets = { "Grisha" }, flyTo = "Rog'mar",
-          text = "Fly to Rog'mar" },
-        { kind = "turnin", quest = 95472, map = RIVERGLADES, x = 77.1, y = 52.9, targets = { "Friz Frazzlespark" },
-          onlyIf = { done = { 95294 } }, xp = 2350,
-          text = "Turn in |cffffd100Consolation Prize|r to Friz Frazzlespark" },
-        { kind = "accept", map = RIVERGLADES, x = 79.45, y = 52.71, targets = { "Wharfmaster Whizzbuzz" },
-          onlyIf = { done = { 95119 } }, text = "Accept quests from Wharfmaster Whizzbuzz",
-          parts = {
-              { kind = "accept", quest = 95122, text = "Accept |cffffd100Unchecked Expansion|r" },
-              { kind = "accept", quest = 95123, text = "Accept |cffffd100A Blast Ye Scurvy Dogs!|r" },
-          } },
-        { kind = "complete", quest = 95122, map = RIVERGLADES, x = 78.7, y = 34, group = "es",
-          targets = { "Eastsea Raider", "Eastsea Bombardier" }, onlyIf = { done = { 95119 } }, kills = 16,
-          text = "|cffffd100Unchecked Expansion|r: kill 8 Eastsea Raiders and 8 Bombardiers" },
-        { kind = "complete", quest = 95123, map = RIVERGLADES, x = 78.8, y = 34.3, group = "es",
-          onlyIf = { done = { 95119 } }, text = "|cffffd100A Blast Ye Scurvy Dogs!|r: take 5 Eastsea Powder Kegs" },
-        { kind = "talk", map = RIVERGLADES, x = 79.45, y = 52.71, targets = { "Wharfmaster Whizzbuzz" },
-          onlyIf = { done = { 95119 } }, text = "Hand in and pick up at Wharfmaster Whizzbuzz",
-          parts = {
-              { kind = "turnin", quest = 95122, xp = 3750, text = "Turn in |cffffd100Unchecked Expansion|r" },
-              { kind = "turnin", quest = 95123, xp = 3750, text = "Turn in |cffffd100A Blast Ye Scurvy Dogs!|r" },
-              { kind = "accept", quest = 95124, text = "Accept |cffffd100Admiral Lamora|r" },
-          } },
-        { kind = "complete", quest = 95124, map = RIVERGLADES, x = 90.6, y = 30.3, group = "es2",
-          targets = { "Admiral Lamora" }, onlyIf = { done = { 95119 } }, kills = 1,
-          text = "|cffffd100Admiral Lamora|r: kill Admiral Lamora and loot her treasure chest" },
-        { kind = "turnin", quest = 95124, map = RIVERGLADES, x = 79.45, y = 52.71,
-          targets = { "Wharfmaster Whizzbuzz" }, onlyIf = { done = { 95119 } }, xp = 3900,
-          text = "Turn in |cffffd100Admiral Lamora|r to Wharfmaster Whizzbuzz" },
-        { kind = "go", map = RIVERGLADES, x = 80.31, y = 54.39, text = "Ride east to the dock at Powderfuse Port" },
-        { kind = "go", map = TANARIS, x = 68.36, y = 23.02, radius = 40,
-          text = "Take the boat to Steamwheedle Port (Tanaris)" },
+        { kind = "go", useItem = 6948, map = TANARIS, x = 52.51, y = 27.91, text = "Hearth to Gadgetzan",
+          note = "From Revantusk Village: the hearthstone is set in Gadgetzan since the start of the band." },
         { kind = "talk", map = TANARIS, x = 66.99, y = 22.36, targets = { "Yeh'kinya" },
-          text = "Hand in and pick up at Yeh'kinya",
+          text = "Hand in and pick up at Yeh'kinya", note = "Steamwheedle Port, east of Gadgetzan.",
           parts = {
               { kind = "turnin", quest = 3520, xp = 3750, text = "Turn in |cffffd100Screecher Spirits|r" },
               { kind = "accept", quest = 3527, text = "Accept |cffffd100The Prophecy of Mosh'aru|r" },
           } },
-        { kind = "go", map = TANARIS, x = 51.62, y = 25.52, text = "Ride west to Gadgetzan" },
+        { kind = "go", map = TANARIS, x = 51.62, y = 25.52, text = "Ride back west to Gadgetzan" },
         { kind = "do", quest = 2768, map = TANARIS, x = 38.7, y = 20,
           text = "Run Zul'Farrak with a group: type /cg zul-farrak for its quests",
           note = "The entrance is north-west of Gadgetzan. Divino-matic Rod (Sergeant Bly), Troll Temper (the trolls), Scarab Shells (the scarabs), Gahz'rilla's scale and both Mosh'aru tablets (Theka, Hydromancer Velratha)." },

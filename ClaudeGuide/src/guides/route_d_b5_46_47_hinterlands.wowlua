@@ -1,11 +1,11 @@
-import BADLANDS, DUROTAR, HILLSBRAD, HINTERLANDS, RIVERGLADES, SEARING_GORGE, TIRISFAL, UNDERCITY from "/maps"
+import DUROTAR, HILLSBRAD, HINTERLANDS, TIRISFAL, UNDERCITY from "/maps"
 import type Guide from "/types"
 
--- ForeverRoute band 5 (dungeon route), part 4: the zeppelin to Undercity, Revantusk Village in the Hinterlands, then
--- Thorium Point in the Searing Gorge by Rog'mar and Kargath. Our own route from the Forever quest data, timed with our simulator.
+-- ForeverRoute band 5 (dungeon route), part 4: the zeppelin to Undercity and Tarren Mill, then Gilveradin Sunchaser
+-- and Revantusk Village in the Hinterlands. Our own route from the Forever quest data, timed with our simulator.
 export const guide: Guide = {
     id = "route-d-b5-46-47-hinterlands",
-    title = "Horde 46-47: The Hinterlands and Searing Gorge",
+    title = "Horde 46-47: The Hinterlands",
     folder = "Levelling/Horde 1-60 (dungeons)",
     minLevel = 46, maxLevel = 47,
     steps = {
@@ -83,45 +83,5 @@ export const guide: Guide = {
           text = "Turn in |cffffd100Lard Lost His Lunch|r to Lard" },
         { kind = "turnin", quest = 7844, map = HINTERLANDS, x = 78.8, y = 78.25, targets = { "Mystic Yayo'jin" },
           xp = 4400, text = "Turn in |cffffd100Cannibalistic Cousins|r to Mystic Yayo'jin" },
-        { kind = "fly", map = HINTERLANDS, x = 81.7, y = 81.89, targets = { "Gorkas" }, flyTo = "Rog'mar",
-          text = "Fly to Rog'mar" },
-        { kind = "go", map = BADLANDS, x = 4.06, y = 44.89,
-          via = {
-              { map = RIVERGLADES, x = 31.7, y = 25 }, { x = 62.5, y = 84.1 },
-          }, text = "Ride west into the Badlands to Kargath",
-          note = "North-west out of the Riverglades into the Badlands, then west along the road to Kargath." },
-        { kind = "talk", map = BADLANDS, x = 4.06, y = 44.89, targets = { "Gorrik" }, learnFlight = "Kargath",
-          text = "Get the Kargath flight path from Gorrik" },
-        { kind = "go", map = SEARING_GORGE, x = 34.83, y = 30.58,
-          via = {
-              { map = BADLANDS, x = 8.7, y = 68 }, { x = 77.6, y = 60.1 },
-          }, text = "Ride into the Searing Gorge to Thorium Point",
-          note = "The pass at the west edge of the Badlands opens into the Searing Gorge; Thorium Point is on the cliffs to the north-west." },
-        { kind = "talk", map = SEARING_GORGE, x = 34.83, y = 30.58, targets = { "Grisha" },
-          learnFlight = "Thorium Point", text = "Get the Thorium Point flight path from Grisha" },
-        { kind = "accept", map = SEARING_GORGE, x = 38.58, y = 27.81, targets = { "Hansel Heavyhands" },
-          text = "Accept quests from Hansel Heavyhands",
-          parts = {
-              { kind = "accept", quest = 7723, text = "Accept |cffffd100Curse These Fat Fingers|r" },
-              { kind = "accept", quest = 7724, text = "Accept |cffffd100Fiery Menace!|r" },
-              { kind = "accept", quest = 7727, text = "Accept |cffffd100Incendosaurs? Whateverosaur is More Like It|r" },
-          } },
-        { kind = "complete", quest = 7727, map = SEARING_GORGE, x = 48.4, y = 28, targets = { "Incendosaur" },
-          kills = 20, text = "|cffffd100Incendosaurs? Whateverosaur is More Like It|r: kill 20 Incendosaurs",
-          note = "East of Thorium Point, in the lava-lit gullies." },
-        { kind = "complete", quest = 7723, map = SEARING_GORGE, x = 40.8, y = 49.2, group = "sg1",
-          targets = { "Heavy War Golem" }, kills = 20,
-          text = "|cffffd100Curse These Fat Fingers|r: kill 20 Heavy War Golems" },
-        { kind = "complete", quest = 7724, map = SEARING_GORGE, x = 28.1, y = 59.5,
-          targets = { "Greater Lava Spider" }, kills = 20,
-          text = "|cffffd100Fiery Menace!|r: kill 20 Greater Lava Spiders",
-          note = "South-west, around the lava lake." },
-        { kind = "turnin", map = SEARING_GORGE, x = 38.58, y = 27.81, targets = { "Hansel Heavyhands" },
-          text = "Turn in quests to Hansel Heavyhands",
-          parts = {
-              { kind = "turnin", quest = 7723, xp = 4550, text = "Turn in |cffffd100Curse These Fat Fingers|r" },
-              { kind = "turnin", quest = 7724, xp = 4550, text = "Turn in |cffffd100Fiery Menace!|r" },
-              { kind = "turnin", quest = 7727, xp = 4550, text = "Turn in |cffffd100Incendosaurs? Whateverosaur is More Like It|r" },
-          } },
     },
 }
