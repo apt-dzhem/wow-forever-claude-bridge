@@ -65,6 +65,12 @@ export interface Cond
     hasItem?: number    -- this item is in the bags
     hasCount?: number   -- with hasItem: at least this many of it (default 1)
     noItem?: number     -- this item isn't
+    hearth?: boolean    -- true: the hearthstone is the way to go now: it's ready, it's back sooner than
+                        -- the other way would get you to where it's bound (wait for it), or you just
+                        -- used it. false: it isn't, take the other way. A trip offered both ways is
+                        -- two steps, one with each (hearth.wowlua)
+    boundAt?: string    -- your hearthstone is set at this town or inn (as GetBindLocation names it, any case)
+    notBoundAt?: string -- it isn't (a "set your hearthstone" step you can skip)
 end
 
 -- One step of a steps guide (docs/writing-guides.md has every field). How it finishes on its own:

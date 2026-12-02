@@ -18,6 +18,7 @@ import visitInfo, untilNext from "/hub"
 import type Span from "/hub"
 import toggle as togglePace, duration from "./pacepanel"
 import minutesLeft from "/pace"
+import status as hearthStatus from "/hearth"
 import * as ah from "/ah"
 import StepList from "./steplist"
 import type StepRow from "./steplist"
@@ -115,7 +116,8 @@ class GuideWindow extends Frame
             togglePace(g and g.id)
         end)
         self.paceButton.tip = function()
-            return { "Pace", "Your XP per hour on every guide, for all your characters, minute by minute." }
+            return { "Pace", "Your XP per hour on every guide, for all your characters, minute by minute.",
+                     `Hearthstone: {hearthStatus()}` }
         end
         -- the next guide in the open one's folder (Duo 45-60: the next part of the route): under the
         -- header's buttons, at the end of the progress bar, so the title keeps its whole width

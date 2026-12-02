@@ -5,6 +5,7 @@
 import db from "/db"
 import type Cond from "/types"
 import questDone, onQuest, questComplete, itemCount from "/quest"
+import takeHearth, boundAt from "/hearth"
 
 -- Anything that can be limited this way: a Step or a Goal.
 export interface Gated
@@ -65,6 +66,9 @@ export function holds(c: Cond): boolean
     if c.noItem and itemCount(c.noItem) > 0 then return false end
     if c.zone and not inZone(c.zone) then return false end
     if c.notZone and inZone(c.notZone) then return false end
+    if c.boundAt and not boundAt(c.boundAt) then return false end
+    if c.notBoundAt and boundAt(c.notBoundAt) then return false end
+    if c.hearth ~= nil and takeHearth() ~= c.hearth then return false end
     return each(c.onQuest, onQuest) and each(c.done, questDone) and each(c.notDone, notDone)
         and each(c.ready, ready)
 end
