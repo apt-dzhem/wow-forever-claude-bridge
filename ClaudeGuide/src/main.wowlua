@@ -125,3 +125,10 @@ end
 local function questChanged()
     if char().current then app.advance() end
 end
+
+-- spells learned, money, gear, skills and XP: steps and conditions that read them (Step.spell,
+-- Step.levelXP; Cond.knows, money, gear, skill) are looked at again once they settle
+@bucket(0.5, "SPELLS_CHANGED", "LEARNED_SPELL_IN_SKILL_LINE", "PLAYER_MONEY", "PLAYER_EQUIPMENT_CHANGED", "SKILL_LINES_CHANGED", "PLAYER_XP_UPDATE")
+local function characterChanged()
+    if char().current then app.advance() end
+end

@@ -50,21 +50,55 @@ export interface StepPart
     sync?: boolean
 end
 
+-- A range of a number the game tells (money in copper, a skill's rank): both ends count.
+export interface Range
+    min?: number        -- at least this
+    max?: number        -- at most this
+end
+
+-- The item in one equipment slot is weaker than this (Cond.gear): an upgrade worth buying. Each
+-- stat given must be below its value; an empty slot always counts as weaker.
+export interface GearCheck
+    slot: number        -- inventory slot: 1 head, 5 chest, 7 legs, 9 wrists, 16 main hand, 17 off hand, 18 ranged
+    dps?: number        -- its damage per second (rounded to 0.1) is below this
+    armor?: number      -- its armor is below this
+    quality?: number    -- its quality is below this (0 poor, 1 common, 2 uncommon, 3 rare, 4 epic, 7 heirloom)
+end
+
+-- A skill's rank (Cond.skill): a profession, First Aid, Cooking or Riding. Not learned counts as 0.
+export interface SkillCheck
+    id?: number         -- the skill line's id (129 First Aid, 185 Cooking, 762 Riding)
+    name?: string       -- ...or its name as the Skills tab shows it (any case; a collapsed header hides it)
+    min?: number        -- rank at least this
+    max?: number        -- rank at most this (0: not learned). Neither: learned, rank 1 or more
+end
+
 -- When a step or goal applies (Step.onlyIf, Goal.onlyIf). Every field given must hold, and a
--- list holds when it holds for each quest in it. A quest counts as turned in the way the rest of
--- the engine counts it: flagged completed and no longer in the log.
+-- list holds when it holds for each quest (or spell) in it. A quest counts as turned in the way
+-- the rest of the engine counts it: flagged completed and no longer in the log.
 export interface Cond
     onQuest?: number[]  -- every listed quest is in the log
+    notOnQuest?: number[] -- none of these is in the log
     done?: number[]     -- every listed quest is turned in
     notDone?: number[]  -- none of these is turned in
     ready?: number[]    -- every listed quest is in the log and complete (ready to hand in)
+    notReady?: number[] -- none of these is ready to hand in: each is out of the log, or in it with
+                        -- objectives left (with onQuest: in the log and not finished yet)
     minLevel?: number   -- character level >= minLevel
     maxLevel?: number   -- character level <= maxLevel
-    zone?: string       -- you're in this zone, subzone or map (its name, or its uiMapID as text)
-    notZone?: string    -- you're not (a trip you can skip when you're already there)
+    zone?: string | string[]    -- you're in this zone, subzone or map (its name, or its uiMapID as
+                                -- text); a list: in any of them
+    notZone?: string | string[] -- you're not (a trip you can skip when you're already there); a
+                                -- list: in none of them
     hasItem?: number    -- this item is in the bags
     hasCount?: number   -- with hasItem: at least this many of it (default 1)
     noItem?: number     -- this item isn't
+    maxCount?: number   -- with noItem: at most this many of it instead of none
+    knows?: number[]    -- you know every listed spell (spell ids; your pet's count too)
+    notKnows?: number[] -- you know none of them (a train step you can skip)
+    money?: Range       -- the copper you carry (GetMoney): { min = 1500 } is at least 15 silver
+    gear?: GearCheck    -- the item in a slot is weaker than this, or the slot is empty (a vendor upgrade)
+    skill?: SkillCheck  -- a skill's rank is in range
     hearth?: string     -- the hearthstone is the way to this town now: it's bound there, and it's
                         -- ready, back sooner than the other way would get you there (wait for it),
                         -- or just used. "" = wherever it's bound (hearth.wowlua)
@@ -72,6 +106,7 @@ export interface Cond
                         -- neighbouring steps, one with each and the same town
     boundAt?: string    -- your hearthstone is set at this town or inn (as GetBindLocation names it, any case)
     notBoundAt?: string -- it isn't (a "set your hearthstone" step you can skip)
+    any?: Cond[]        -- at least one of these holds (RXP's "on any of these quests")
 end
 
 -- One step of a steps guide (docs/writing-guides.md has every field). How it finishes on its own:
@@ -83,8 +118,9 @@ end
 --   fly       you take off on a flight while it's the current step, or you land far (200+ yards)
 --             from its flight master; arriving at the flight master doesn't finish it
 --   do        its quest is complete, or its `obj` is done
---   any step  its quest is handed in, `item` reaches `count` in the bags, or the character
---             reaches `level`; a step with `parts`: every part that applies is done
+--   any step  its quest is handed in, `item` reaches `count` in the bags, the character
+--             reaches `level` (and `levelXP` into it), or you know `spell`; a step with `parts`:
+--             every part that applies is done
 -- The card's button is Skip on a step that can finish by itself (progress.tracked) and Done on
 -- the others (progress.log keeps which steps were done, skipped or passed, and when).
 --
@@ -93,7 +129,8 @@ end
 -- over it), the arrow, checkpoints and Mapzeroth routes never lead to it, it's left out of the
 -- step list and the progress counts (/cg list), and auto accept/turn-in leaves its quest alone (unless
 -- another step that does apply names the same quest). They're checked again whenever the guide
--- moves on: quest log, zone and bag changes, turn-ins, level-ups and /cg lean. Once the guide has
+-- moves on: quest log, zone and bag changes, turn-ins, level-ups, XP, spells learned, money, gear,
+-- skills and /cg lean. Once the guide has
 -- moved past a skipped step it stays passed, even if it applies later; /cg back or clicking an
 -- earlier step in the list brings it back into play. Steps without these fields always apply.
 --   { kind = "accept", quest = 12345, classes = { "DRUID" }, text = "Accept the druid quest" }
@@ -122,6 +159,8 @@ export interface Step
     count?: number
     itemName?: string
     level?: number      -- done once the character is this level (grinding, trainer timing)
+    levelXP?: number    -- with level: done once you're this much XP into that level ("level 23 + 4500 XP")
+    spell?: number      -- a train step: done once you know this spell (spell id)
     useItem?: number    -- a clickable button that uses this item
     buy?: boolean       -- an Auction House purchase of `item`: Find on AH searches it while the AH is open
     targets?: string[]  -- mobs or NPCs to target: each name on the card is a link that targets it

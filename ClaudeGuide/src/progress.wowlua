@@ -3,7 +3,7 @@ import char from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart, Cond from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
-import applies, classFits, raceFits from "/conditions"
+import applies, classFits, raceFits, knowsSpell from "/conditions"
 import HEARTHSTONE from "/hearth"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
@@ -158,11 +158,28 @@ local function partsDone(s: Step): boolean
     return any
 end
 
--- A step that can finish by itself (quest state, bags, level, arrival or take-off): its button
--- skips it. The others (a plain "do") only finish with the button: Done.
+-- A step that can finish by itself (quest state, bags, level, a spell, arrival or take-off): its
+-- button skips it. The others (a plain "do") only finish with the button: Done.
 export function tracked(s: Step): boolean
-    return s.quest ~= nil or s.item ~= nil or s.level ~= nil or s.parts ~= nil
+    return s.quest ~= nil or s.item ~= nil or s.level ~= nil or s.spell ~= nil or s.parts ~= nil
         or ((s.kind == "go" or s.kind == "fly") and s.map ~= nil and s.x ~= nil)
+end
+
+-- The character is at `level` and `xp` into it (Step.level, Step.levelXP), or past it.
+export function levelReached(level: number, xp: number?): boolean
+    local now = UnitLevel("player")
+    if now ~= level then return now > level end
+    return UnitXP("player") >= (xp ?? 0)
+end
+
+-- "(tick) Level 23 + 4500 XP: 1200/4500" for a step with `levelXP`: the XP into that level once
+-- you're at it, the level you're at before that
+export function levelLine(level: number, xp: number): string
+    local target = `Level {level} + {xp} XP`
+    if levelReached(level, xp) then return `{CHECK}|cff8890a0{target}|r` end
+    local now = UnitLevel("player")
+    if now < level then return `{WAIT}{target} |cff8890a0(level {now} now)|r` end
+    return `{WAIT}{target}: {UnitXP("player")}/{xp}`
 end
 
 -- Step `i` is behind you, ended `how` (StepLog); the first ending is the one kept.
@@ -229,7 +246,8 @@ end
 
 -- A step that only moves you somewhere (fly, zeppelin, ride): a go or fly step with nothing of its own.
 export function isTravel(s: Step): boolean
-    return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil and s.targets == nil
+    return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil
+        and s.spell == nil and s.targets == nil
 end
 
 -- With Mapzeroth installed it plans the trip (flights, zeppelins, hearth), so a travel step is
@@ -319,7 +337,7 @@ export function tripStillNeeded(g: Guide, i: number): boolean
 end
 
 -- Step `i` is done: passed or finished before (progress.done), or finished now by quest state, the
--- bags, the level, or (travel) handed to Mapzeroth or pointless. See types.Step for each kind.
+-- bags, the level, a spell, or (travel) handed to Mapzeroth or pointless. See types.Step for each kind.
 export function stepDone(g: Guide, i: number): boolean
     local s = (g.steps ?? {})[i]
     if not s then return false end
@@ -327,7 +345,8 @@ export function stepDone(g: Guide, i: number): boolean
     if isTravel(s) then return handedOver(g, i) or travelPointless(g, i) end
     if s.parts then return partsDone(s) end
     if s.item and itemCount(s.item) >= (s.count ?? 1) then return true end
-    if s.level and UnitLevel("player") >= s.level then return true end
+    if s.level and levelReached(s.level, s.levelXP) then return true end
+    if s.spell and knowsSpell(s.spell) then return true end
     local q = s.quest
     if not q then return false end
     if s.kind == "accept" then return onQuest(q) or questDone(q) end

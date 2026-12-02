@@ -1,0 +1,312 @@
+-- RestedXP's gates as conditions and step fields: quest states (notOnQuest, notReady, any), zone
+-- lists, item counts, spells (knows, notKnows, Step.spell), money, gear, skills and Step.levelXP.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import char from "/db"
+import * as app from "/app"
+import progress, tracked, isTravel, guideProgress from "/progress"
+import effective from "/nav"
+import holds from "/conditions"
+import objectiveSpecs from "/ui/cardtext"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: any } = {}
+local petSpells: { [number]: boolean } = {}
+local copper: any = 0
+local xp = 0
+-- per inventory slot: the item's link, quality and stats
+local gear: { [number]: { link: string, quality?: number, stats?: { [string]: number } } } = {}
+-- the skills list: id, name, rank (headers have no id)
+local skills: { { id?: number, name: string, rank?: number } } = {}
+
+-- adds a test guide (ids start with "gates-") and opens it
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+-- the step the window and the arrow are on
+local function shown(g: Guide): string
+    local s = (g.steps ?? {})[effective(g)]
+    return s and s.text or "(finished)"
+end
+
+local function total(g: Guide): number
+    local _, n = guideProgress(g)
+    return n
+end
+
+local function skillInfo(i: number): any
+    local s = skills[i]
+    if not s then return nil end
+    return { skillID = s.id ?? 0, name = s.name, isHeader = s.id == nil, rank = s.rank ?? 0, maxRank = 300 }
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells, petSpells, copper, xp, gear, skills = {}, {}, 0, 0, {}, {}
+    mock.setPlayer({ class = "DRUID", level = 20 })
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number, pet: boolean?)
+        if pet then return petSpells[id] == true end
+        return spells[id] ?? false
+    end)
+    mock.fake("GetMoney", function() return copper end)
+    mock.fake("UnitXP", function() return xp end)
+    mock.fake("GetInventoryItemLink", function(_unit: string, slot: number) return gear[slot] and gear[slot].link end)
+    mock.fake("GetInventoryItemQuality", function(_unit: string, slot: number) return gear[slot] and gear[slot].quality end)
+    mock.fake("C_Item.GetItemStats", function(link: string)
+        for _, item in pairs(gear) do
+            if item.link == link then return item.stats ?? {} end
+        end
+        return nil
+    end)
+    mock.fake("C_SkillInfo.GetNumSkillLines", function() return #skills end)
+    mock.fake("C_SkillInfo.GetSkillLineInfo", function(i: number) return skillInfo(i) end)
+    mock.fake("C_SkillInfo.GetSkillLineInfoByID", function(id: number)
+        for i, s in ipairs(skills) do
+            if s.id == id then return skillInfo(i) end
+        end
+        return nil
+    end)
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 6) == "gates-" then table.remove(guides, i) end
+    end
+end
+
+-- ---------------------------------------------------------------------------
+-- quest states
+-- ---------------------------------------------------------------------------
+
+@test("onlyIf.notOnQuest: none of the listed quests is in the log")
+local function condNotOnQuest()
+    expect(holds({ notOnQuest = { 101, 102 } })).toBe(true)
+    w.onQuest[102] = true
+    expect(holds({ notOnQuest = { 101, 102 } })).toBe(false)
+    w.onQuest[102] = nil
+    w.done[102] = true                        -- handed in is not in the log
+    expect(holds({ notOnQuest = { 101, 102 } })).toBe(true)
+end
+
+@test("onlyIf.notReady: none of the listed quests is ready to hand in; with onQuest, in progress")
+local function condNotReady()
+    expect(holds({ notReady = { 101 } })).toBe(true)          -- not in the log
+    w.onQuest[101] = true
+    expect(holds({ notReady = { 101 } })).toBe(true)          -- in the log, objectives left
+    expect(holds({ onQuest = { 101 }, notReady = { 101 } })).toBe(true)
+    w.complete[101] = true
+    expect(holds({ notReady = { 101 } })).toBe(false)         -- ready
+    expect(holds({ onQuest = { 101 }, notReady = { 101 } })).toBe(false)
+    w.onQuest[101] = nil                                      -- complete but gone from the log
+    expect(holds({ notReady = { 101 } })).toBe(true)
+    expect(holds({ onQuest = { 101 }, notReady = { 101 } })).toBe(false)
+end
+
+@test("onlyIf.any: at least one of the conditions holds, next to the other fields")
+local function condAny()
+    local c = { any = { { onQuest = { 101 } }, { onQuest = { 102 } } } }
+    expect(holds(c)).toBe(false)
+    w.onQuest[102] = true
+    expect(holds(c)).toBe(true)
+    expect(holds({ any = { { onQuest = { 101 } }, { onQuest = { 102 } } }, minLevel = 21 })).toBe(false)
+    expect(holds({ any = { { done = { 103 } }, { notDone = { 104 } } } })).toBe(true)   -- RXP's isQuestAvailable
+    w.done[104] = true
+    expect(holds({ any = { { done = { 103 } }, { notDone = { 104 } } } })).toBe(false)
+    expect(holds({ any = {} })).toBe(false)
+end
+
+-- ---------------------------------------------------------------------------
+-- zones and items
+-- ---------------------------------------------------------------------------
+
+@test("onlyIf.zone and notZone take a list: in any of them, in none of them")
+local function condZoneList()
+    mock.fake("GetRealZoneText", function() return "Tanaris" end)
+    mock.fake("GetSubZoneText", function() return "Gadgetzan" end)
+    mock.fake("GetMinimapZoneText", function() return "Gadgetzan" end)
+    expect(holds({ zone = { "Orgrimmar", "Gadgetzan" } })).toBe(true)
+    expect(holds({ zone = { "Orgrimmar", "Thunder Bluff" } })).toBe(false)
+    expect(holds({ notZone = { "Orgrimmar", "Thunder Bluff" } })).toBe(true)
+    expect(holds({ notZone = { "Orgrimmar", "tanaris" } })).toBe(false)
+    expect(holds({ zone = "Tanaris", notZone = { "Steamwheedle Port" } })).toBe(true)
+end
+
+@test("onlyIf.maxCount: with noItem, at most that many of the item")
+local function condMaxCount()
+    w.bags[901] = 29
+    expect(holds({ noItem = 901, maxCount = 29 })).toBe(true)
+    expect(holds({ noItem = 901 })).toBe(false)
+    w.bags[901] = 30
+    expect(holds({ noItem = 901, maxCount = 29 })).toBe(false)
+end
+
+-- ---------------------------------------------------------------------------
+-- spells
+-- ---------------------------------------------------------------------------
+
+@test("onlyIf.knows and notKnows: every spell known, none known; a pet's spells count")
+local function condKnows()
+    expect(holds({ knows = { 8921 } })).toBe(false)
+    expect(holds({ notKnows = { 8921, 467 } })).toBe(true)
+    spells[8921] = true
+    expect(holds({ knows = { 8921 } })).toBe(true)
+    expect(holds({ knows = { 8921, 467 } })).toBe(false)
+    expect(holds({ notKnows = { 8921, 467 } })).toBe(false)
+    petSpells[467] = true
+    expect(holds({ knows = { 8921, 467 } })).toBe(true)
+end
+
+@test("onlyIf.knows: a secret answer in combat keeps the last readable one")
+local function condKnowsSecret()
+    spells[8921] = true
+    expect(holds({ knows = { 8921 } })).toBe(true)
+    spells[8921] = mock.secret(false)
+    expect(holds({ knows = { 8921 } })).toBe(true)
+    expect(holds({ notKnows = { 8921 } })).toBe(false)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("Step.spell: a train step is done once you know the spell, and its button reads Skip")
+local function stepSpell()
+    local g = open({ id = "gates-train", title = "Train test", steps = {
+        { kind = "do", spell = 8921, map = 2652, x = 50, y = 50, text = "Train Moonfire" },
+        { kind = "do", text = "After" },
+    } })
+    local train = (g.steps ?? {})[1]
+    expect(tracked(train)).toBe(true)
+    expect(isTravel({ kind = "go", spell = 8921, map = 2652, x = 50, y = 50, text = "Train" })).toBe(false)
+    mock.waitFrames(1)
+    expect(_G.ClaudeGuideFrame.card.nextButton.label:GetText()).toBe("Skip >")
+    app.advance()
+    expect(shown(g)).toBe("Train Moonfire")
+    spells[8921] = true
+    mock.fireEvent("SPELLS_CHANGED")
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(2)
+    expect(progress(g).log[1].how).toBe("done")
+    expect(mock.errors()).toEqual({})
+end
+
+@test("a train step gated on the spell: skipped once it's known, re-checked when you learn it")
+local function trainGate()
+    local g = open({ id = "gates-train-gate", title = "Train gate test", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "do", text = "Train Moonfire", onlyIf = { notKnows = { 8921 } } },
+        { kind = "do", text = "Moonfire them", onlyIf = { knows = { 8921 } } },
+    } })
+    app.step(1)
+    expect(shown(g)).toBe("Train Moonfire")
+    spells[8921] = true
+    mock.fireEvent("LEARNED_SPELL_IN_SKILL_LINE", 8921, 1, false)
+    mock.advanceTime(1)
+    expect(shown(g)).toBe("Moonfire them")
+    expect(progress(g).cur).toBe(3)
+end
+
+-- ---------------------------------------------------------------------------
+-- money, gear, skills
+-- ---------------------------------------------------------------------------
+
+@test("onlyIf.money: the copper you carry, both ends counting")
+local function condMoney()
+    copper = 1499
+    expect(holds({ money = { min = 1500 } })).toBe(false)
+    expect(holds({ money = { max = 1499 } })).toBe(true)
+    copper = 1500
+    expect(holds({ money = { min = 1500 } })).toBe(true)
+    expect(holds({ money = { max = 1499 } })).toBe(false)
+    expect(holds({ money = { min = 1000, max = 2000 } })).toBe(true)
+    copper = mock.secret(10)                  -- in combat: the last readable amount
+    expect(holds({ money = { min = 1500 } })).toBe(true)
+end
+
+@test("re-checked when your money changes: a purchase you can afford shows")
+local function moneyChange()
+    local g = open({ id = "gates-money", title = "Money test", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "do", text = "Buy the axe", onlyIf = { money = { min = 10000 } } },
+        { kind = "do", text = "End" },
+    } })
+    expect(total(g)).toBe(2)
+    copper = 12000
+    mock.fireEvent("PLAYER_MONEY")
+    mock.advanceTime(1)
+    expect(total(g)).toBe(3)
+end
+
+@test("onlyIf.gear: the slot is empty, or its item is below every stat given")
+local function condGear()
+    local axe = { slot = 16, dps = 7.4, quality = 7 }
+    expect(holds({ gear = axe })).toBe(true)                  -- nothing in the main hand
+    gear[16] = { link = "|Hitem:2490|h[Tomahawk]|h", quality = 2, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 6.1 } }
+    expect(holds({ gear = axe })).toBe(true)
+    gear[16].stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 7.36 }   -- 7.4 once rounded, as RestedXP reads it
+    expect(holds({ gear = axe })).toBe(false)
+    gear[16] = { link = "|Hitem:1|h[Heirloom]|h", quality = 7, stats = { ITEM_MOD_DAMAGE_PER_SECOND_SHORT = 3 } }
+    expect(holds({ gear = axe })).toBe(false)                 -- an heirloom stays
+    gear[7] = { link = "|Hitem:2|h[Pants]|h", quality = 1, stats = { RESISTANCE0_NAME = 80 } }
+    expect(holds({ gear = { slot = 7, armor = 76 } })).toBe(false)
+    expect(holds({ gear = { slot = 7, armor = 90 } })).toBe(true)
+    expect(holds({ gear = { slot = 7, dps = 5 } })).toBe(true)   -- a stat it doesn't have
+end
+
+@test("onlyIf.skill: by id or name, a range of ranks, learned when no range is given")
+local function condSkill()
+    skills = { { name = "Secondary Skills" }, { id = 129, name = "First Aid", rank = 40 }, { id = 762, name = "Riding", rank = 75 } }
+    expect(holds({ skill = { id = 129, min = 40 } })).toBe(true)
+    expect(holds({ skill = { id = 129, min = 50 } })).toBe(false)
+    expect(holds({ skill = { name = "first aid", max = 39 } })).toBe(false)
+    expect(holds({ skill = { name = "Riding", min = 75 } })).toBe(true)
+    expect(holds({ skill = { id = 129 } })).toBe(true)        -- learned
+    expect(holds({ skill = { id = 185 } })).toBe(false)       -- Cooking: not learned
+    expect(holds({ skill = { name = "Cooking", max = 0 } })).toBe(true)
+    expect(holds({ skill = { name = "Secondary Skills" } })).toBe(false)   -- a header isn't a skill
+end
+
+-- ---------------------------------------------------------------------------
+-- levelXP
+-- ---------------------------------------------------------------------------
+
+@test("Step.levelXP: a grind step is done once you're that far into the level, and the card counts it")
+local function stepLevelXP()
+    mock.setPlayer({ class = "DRUID", level = 22 })
+    local g = open({ id = "gates-grind", title = "Grind test", steps = {
+        { kind = "do", level = 23, levelXP = 4500, text = "Grind to level 23 + 4500 XP" },
+        { kind = "do", text = "After" },
+    } })
+    local grind = (g.steps ?? {})[1]
+    expect(objectiveSpecs(grind)[1].text).toContain("Level 23 + 4500 XP |cff8890a0(level 22 now)")
+    mock.setPlayer({ class = "DRUID", level = 23 })
+    xp = 1200
+    app.advance()
+    expect(shown(g)).toBe("Grind to level 23 + 4500 XP")      -- level 23 alone doesn't finish it
+    expect(objectiveSpecs(grind)[1].text).toContain("Level 23 + 4500 XP: 1200/4500")
+    xp = 4500
+    mock.fireEvent("PLAYER_XP_UPDATE", "player")
+    mock.advanceTime(1)
+    expect(progress(g).cur).toBe(2)
+    expect(objectiveSpecs(grind)[1].text).toContain("Level 23 + 4500 XP")
+    expect(mock.errors()).toEqual({})
+end
+
+@test("Step.levelXP: a level past it counts, whatever your XP")
+local function levelPast()
+    mock.setPlayer({ class = "DRUID", level = 24 })
+    local g = open({ id = "gates-past", title = "Past test", steps = {
+        { kind = "do", level = 23, levelXP = 4500, text = "Grind" },
+        { kind = "do", text = "After" },
+    } })
+    app.advance()
+    expect(shown(g)).toBe("After")
+end
