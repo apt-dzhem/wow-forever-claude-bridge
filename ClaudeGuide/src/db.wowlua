@@ -77,6 +77,7 @@ export interface Settings
     arrowPos?: Point
     arrow: boolean              -- floating arrow on
     arrowLocked: boolean
+    pins: boolean               -- map and minimap pins on (/cg pins)
     autoQuest: AutoQuestMode
     lean: boolean               -- skip steps and goals marked optional (/cg lean)
     chars: { [string]: CharState } -- each character's guide and progress, by "Name-Realm"
@@ -151,6 +152,7 @@ export local db = saved.bind("ClaudeGuideDB", {
         compact = false,
         arrow = true,
         arrowLocked = false,
+        pins = true,
         autoQuest = "guide",
         lean = true,
         chars = {},
