@@ -84,12 +84,12 @@ export function jumpTarget(g: Guide, from: number): number?
         -- (a step that doesn't apply to you says nothing about where you are)
         if progressed and applies(s) and stepDone(g, i) then
             -- steps that check the bags (crafting, shopping) are still owed if the items aren't
-            -- there. A quest step reports its own state: a later hand-in from another chain (The
+            -- there, and a spell not trained yet. A quest step reports its own state: a later hand-in from another chain (The
             -- Stone Circle done long ago) must not tick "accept Pool of Tears" when it isn't in
             -- the log.
             local stop = i
             for j = from, i - 1 do
-                if (steps[j].item or steps[j].quest or steps[j].parts) and applies(steps[j]) and not stepDone(g, j) then
+                if (steps[j].item or steps[j].quest or steps[j].parts or steps[j].spell) and applies(steps[j]) and not stepDone(g, j) then
                     stop = j
                     break
                 end
