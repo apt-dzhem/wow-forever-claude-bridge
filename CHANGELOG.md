@@ -2,6 +2,15 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+### ClaudeGuide
+
+- Map pins on the world map and the minimap: the main step and the next four steps with a place, numbered like the step list and coloured by kind, plus the main step's spots (faded once checked), checkpoints and cave entrance. Hover a pin for its step. They need Questie or RestedXP (HereBeDragons). `/cg pins` turns them off and on.
+- Looping spots: a step with `spots` and `loop = true` is a circuit. Once every spot is checked the arrow goes round again, from the spot you're at. `loop = <seconds>` gives each spot a respawn time instead. Reaching a spot never finishes a looping step.
+- Unit alerts: a step's `scan` names, and the mob of a one-kill step, raise a raid warning with a sound and a taskbar flash when its nameplate shows up or you mouse over it. Once a minute per unit.
+- Nameplate marks: a yellow `!` or `?` over the main step's quest NPC, a red cross over its mobs. At most five, never inside an instance. Turn on friendly nameplates for NPCs.
+
 ## 0.4.0
 
 ClaudeGuide 0.4.0 and MobSpawns 0.4.0 (unchanged). Several current steps at once, Buyables, Pace, hubs and cities, the hearthstone, and progress per character.

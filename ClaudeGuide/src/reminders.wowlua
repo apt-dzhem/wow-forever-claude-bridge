@@ -2,8 +2,10 @@
 -- or you enter a subzone. A reminder fires once per quest state per visit (a loading screen
 -- starts a new visit), so "hand it in" can still fire after "take it" from the same NPC.
 -- Quests handed in inside are called out the moment they become ready, and after boss kills.
+-- A steps guide's unit scan (Step.scan) alerts the same way when a nameplate or mouseover shows
+-- one of the units the current steps watch for.
 import db from "/db"
-import type Goal, Reminder, ReminderTrigger from "/types"
+import type Guide, Goal, Reminder, ReminderTrigger from "/types"
 import goalState from "/progress"
 import type GoalState from "/progress"
 import itemCount, objDone, questTitle from "/quest"
@@ -12,6 +14,8 @@ import event, unitEvent from "wowlua:events"
 import print from "wowlua:log"
 import after from "wowlua:timer"
 import setAlert, clearAlerts, activeChecklists, insideHandins, KEEP from "/alerts"
+import scanNames from "/nav"
+import * as app from "/app"
 import render from "/ui/window"
 
 local fired: { [Reminder]: GoalState } = {}
@@ -116,6 +120,43 @@ export function newVisit()
     clearAlerts()
 end
 
+-- ---------------------------------------------------------------------------
+-- Unit scan (Step.scan, and the mob of a one-kill step): a raid warning and a sound when a
+-- nameplate or mouseover shows one, at most once a minute per unit
+-- ---------------------------------------------------------------------------
+
+const SCAN_AGAIN = 60
+local scanned: { [string]: number } = {}   -- lowercased name -> GetTime() of its last alert
+
+-- the current steps' scan names, worked out at most once a second (plates come in bursts)
+local scanCache: { g: Guide?, at: number, names: { [string]: string } } = { at = -1000, names = {} }
+
+local function watched(): { [string]: string }
+    local g = app.current()
+    local now = GetTime()
+    if g ~= scanCache.g or now - scanCache.at >= 1 then
+        scanCache.g, scanCache.at, scanCache.names = g, now, scanNames(g)
+    end
+    return scanCache.names
+end
+
+-- A nameplate or mouseover shows `unit`: alert when it's one the current steps watch for, alive,
+-- and not alerted in the last minute. Names the game keeps secret are left alone.
+export function scanUnit(unit: string)
+    local key = plain(UnitName(unit))
+    if not key then return end
+    local name = watched()[key]
+    if not name then return end
+    local dead = UnitIsDead(unit)
+    if issecretvalue(dead) or dead then return end
+    local now = GetTime()
+    local last = scanned[key]
+    if last and now - last < SCAN_AGAIN then return end
+    scanned[key] = now
+    shout("Nearby", name, false)
+    FlashClientIcon()
+end
+
 @event("PLAYER_TARGET_CHANGED")
 local function onTarget()
     remind("unit", UnitName("target"))
@@ -124,11 +165,13 @@ end
 @event("UPDATE_MOUSEOVER_UNIT")
 local function onMouseover()
     remind("unit", UnitName("mouseover"))
+    scanUnit("mouseover")
 end
 
 @event("NAME_PLATE_UNIT_ADDED")
 local function onPlate(unit: string)
     remind("unit", UnitName(unit))
+    scanUnit(unit)
 end
 
 -- a boss pull counts as seeing the boss: nameplates may be off and the tank targets it, not you

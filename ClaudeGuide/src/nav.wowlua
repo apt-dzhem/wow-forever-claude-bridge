@@ -141,7 +141,8 @@ end
 
 local spotTargets: { [StepSpot]: Target } = setmetatable({}, { __mode = "k" })
 
-local function stepSpotTarget(s: Step, k: number): Target?
+-- Spot `k` of step `s` as a target (cached), or nil when it has no such spot.
+export function stepSpotTarget(s: Step, k: number): Target?
     local sp = s.spots and s.spots[k]
     if not sp then return nil end
     local t = spotTargets[sp]
@@ -164,22 +165,81 @@ export function checkedSpots(g: Guide, i: number): { [number]: boolean }
     return p.checked[i]
 end
 
--- the nearest spot of step `idx` not checked yet (the nearest of all once every one is)
+-- A looping step's respawn time (Step.loop as a number of seconds), nil for a plain circuit.
+local function respawnTime(s: Step): number?
+    local l = s.loop
+    if type(l) == "number" and l > 0 then return l end
+    return nil
+end
+
+-- When each spot of a looping step with a respawn time was checked (GetTime). Not saved: after a
+-- reload its checked spots count as back.
+local spotTimes: { [Step]: { [number]: number } } = setmetatable({}, { __mode = "k" })
+
+local function timesOf(s: Step): { [number]: number }
+    local at = spotTimes[s] ?? {}
+    spotTimes[s] = at
+    return at
+end
+
+-- You reached spot `k` of step `i`: it's checked. A looping step (Step.loop) starts its circuit
+-- over from this spot once every spot is checked; with a respawn time each spot comes back on its
+-- own instead.
+export function checkSpot(g: Guide, i: number, k: number)
+    local seen = checkedSpots(g, i)
+    seen[k] = true
+    local s = (g.steps ?? {})[i]
+    if not (s and s.loop and s.spots) then return end
+    if respawnTime(s) then
+        timesOf(s)[k] = GetTime()
+        return
+    end
+    for j = 1, #s.spots do
+        if not seen[j] then return end
+    end
+    wipe(seen)
+    seen[k] = true
+end
+
+-- the nearest spot of step `idx` not checked yet (the nearest of all once every one is). A looping
+-- step's spots come back (Step.loop): all at once when the circuit starts over, or each one its
+-- respawn time after you checked it; while every one is still waiting, the one back soonest.
 local function spotPoint(g: Guide, idx: number): Target?
     local s = (g.steps ?? {})[idx]
     if not (s and s.spots and #s.spots > 0) then return nil end
     local seen = checkedSpots(g, idx)
+    local wait = respawnTime(s)
+    local at: { [number]: number } = {}
+    if wait then
+        at = timesOf(s)
+        local now = GetTime()
+        for k = 1, #s.spots do
+            if seen[k] and not (at[k] and now - at[k] < wait) then
+                seen[k] = nil
+                at[k] = nil
+            end
+        end
+    end
     local n = 0
     for k = 1, #s.spots do
         if seen[k] then n += 1 end
     end
+    local all = n >= #s.spots
+    if all and s.loop and not wait and #s.spots > 1 then
+        -- a circuit found all checked (saved that way before the step looped): over again
+        wipe(seen)
+        n, all = 0, false
+    end
     local best: Target? = nil
     local bestD: number? = nil
+    local soonest: number? = nil
     for k = 1, #s.spots do
-        if n >= #s.spots or not seen[k] then
-            local t = stepSpotTarget(s, k)
+        local t = stepSpotTarget(s, k)
+        if t and wait and all then
+            if not soonest or at[k] < soonest then best, soonest = t, at[k] end
+        elseif t and (all or not seen[k]) then
             local d = heading(t)
-            if t and (not best or (d and (not bestD or d < bestD))) then best, bestD = t, d end
+            if not best or (d and (not bestD or d < bestD)) then best, bestD = t, d end
         end
     end
     if best then best.checked = n end
@@ -474,6 +534,33 @@ export function currentSteps(g: Guide): number[]
     local out: number[] = {}
     for i in pairs(picked) do out[#out + 1] = i end
     table.sort(out)
+    return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Unit scan (Step.scan): the units the current steps watch for
+-- ---------------------------------------------------------------------------
+
+-- The units step `s` watches for: its `scan` names, and on a one-kill step the mob it's about
+-- (a named or rare mob you'd rather not walk past).
+export function scanUnits(s: Step): string[]
+    local out: string[] = {}
+    for _, n in ipairs(s.scan ?? {}) do out[#out + 1] = n end
+    if s.kills == 1 then
+        for _, n in ipairs(stepMobs(s)) do out[#out + 1] = n end
+    end
+    return out
+end
+
+-- The units the steps you're on watch for (currentSteps), lowercased, each to its name as the
+-- guide writes it. Empty for a checklist (its reminders do this).
+export function scanNames(g: Guide?): { [string]: string }
+    local out: { [string]: string } = {}
+    if not g or isChecklist(g) then return out end
+    local steps = g.steps ?? {}
+    for _, i in ipairs(currentSteps(g)) do
+        for _, n in ipairs(scanUnits(steps[i])) do out[string.lower(n)] = n end
+    end
     return out
 end
 

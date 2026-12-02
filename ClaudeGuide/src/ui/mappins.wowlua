@@ -1,0 +1,304 @@
+-- Map pins (like RestedXP's): on the world map and the minimap, the step on the card and the next
+-- few steps with a place, numbered like the step list, plus the main step's spots, checkpoints
+-- and cave entrance. HereBeDragons-Pins places them (Questie and RestedXP bring it), as it does
+-- MobSpawns' marks; without it there are none. Never Blizzard's user waypoint (it taints the map
+-- code, see nav.pin) and never the map frames themselves. /cg pins turns them off.
+import db from "/db"
+import type Guide, Step, Target from "/types"
+import progress, stepDone, listed, placeStep, isChecklist from "/progress"
+import viaTarget, caveTarget, caveKey, stepSpotTarget, checkedSpots from "/nav"
+import KINDS from "./style"
+import type Look from "./style"
+
+const NEXT = 4              -- steps after the main one that get a pin
+const LOOK = 25             -- how far past the guide's place to look for them
+const SHOW_PARENT = 1       -- HBD_PINS_WORLDMAP_SHOW_PARENT: the zone's map and the one around it
+const EVERY = 0.5           -- seconds between looks while the step stays the same
+const PLAN_EVERY = 5        -- ...and between looks at which steps come next
+const CIRCLE = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
+const FONT = "Fonts\\FRIZQT__.TTF"
+local REF = {}              -- our handle in HereBeDragons
+
+-- One pin to draw.
+interface PinSpec
+    map: number
+    x: number
+    y: number
+    label: string           -- the step's number; "" on a checkpoint
+    r: number
+    g: number
+    b: number
+    size: number            -- on the world map (the minimap's are smaller)
+    alpha: number
+    edge: boolean           -- the arrow's target: stays on the minimap's edge when out of range
+    title: string           -- the tooltip
+    text: string
+end
+
+-- A pin: a dark ring, a disc in the step kind's colour and the step's number.
+class GuidePin extends Frame
+    ring: Texture
+    disc: Texture
+    num: FontString
+    mini: boolean
+    title: string = ""
+    text: string = ""
+
+    constructor(name: string, mini: boolean)
+        super(name, UIParent)
+        self.mini = mini
+        self:Hide()
+        self.ring = self:CreateTexture(nil, "BORDER")
+        self.ring:SetTexture(CIRCLE)
+        self.ring:SetAllPoints()
+        self.ring:SetVertexColor(0.08, 0.08, 0.1, 0.95)
+        self.disc = self:CreateTexture(nil, "ARTWORK")
+        self.disc:SetTexture(CIRCLE)
+        self.disc:SetPoint("TOPLEFT", 2, -2)
+        self.disc:SetPoint("BOTTOMRIGHT", -2, 2)
+        self.num = self:CreateFontString(nil, "OVERLAY")
+        self.num:SetPoint("CENTER", 0, 0)
+        self.num:SetTextColor(0.05, 0.05, 0.08)
+        self:EnableMouse(true)
+    end
+
+    function fill(p: PinSpec)
+        local size = self.mini and math.floor(p.size * 0.75 + 0.5) or p.size
+        self:SetSize(size, size)
+        self.disc:SetVertexColor(p.r, p.g, p.b)
+        self.num:SetFont(FONT, math.max(8, math.floor(size * 0.6)), "")
+        self.num:SetText(p.label)
+        self:SetAlpha(p.alpha)
+        self.title, self.text = p.title, p.text
+    end
+
+    @script("OnEnter")
+    function tip()
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.title)
+        if self.text ~= "" then GameTooltip:AddLine(self.text, 1, 1, 1, true) end
+        GameTooltip:AddLine("ClaudeGuide. /cg pins turns the pins off.", 0.6, 0.6, 0.65)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+end
+
+local world: GuidePin[] = {}
+local mini: GuidePin[] = {}
+local used = 0
+
+-- HereBeDragons-Pins, when an addon brought it
+local function lib(): any
+    local stub = (_G :: any).LibStub
+    return stub and stub("HereBeDragons-Pins-2.0", true)
+end
+
+-- ---------------------------------------------------------------------------
+-- Which steps get a pin: the main one, and the next NEXT unfinished listed steps with a place,
+-- each with its number in the step list. Worked out again when the step changes, else every
+-- PLAN_EVERY seconds (counting the list is a pass over the whole guide).
+-- ---------------------------------------------------------------------------
+
+interface Plan
+    key: string
+    at: number
+    steps: number[]
+    num: { [number]: number }
+end
+
+local plan: Plan = { key = "", at = -1000, steps = {}, num = {} }
+
+local function located(s: Step?): boolean
+    return s ~= nil and s.map ~= nil and s.x ~= nil and s.y ~= nil
+end
+
+local function planFor(g: Guide, ei: number): Plan
+    local cur = placeStep(g)
+    local key = `{g.id}:{cur}:{ei}`
+    if plan.key == key and GetTime() - plan.at < PLAN_EVERY then return plan end
+    local steps = g.steps ?? {}
+    local out: number[] = { ei }
+    for i = cur, math.min(#steps, cur + LOOK) do
+        if #out > NEXT then break end
+        if i ~= ei and located(steps[i]) and listed(g, i) and not stepDone(g, i) then out[#out + 1] = i end
+    end
+    local last = 0
+    for _, i in ipairs(out) do last = math.max(last, i) end
+    local num: { [number]: number } = {}
+    local n = 0
+    for i = 1, last do
+        if listed(g, i) then n += 1 end
+        num[i] = math.max(n, 1)
+    end
+    plan = { key = key, at = GetTime(), steps = out, num = num }
+    return plan
+end
+
+-- ---------------------------------------------------------------------------
+-- The pins of a plan
+-- ---------------------------------------------------------------------------
+
+local function plain(text: string?): string
+    return (string.gsub(string.gsub(text ?? "", "|c%x%x%x%x%x%x%x%x", ""), "|r", ""))
+end
+
+local function kindOf(s: Step): Look
+    return KINDS[s.kind] ?? KINDS.go
+end
+
+local function spec(s: Step, num: number, t: Target, size: number, edge: boolean): PinSpec
+    local k = kindOf(s)
+    return {
+        map = t.map ?? s.map ?? 0, x = t.x ?? 0, y = t.y ?? 0, label = tostring(num),
+        r = k.color[1], g = k.color[2], b = k.color[3], size = size, alpha = 1, edge = edge,
+        title = `STEP {num}  ·  {k.label}`, text = plain(s.text),
+    }
+end
+
+-- a checkpoint or a cave's entrance: a small grey-blue pin without a number
+local function dot(s: Step, num: number, t: Target, what: string, edge: boolean): PinSpec
+    return {
+        map = t.map ?? s.map ?? 0, x = t.x ?? 0, y = t.y ?? 0, label = "",
+        r = 0.6, g = 0.75, b = 0.95, size = 12, alpha = 1, edge = edge,
+        title = `STEP {num}  ·  {what}`, text = plain(t.label ?? s.text),
+    }
+end
+
+-- The main step: its place or its spots (a checked spot dimmed), its checkpoints still to walk
+-- and its cave's entrance until you're in. `t` is what the arrow points at.
+local function mainPins(g: Guide, ei: number, num: number, t: Target?, out: PinSpec[])
+    local s = (g.steps ?? {})[ei]
+    local p = progress(g)
+    if s.spots and #s.spots > 0 then
+        local seen = checkedSpots(g, ei)
+        for k = 1, #s.spots do
+            local st = stepSpotTarget(s, k)
+            if st then
+                local pin = spec(s, num, st, 20, st == t)
+                if seen[k] then pin.alpha = 0.45 end
+                pin.title = `{pin.title}  ·  Spot {k}/{#s.spots}`
+                if st.label then pin.text = `{plain(st.label)}: {pin.text}` end
+                out[#out + 1] = pin
+            end
+        end
+    elseif located(s) then
+        out[#out + 1] = spec(s, num, { map = s.map, x = s.x, y = s.y, text = s.text, kind = s.kind, radius = 0 },
+            26, t ~= nil and t.step == s)
+    end
+    local total = #(s.via ?? {})
+    for k = (p.via[ei] ?? 0) + 1, total do
+        local v = viaTarget(s, k)
+        if v then out[#out + 1] = dot(s, num, v, `Checkpoint {k}/{total}`, v == t) end
+    end
+    local key = caveKey(s)
+    if key and p.caveIn ~= key then
+        local c = caveTarget(s)
+        if c then out[#out + 1] = dot(s, num, c, c.label ?? "Cave entrance", c == t) end
+    end
+end
+
+-- a pin already at this place (the same NPC later on): the earlier step's covers it
+local function taken(out: PinSpec[], s: Step): boolean
+    for _, p in ipairs(out) do
+        if p.map == s.map and math.abs(p.x - (s.x :: number)) < 0.3 and math.abs(p.y - (s.y :: number)) < 0.3 then
+            return true
+        end
+    end
+    return false
+end
+
+-- Every pin for the step on the card (`ei`) and the ones after it, the main step's last (drawn
+-- on top).
+local function collect(g: Guide, ei: number, t: Target?): PinSpec[]
+    local out: PinSpec[] = {}
+    local pl = planFor(g, ei)
+    local steps = g.steps ?? {}
+    mainPins(g, ei, pl.num[ei] ?? ei, t, out)
+    local main = #out
+    for k = 2, #pl.steps do
+        local i = pl.steps[k]
+        local s = steps[i]
+        if not taken(out, s) then
+            local pin = spec(s, pl.num[i] ?? i, { map = s.map, x = s.x, y = s.y, text = s.text, kind = s.kind, radius = 0 }, 20, false)
+            pin.alpha = 0.85
+            out[#out + 1] = pin
+        end
+    end
+    -- the next steps first, so the main step's pins come out on top
+    local ordered: PinSpec[] = {}
+    for k = main + 1, #out do ordered[#ordered + 1] = out[k] end
+    for k = 1, main do ordered[#ordered + 1] = out[k] end
+    return ordered
+end
+
+-- ---------------------------------------------------------------------------
+-- Drawing
+-- ---------------------------------------------------------------------------
+
+local function keyOf(pins: PinSpec[]): string
+    local parts: string[] = {}
+    for k, p in ipairs(pins) do
+        parts[k] = `{p.map},{p.x},{p.y},{p.label},{p.size},{p.alpha},{p.edge and 1 or 0},{p.r}`
+    end
+    return table.concat(parts, ";")
+end
+
+local function draw(pins: PinSpec[])
+    local hbd = lib()
+    if hbd then
+        hbd:RemoveAllWorldMapIcons(REF)
+        hbd:RemoveAllMinimapIcons(REF)
+    end
+    for k = 1, used do
+        world[k]:Hide()
+        mini[k]:Hide()
+    end
+    used = 0
+    if not hbd then return end
+    for k, p in ipairs(pins) do
+        local w = world[k] ?? GuidePin.new(`ClaudeGuidePin{k}`, false)
+        local m = mini[k] ?? GuidePin.new(`ClaudeGuideMiniPin{k}`, true)
+        world[k], mini[k] = w, m
+        w:fill(p)
+        m:fill(p)
+        hbd:AddWorldMapIconMap(REF, w, p.map, p.x / 100, p.y / 100, SHOW_PARENT)
+        hbd:AddMinimapIconMap(REF, m, p.map, p.x / 100, p.y / 100, false, p.edge)
+        used = k
+    end
+end
+
+local lastG: Guide? = nil
+local lastEi: number? = nil
+local lastT: Target? = nil
+local nextAt = 0
+local lastKey = ""
+
+-- Follows the step on the card (`ei` of `g`, the arrow pointing at `t`); tick.wowlua calls it
+-- every tick. Redraws only when a pin changed.
+export function update(g: Guide?, ei: number?, t: Target?)
+    local now = GetTime()
+    if g == lastG and ei == lastEi and t == lastT and now < nextAt then return end
+    lastG, lastEi, lastT, nextAt = g, ei, t, now + EVERY
+    local pins: PinSpec[] = {}
+    if db.pins and g and ei and not isChecklist(g) and (g.steps ?? {})[ei] and lib() then
+        pins = collect(g, ei, t)
+    end
+    local key = keyOf(pins)
+    if key == lastKey then return end
+    lastKey = key
+    draw(pins)
+end
+
+-- Draws them again at the next tick (a setting changed).
+export function refresh()
+    nextAt, lastKey = 0, "-"
+end
+
+-- How many pins are on the maps (each is on the world map and on the minimap).
+export function count(): number
+    return used
+end

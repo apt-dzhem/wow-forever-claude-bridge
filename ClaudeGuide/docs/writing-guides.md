@@ -105,9 +105,11 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `via` | Via[] | Checkpoints before the spot. |
 | `cave` | Cave | The spot is inside this cave. |
 | `spots` | StepSpot[] | Several possible places for the step. |
+| `loop` | boolean or number | With `spots`: a circuit the arrow keeps going round. A number is a respawn time in seconds. |
 | `parts` | StepPart[] | Several quests at one NPC. |
 | `group` | string | Neighbouring steps with one group: any order, nearest first. |
 | `targets` | string[] | Mobs or NPCs to target. |
+| `scan` | string[] | Units to watch for: an alert when one shows up. |
 | `useItem` | number | A button that uses this item. |
 | `buy` | boolean | An Auction House purchase of `item`. |
 | `classes` | string[] | Only for these classes. |
@@ -125,7 +127,7 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `turnin` | The quest is handed in. |
 | `complete` | All objectives are done, or just objective `obj`. |
 | `talk` | Its `obj` is done, or its quest is handed in. A `talk` step with only a `quest` finishes on the hand-in: talking to the NPC doesn't finish it. |
-| `go` | You arrive within `radius` yards, or its `obj` is done. |
+| `go` | You arrive within `radius` yards (with `spots`: at any of them, unless it has `loop`), or its `obj` is done. |
 | `fly` | You take off while it's the current step, or you land 200+ yards from its flight master. Arriving at the flight master doesn't finish it. |
 | `do` | Its quest is complete, or its `obj` is done. |
 | any | Its quest is handed in, `item` reaches `count` in the bags, or the character reaches `level`. |
@@ -178,6 +180,14 @@ A later quest step that's already done moves the guide past the steps before it.
 | `map` | Defaults to the step's map. |
 | `text` | Shown on the card. |
 | `radius` | Yards that count as checked (default 20). |
+
+**Loops (`loop`).** A step with `spots` stops cycling once every spot is checked: the arrow then rests on the nearest one. `loop = true` makes it a circuit: once every spot is checked, they all count as unchecked again, except the one you're at, and the arrow goes on to the nearest. `loop = 300` gives each spot a respawn time instead: a spot counts as unchecked again 300 seconds after you checked it, and while every spot is waiting the arrow points at the one back soonest. Reaching a spot never finishes a looping step, not even a `go` step: its quest, item or level does, or the card's button. Use it for kill and collect camps you walk round until the objective is done.
+
+```wowlua
+{ kind = "complete", quest = 12345, obj = 1, map = ASHENVALE, x = 39.1, y = 63.2, loop = true,
+  text = "Kill 10 Some Mobs", targets = { "Some Mob" },
+  spots = { { x = 39.1, y = 63.2 }, { x = 40.4, y = 66.0 }, { x = 42.8, y = 64.7 } } },
+```
 
 **Mob search.** A step with `targets` and `kills` (not an accept, turn-in, talk, fly or sync step, and not one with `spots` or `cave`) makes the arrow search the mobs' spawn and patrol points on the step's map, nearest first, when MobSpawns is installed. A step with `kills = 1` searches only the mob its text names. When that mob has 15 spawn points or fewer (a named or rare mob), the card gets the Spawn icon for it.
 
@@ -259,7 +269,8 @@ Give a step a place only when it happens there. A step done anywhere, such as op
 
 ## Buttons: targets, useItem and buy
 
-- `targets = { "Mob Name" }`: names in the text become target links. Clicking one targets that mob or NPC when it's nearby and marks it with a cross. Names the text doesn't contain get one link under the text.
+- `targets = { "Mob Name" }`: names in the text become target links. Clicking one targets that mob or NPC when it's nearby and marks it with a cross. Names the text doesn't contain get one link under the text. On the main step, a mark shows over their nameplates too: a yellow `!` (accept, talk) or `?` (hand-in) over the NPC, a red cross over the mobs of any other step.
+- `scan = { "Rare Name" }`: while the step is one of the current steps, a nameplate or mouseover of that unit raises an alert: a raid warning, a sound and a chat line, at most once a minute per unit. Use it for rares, named mobs and wandering NPCs worth stopping for. A step with `kills = 1` watches for the mob its text names without it.
 - `useItem = itemID`: a button that uses the item. Use it on every step that says "use X".
 - `buy = true` with `item` and `count`: while the Auction House is open, the card shows **Find on AH**, which searches the item (in Auctionator, else the Blizzard Buy tab).
 
