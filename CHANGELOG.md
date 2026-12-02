@@ -25,6 +25,10 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 - Party: members running ClaudeGuide show their step and level next to yours ("step 41 (you 44) · 50.3"), orange when you drift apart. Older versions still read the messages.
 - Auto share: a guide quest you accept goes to party members running ClaudeGuide who don't have it, once per quest, never an escort or event. `/cg autoshare` turns it off.
 - Level splits: the pace panel shows the time played at each level on a guide, next to an earlier run of the guide (yours, or another character's). Click a character's name for its levels on every guide.
+- Steps can depend on more of your character, as RestedXP's guides do: quests not in your log (`notOnQuest`) or not ready to hand in (`notReady`), any of several conditions (`any`), a list of zones (`zone`, `notZone`), at most some of an item (`maxCount`), spells you know or don't (`knows`, `notKnows`), your money (`money`), the item in a gear slot (`gear`) and a skill's rank (`skill`). A "buy the axe" stop shows only when you can afford it and your weapon is worse; a train step for a spell you know is skipped.
+- A train step (`spell`) finishes once you know the spell, so its button reads Skip.
+- A grind step can aim past a level (`levelXP`: level 23 plus 4500 XP), so it doesn't stop early. The card shows the XP so far.
+- Steps are looked at again when you learn a spell, your money, gear or skills change, or you gain XP.
 
 ## 0.4.0
 

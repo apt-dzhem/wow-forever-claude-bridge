@@ -102,6 +102,8 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `item`, `count` | number | An item to collect and how many (default 1). The card shows the bag count. |
 | `itemName` | string | The item's name until the client has it. |
 | `level` | number | Done once the character reaches this level (grinding, trainer timing). |
+| `levelXP` | number | With `level`: done once you're this much XP into that level, so a grind doesn't stop early. `level = 23, levelXP = 4500` is level 23 plus 4500 XP. The card shows the XP so far. |
+| `spell` | number | A train step: done once you know this spell (its spell ID). Use kind `do` with the trainer's spot. |
 | `map`, `x`, `y` | number | Where it happens: a uiMapID and 0-100 map coordinates. |
 | `radius` | number | Yards that count as arrived on a `go` step (default 12). |
 | `via` | Via[] | Checkpoints before the spot. |
@@ -142,11 +144,11 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `go` | You arrive within `radius` yards (with `spots`: at any of them, unless it has `loop`), or its `obj` is done. |
 | `fly` | You take off while it's the current step, or you land 200+ yards from its flight master. Arriving at the flight master doesn't finish it. |
 | `do` | Its quest is complete, or its `obj` is done. |
-| any | Its quest is handed in, `item` reaches `count` in the bags, or the character reaches `level`. |
-| without `quest`, `parts`, `item` or `level` | Its `at` window closes, its `equip` item is worn, its `cast` spell is cast, you're alive again (`resurrect`), its `learnFlight` path is learned, the hearthstone is set (`bind`), or (only `gossip`) the NPC's window closes after a pick. See [NPCs and actions](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip). |
+| any | Its quest is handed in, `item` reaches `count` in the bags, the character reaches `level` (and `levelXP` into it), or you know `spell`. |
+| without `quest`, `parts`, `item`, `level` or `spell` | Its `at` window closes, its `equip` item is worn, its `cast` spell is cast, you're alive again (`resurrect`), its `learnFlight` path is learned, the hearthstone is set (`bind`), or (only `gossip`) the NPC's window closes after a pick. See [NPCs and actions](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip). |
 | with `parts` | Every part that applies is done. Nothing else counts on such a step. |
 
-The card's button reads **Skip** on a step that can finish by itself: one with a `quest`, an `item`, a `level`, `parts` or one of the fields of [NPCs and actions](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip), or a `go` or `fly` step with a place (`map` and `x`). Every other step shows **Done**, and only the player's click finishes it: a `do` or `talk` step with none of those, and a `go` or `fly` step without a place (a `fly` step still finishes when you take off). Prefer a step that tracks itself: give it a `quest`, an `item`, an `obj`, a `level`, or an `at`, `equip` or `cast`.
+The card's button reads **Skip** on a step that can finish by itself: one with a `quest`, an `item`, a `level`, a `spell`, `parts` or one of the fields of [NPCs and actions](#npcs-and-actions-windows-gear-spells-death-flights-the-hearthstone-and-gossip), or a `go` or `fly` step with a place (`map` and `x`). Every other step shows **Done**, and only the player's click finishes it: a `do` or `talk` step with none of those, and a `go` or `fly` step without a place (a `fly` step still finishes when you take off). Prefer a step that tracks itself: give it a `quest`, an `item`, an `obj`, a `level`, or an `at`, `equip` or `cast`.
 
 A later quest step that's already done moves the guide past the steps before it. Only a `turnin` step or `turnin` part that's handed in, or a `complete` step without an `item` whose objectives are done, counts. An accept, or items already in the bags, never does. The guide stops at the first earlier step with a `quest`, an `item` or `parts` that applies and isn't done yet (a quest step, crafting, shopping), or at a trip still needed to get to the next stop. A travel step (a `go` or `fly` with no quest, item, level or targets) is skipped once everything it leads to is done, or when you're already where it goes. With Mapzeroth installed, it plans the travel and those steps leave the list.
 
@@ -233,23 +235,31 @@ Counts in a parts step's text follow what's still to do there: "Talk to X: turn 
 
 ## Conditions: classes, races, onlyIf and optional
 
-A step (or part, or goal) that doesn't apply is skipped everywhere: it's never the current step, the arrow and routes never lead to it, it's left out of the list and the counts, and auto quest leaves its quest alone (unless another step that applies names the same quest). Conditions are checked again whenever the guide moves on: quest log, zone and bag changes, turn-ins, level-ups and lean mode. Once the guide has passed a skipped step it stays passed, even if it applies later.
+A step (or part, or goal) that doesn't apply is skipped everywhere: it's never the current step, the arrow and routes never lead to it, it's left out of the list and the counts, and auto quest leaves its quest alone (unless another step that applies names the same quest). Conditions are checked again whenever the guide moves on: quest log, zone and bag changes, turn-ins, level-ups, XP, spells learned, money, gear, skills and lean mode. Once the guide has passed a skipped step it stays passed, even if it applies later.
 
 `classes = { "DRUID", "PRIEST" }` takes the game's class tokens. `races = { "Tauren", "Troll" }` takes the race tokens (`UnitRace`'s second value), for start-zone and racial steps.
 
-`onlyIf` is a `Cond`. Every field you give must hold, and a list holds when it holds for every quest in it:
+`onlyIf` is a `Cond`. Every field you give must hold, and a list holds when it holds for every quest (or spell) in it:
 
 | Cond field | Holds when |
 |------------|------------|
 | `onQuest = { ids }` | Every listed quest is in the log. |
+| `notOnQuest = { ids }` | None of them is in the log. |
 | `done = { ids }` | Every listed quest is handed in. |
 | `notDone = { ids }` | None of them is handed in. |
 | `ready = { ids }` | Every listed quest is in the log and complete. |
+| `notReady = { ids }` | None of them is ready to hand in: each is out of the log, or in it with objectives left. With `onQuest`: in progress. |
+| `any = { conds }` | At least one of these `Cond`s holds: `any = { { onQuest = { 1 } }, { onQuest = { 2 } } }` is "on either quest". |
 | `minLevel`, `maxLevel` | The character's level is in range. |
-| `zone` | You're in this zone, subzone or map: its name, or its uiMapID as text (`"1445"`). |
-| `notZone` | You're not (a trip you can skip when you're already there). |
+| `zone` | You're in this zone, subzone or map: its name, or its uiMapID as text (`"1445"`). A list: in any of them. |
+| `notZone` | You're not (a trip you can skip when you're already there). A list: in none of them. |
 | `hasItem` | This item is in the bags. With `hasCount`, at least that many. |
-| `noItem` | This item isn't in the bags. |
+| `noItem` | This item isn't in the bags. With `maxCount`, at most that many of it. |
+| `knows = { ids }` | You know every listed spell (spell IDs). Your pet's spells count. |
+| `notKnows = { ids }` | You know none of them (a train step you can skip). |
+| `money = { min, max }` | The copper you carry is in range (both ends count, either can be left out): `{ min = 1500 }` is at least 15 silver. |
+| `gear = { slot, dps, armor, quality }` | The item in that slot is weaker: each stat you give is below its value (DPS rounded to 0.1, quality 0 poor to 4 epic, 7 heirloom). An empty slot counts as weaker. Slots: 1 head, 5 chest, 7 legs, 9 wrists, 16 main hand, 17 off hand, 18 ranged. |
+| `skill = { id or name, min, max }` | Your rank in a skill is in range (not learned is 0). With neither `min` nor `max`: learned. `id` is the skill line (129 First Aid, 185 Cooking, 762 Riding); `name` is as the Skills tab shows it, but a collapsed header there hides it, so prefer `id`. |
 | `hearth = "Town"` | The hearthstone is the way to Town now: it's bound there, and it's ready (or a shaman's Astral Recall is), back sooner than the other way would get you there, or just used. `""` means wherever it's bound. |
 | `notHearth = "Town"` | It isn't: take the other way. |
 | `boundAt` | Your hearthstone is set at this town or inn, as `GetBindLocation()` names it (any case). |
@@ -260,6 +270,9 @@ Common uses:
 - A hand-in of a quest that may not be done yet: `onlyIf = { ready = { 12350 } }`.
 - A catch-up step for a quest the player may have: `onlyIf = { onQuest = { 12350 } }`.
 - A step that needs an item: `onlyIf = { hasItem = 4567, hasCount = 5 }`. Never write "press Done if you don't have X".
+- A train step: `{ kind = "do", spell = 8921, ... }` finishes once you know the spell. A step for a spell you may know already: `onlyIf = { notKnows = { 8921 } }`.
+- A vendor upgrade: `onlyIf = { money = { min = 10000 }, gear = { slot = 16, dps = 12.5 } }` shows only when you can afford it and your weapon is worse.
+- A grind that should end with XP to spare: `level = 23, levelXP = 4500`.
 - A trip both ways, hearth or fly: two neighbouring steps, one with `hearth = "Town"` and one with `notHearth = "Town"`, naming the same town. Exactly one applies, so the player never reads "hearth, or else fly". Bound elsewhere, the other way shows. Give the hearth step `useItem = 6948` (the card's button) and the spot it lands on:
 
   ```lua
