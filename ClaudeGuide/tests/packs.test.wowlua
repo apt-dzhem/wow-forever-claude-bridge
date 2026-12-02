@@ -37,10 +37,14 @@ local function saidSince(from: number): string[]
     return out
 end
 
--- the menu's visible row whose label contains `text`
+-- the shown row whose label contains `text`, in any open panel of the menu
 local function row(text: string): any
-    for _, it in ipairs(G.ClaudeGuideFrame.menu.items) do
-        if it:IsShown() and string.find(it.label:GetText() ?? "", text, 1, true) then return it end
+    for _, p in ipairs(G.ClaudeGuideFrame.menu.panels) do
+        if p:IsShown() then
+            for _, it in ipairs(p.rows) do
+                if it:IsShown() and string.find(it.label:GetText() ?? "", text, 1, true) then return it end
+            end
+        end
     end
     return nil
 end
