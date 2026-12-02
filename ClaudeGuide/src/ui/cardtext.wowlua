@@ -68,11 +68,12 @@ local function partsReal(s: Step): number
 end
 
 -- The card's effort line for step `s`: a step with parts counts the XP of the hand-ins and accepts
--- still to do there. Its time per kill: the step's own rate once it has some kills, else yours
--- (killtime.seconds, nil until it has enough kills).
+-- still to do there. Its time per kill: yours for the estimate before its first kill
+-- (killtime.seconds, nil until it has enough kills), then only the step's own rate (killtime.stepRate,
+-- nil for its first few kills): yours would read as the step's "s/kill".
 export function stepEffort(s: Step, killed: number?): string?
     local secs = seconds()
-    if killed and killed > 0 then secs = stepRate(s) ?? secs end
+    if killed and killed > 0 then secs = stepRate(s) end
     if secs and secs < 1 then secs = nil end       -- kills dying together: no rate to tell
     local _, _, xp = partsLeft(s)
     if xp == nil then return effortText(s, killed, secs) end

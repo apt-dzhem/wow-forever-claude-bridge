@@ -130,6 +130,8 @@ local function tenths(n: number): string
     return string.format("%.1f", n)
 end
 
+local added: (log: string[], line: string, dropped: string[]) -> ()
+
 -- One kill: the message, its mob and XP, and the step it counted for (nil: none).
 export function onKill(msg: string, mob: string, xp: number?, s: Step?)
     local now = GetTime()
@@ -159,7 +161,9 @@ export function onKill(msg: string, mob: string, xp: number?, s: Step?)
     local log = c.killLog ?? {}
     c.killLog = log
     log[#log + 1] = line
-    while #log > LOG_MAX do table.remove(log, 1) end
+    local dropped: string[] = {}
+    while #log > LOG_MAX do dropped[#dropped + 1] = table.remove(log, 1) end
+    added(log, line, dropped)
     countKill()
 end
 
@@ -205,7 +209,8 @@ interface Parsed
 end
 local parsed: { [string[]]: Parsed } = setmetatable({}, { __mode = "k" })
 
--- a killLog read back, oldest first; read again only when a kill was added
+-- a killLog read back, oldest first; read in full only when it changed other than by a kill
+-- (onKill keeps it up to date: one kill would otherwise mean reading every line again)
 export function kills(log: string[]?): Kill[]
     if not log or #log == 0 then return {} end
     local hit = parsed[log]
@@ -217,6 +222,24 @@ export function kills(log: string[]?): Kill[]
     end
     parsed[log] = { n = #log, last = log[#log], rows = rows }
     return rows
+end
+
+-- Kill `line` was added to `log` and the `dropped` lines left its head: the rows read back follow,
+-- when they were up to date before.
+function added(log: string[], line: string, dropped: string[])
+    local hit = parsed[log]
+    if not hit then return end
+    local before = log[#log - 1] ?? dropped[#dropped]
+    if hit.n ~= #log - 1 + #dropped or hit.last ~= before then
+        parsed[log] = nil
+        return
+    end
+    for _, old in ipairs(dropped) do
+        if parseKill(old) then table.remove(hit.rows, 1) end   -- a line that read as a row is the first row
+    end
+    local k = parseKill(line)
+    if k then hit.rows[#hit.rows + 1] = k end
+    hit.n, hit.last = #log, line
 end
 
 export function median(list: number[]): number?
@@ -265,7 +288,8 @@ export function stepRate(s: Step): number?
     return median(list)
 end
 
--- The figures of a killLog (between times `from` and `to` when given), for the pace panel.
+-- The figures of a killLog (only the kills logged at a time `within` says, when given), for the
+-- pace panel.
 export interface KillStats
     kills: number               -- kills logged
     p: number                   -- the party size with the most usable kills
@@ -276,12 +300,12 @@ export interface KillStats
     rested: number
 end
 
-export function stats(log: string[]?, from: number?, to: number?): KillStats
+export function stats(log: string[]?, within: ((t: number) -> boolean)?): KillStats
     local out: KillStats = { kills = 0, p = 1, n = 0, xp = 0, rested = 0 }
     local bySize: { [number]: number[] } = {}
     local fights: number[] = {}
     for _, k in ipairs(kills(log)) do
-        if (not from or k.t >= (from :: number)) and (not to or k.t <= (to :: number)) then
+        if not within or within(k.t) then
             out.kills += 1
             out.xp += k.xp
             out.rested += k.rested

@@ -7,7 +7,7 @@ import guides from "/guides/index"
 import type Guide from "/types"
 import db, char, charKey from "/db"
 import * as app from "/app"
-import parseKill, seconds, stepHash, hashKey, LOG_MAX from "/killtime"
+import parseKill, kills, seconds, stepHash, hashKey, LOG_MAX from "/killtime"
 import type Kill from "/killtime"
 import stepKey, progress from "/progress"
 import record, minutes from "/pace"
@@ -128,13 +128,23 @@ local function logsKills()
     expect(mock.errors()).toEqual({})
 end
 
-@test("the log keeps the last kills only")
+@test("the log keeps the last kills only, and reads back the same after each kill")
 local function bounded()
     seed(LOG_MAX, 20, 1)
-    kill("Boar", 300)
     local log = char().killLog ?? {}
+    log[1] = "not a kill"                       -- a line it can't read
+    expect(#kills(log)).toBe(LOG_MAX - 1)
+    kill("Boar", 300)
     expect(#log).toBe(LOG_MAX)
     expect(string.find(log[#log], ",300,0,", 1, true) ~= nil).toBe(true)
+    local rows = kills(log)
+    expect(#rows).toBe(LOG_MAX)                 -- the unreadable line went first
+    expect(rows[LOG_MAX].xp).toBe(300)
+    kill("Boar", 280)
+    expect(kills(log) == rows).toBe(true)       -- the kill was added to what was read, not read again
+    expect(#rows).toBe(LOG_MAX)
+    expect(rows[1].t).toBe((parseKill(log[1]) :: Kill).t)
+    expect(rows[LOG_MAX].xp).toBe(280)
 end
 
 @test("a step's hash is its key's: h = (h * 31 + byte) mod 2^24, six hex digits")
@@ -146,7 +156,7 @@ local function hashes()
     expect(stepHash(s)).toBe(hashKey(stepKey(s)))
 end
 
-@test("the step log keeps each step's key and its kills, so a guide edit doesn't lose them")
+@test("the step log keeps each step's key, hashed, and its kills, so a guide edit doesn't lose them")
 local function keyedLog()
     w.onQuest[9401] = true
     local g = open(boarGuide("kt-keyed"))
@@ -155,12 +165,12 @@ local function keyedLog()
     kill("Boar", 300)
     app.step(1)                                 -- done with the boars
     local entry = (progress(g).log ?? {})[1]
-    expect(entry.k).toBe(stepKey(boars))
+    expect(entry.k).toBe(stepHash(boars))         -- its key's hash, as the kill log names steps
     expect(entry.n).toBe(2)
     -- an update puts a new step first: index 1 is another step now, the entry still names the boars
     table.insert(g.steps :: any, 1, { kind = "do", text = "Buy food" })
-    expect(stepKey((g.steps :: any)[1])).never.toBe(entry.k)
-    expect(entry.k).toBe(stepKey((g.steps :: any)[2]))
+    expect(stepHash((g.steps :: any)[1])).never.toBe(entry.k)
+    expect(entry.k).toBe(stepHash((g.steps :: any)[2]))
 end
 
 @test("the live figure: the median gap of the latest kills that counted for a step, outdoors, from 100 of them")
@@ -191,10 +201,13 @@ local function onTheCard()
     expect(effortText({ kills = 12, xp = 1450 }, nil, 20)).toBe("~12 kills (~4 min) · 1450 XP")
     mock.advanceTime(400)
     kill("Boar", 300)
-    for _ = 1, 3 do
+    for _ = 1, 2 do
         mock.advanceTime(21)
         kill("Boar", 300)
     end
+    expect(effort()).toBe("|cffffffff3|r/12 kills")            -- too few for its own rate: not yours either
+    mock.advanceTime(21)
+    kill("Boar", 300)
     expect(effort()).toBe("|cffffffff4|r/12 kills · 21 s/kill")
     mock.screenshot("kill card", G.ClaudeGuideFrame)
 end
@@ -219,16 +232,20 @@ local function paceKills()
     local t0 = ms[1].t
     gp.minutes = {}
     for i = 1, 30 do gp.minutes[i] = `{t0 + i * 60},1200,0,0,C,60,4` end
-    gp.last = t0 + 30 * 60
+    gp.minutes[31] = `{t0 + 2400},0,0,0,I,60,0`   -- back on the guide after another one
+    gp.minutes[32] = `{t0 + 2460},0,0,0,I,60,0`
+    gp.last = t0 + 2460
     seed(120, 15, 2, t0 + 45)                   -- inside the guide's minutes
     local log = char().killLog ?? {}
+    log[#log + 1] = `{t0 + 2000},15,,,,1,400,0,9999:1,,abcdef`   -- in between: another guide's
+    log[#log + 1] = `{t0 + 2410},15,,,,1,400,0,9999:1,,abcdef`   -- the guide's again
     log[#log + 1] = `{t0 + 4000},15,,,,1,400,0,9999:1,,abcdef`   -- after it: another guide's
     if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
     mock.slash("/cg pace")
     mock.waitFrames(2)
     local p = G.ClaudeGuidePacePanel
     local text = p.kills:GetText() ?? ""
-    expect(text).toContain("Kills 120")
+    expect(text).toContain("Kills 121")
     expect(text).toContain("15 s per kill|r (duo, outdoors, 120 timed)")
     expect(text).toContain("fight 13 s")
     expect(text).toContain("rested 25% of kill XP")
@@ -241,7 +258,7 @@ local function paceKills()
         end
     end
     expect(p.name:GetText()).toContain("every guide")
-    expect(p.kills:GetText()).toContain("Kills 121")
+    expect(p.kills:GetText()).toContain("Kills 123")
     mock.slash("/cg pace")
     expect(mock.errors()).toEqual({})
 end

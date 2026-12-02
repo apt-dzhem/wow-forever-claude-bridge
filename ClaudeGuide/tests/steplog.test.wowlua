@@ -506,3 +506,29 @@ local function handinWalk()
     expect(shown()).toBe(0)
     table.remove(guides)
 end
+
+@test("a click on the card of a hand-in the guide passed makes it the main one; its Skip takes it away")
+local function handinFocus()
+    table.insert(guides, { id = "test-near-focus", title = "Test near focus", steps = {
+        { kind = "accept", quest = 9201, map = 1413, x = 40, y = 40, text = "Accept A" },
+        { kind = "turnin", quest = 9202, map = 1413, x = 50.5, y = 50, text = "Turn in B" },
+        { kind = "complete", quest = 9201, obj = 1, map = 1413, x = 60, y = 60, text = "Kill boars" },
+        { kind = "do", text = "end" },
+    } })
+    w.map, w.x, w.y = 1413, 0.505, 0.5
+    w.onQuest[9201], w.onQuest[9202], w.complete[9202] = true, true, true
+    app.select("test-near-focus", true)
+    local g = app.current() :: any
+    local p = progress(g)
+    p.cur = 3
+    p.done[1], p.done[2] = true, true
+    p.log = { [2] = { how = "passed", t = 1, lvl = 10, xp = 0 } }
+    app.focus(2)                             -- its small card clicked
+    expect(effective(g)).toBe(2)
+    expect(p.cur).toBe(3)                    -- the guide keeps its place
+    app.step(1)                              -- the main card's Skip
+    expect(effective(g)).toBe(3)
+    expect(p.log[2].how).toBe("skip")
+    for _, k in ipairs(currentSteps(g)) do expect(k).never.toBe(2) end
+    table.remove(guides)
+end

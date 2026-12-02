@@ -5,6 +5,7 @@ import type Guide, Goal, Step, StepPart, Cond from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
 import applies, classFits, raceFits, knowsSpell from "/conditions"
 import HEARTHSTONE from "/hearth"
+import stepHash from "/killtime"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
@@ -210,7 +211,8 @@ export function levelLine(level: number, xp: number): string
 end
 
 -- Step `i` is behind you, ended `how` (StepLog); the first ending is the one kept, with the step's
--- key and the kills counted on it.
+-- key's hash (six hex digits: the whole text for every step of every guide would only grow the
+-- saved data) and the kills counted on it.
 export function finish(g: Guide, i: number, how: string)
     local p = progress(g)
     p.done[i] = true
@@ -219,7 +221,7 @@ export function finish(g: Guide, i: number, how: string)
         local s = (g.steps ?? {})[i]
         local n = (p.kills ?? {})[i]
         p.log[i] = { how = how, t = time(), lvl = UnitLevel("player"), xp = UnitXP("player"),
-                     k = s and stepKey(s) or nil, n = (n and n > 0) and n or nil }
+                     k = s and stepHash(s) or nil, n = (n and n > 0) and n or nil }
     end
 end
 

@@ -13,8 +13,9 @@ end
 -- "manual" (Done on a step that can't tell), "skip" (Skip on a step that could have finished by
 -- itself), "passed" (didn't apply to this character) or "jumped" (left behind when a later step's
 -- quest moved on); `t` is time(), `lvl` and `xp` the character's level and XP into it then; `k`
--- what the step was (progress.stepKey), so the entry still names its step after a guide edit moved
--- the indices, and `n` the kills counted on it (kills.wowlua).
+-- what the step was (killtime.stepHash: its progress.stepKey as six hex digits, as the kill log
+-- names steps), so the entry still names its step after a guide edit moved the indices, and `n`
+-- the kills counted on it (kills.wowlua).
 export interface StepLog
     how: string
     t: number
