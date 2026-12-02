@@ -1,0 +1,43 @@
+-- The quest log check at login: with a guide open, the quests in the log its route doesn't use
+-- again are listed once things have settled. Without a guide open, nothing is said.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import char from "/db"
+import * as welcome from "/ui/welcome"
+import fakeWorld from "./helpers"
+
+-- the quest log: a quest no guide knows
+local function fakeLog()
+    local w = fakeWorld()
+    w.onQuest[99701] = true
+    mock.fake("C_QuestLog.GetNumQuestLogEntries", function() return 1 end)
+    mock.fake("C_QuestLog.GetInfo", function(i: number): any
+        return i == 1 and { title = "Stray Quest", questID = 99701, isHeader = false } or nil
+    end)
+end
+
+local function checked(): boolean
+    for _, line in ipairs(mock.printed()) do
+        if string.find(line, "on your route ahead", 1, true) then return true end
+    end
+    return false
+end
+
+@test("at login, the quests your route doesn't use again are listed once, a few seconds in")
+local function atLogin()
+    if mock.reloads() == 0 then
+        -- the fresh install's login: no guide open, nothing checked
+        fakeLog()
+        mock.waitSeconds(7)
+        expect(checked()).toBe(false)
+        local wf = welcome.frame() :: any
+        if wf and wf:IsShown() then mock.click(wf.gotIt) end
+        char().current = "speed-1-20"
+        mock.reloadUI()
+    end
+    fakeLog()
+    expect(checked()).toBe(false)              -- not straight away: the log settles first
+    mock.waitSeconds(7)
+    local said = table.concat(mock.printed(), "\n")
+    expect(said).toContain("1 quest in your log isn't on your route ahead: |cffffd100|Haddon:ClaudeGuide:quest:99701|h[")
+end

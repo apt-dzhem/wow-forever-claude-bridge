@@ -1,0 +1,237 @@
+-- The quest log and the route: the details' ClaudeGuide line, the quest log check (/cg questlog)
+-- and the missing-prerequisite warning.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import places from "/places"
+import db, char from "/db"
+import * as app from "/app"
+import reset as resetGroups from "/guidegroup"
+import routeLine, unused, reset as resetQuestLog from "/questlog"
+import lines from "/ui/questlogline"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+local autoWas: any = nil
+
+-- QuestieDB's fields for the test quests
+local questieData: { [number]: { [string]: any } } = {}
+
+-- the quest log the client shows: a header, then quests
+local logged: number[] = {}
+
+local function fakeLog(ids: number[])
+    logged = ids
+    for _, q in ipairs(ids) do w.onQuest[q] = true end
+    mock.fake("C_QuestLog.GetNumQuestLogEntries", function() return #logged + 1 end)
+    mock.fake("C_QuestLog.GetInfo", function(i: number): any
+        if i == 1 then return { title = "The Barrens", isHeader = true, questID = 0 } end
+        local q = logged[i - 1]
+        return q and { title = `Quest {q}`, questID = q, isHeader = false } or nil
+    end)
+end
+
+-- chat lines are kept for the whole file: what was said since `mark()`
+local seenLines = 0
+
+local function mark()
+    seenLines = #mock.printed()
+end
+
+local function said(): string
+    local all = mock.printed()
+    local out: string[] = {}
+    for i = seenLines + 1, #all do out[#out + 1] = all[i] end
+    return table.concat(out, "\n")
+end
+
+local function warnings(): number
+    local n = 0
+    for _, line in ipairs(mock.printed()) do
+        if string.find(line, "which needs", 1, true) then n += 1 end
+    end
+    return n
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    char().current = nil
+    db.lean = true
+    autoWas = db.autoQuest
+    db.autoQuest = "off"
+    mock.setPlayer({ class = "HUNTER", race = "Orc", level = 40 })
+    questieData = {
+        [9705] = { requiredClasses = 4 },                         -- a hunter quest
+        [9712] = { name = "Second Part", preQuestGroup = { 9706, 9711 } },   -- 9706 in the log, 9711 taken just before
+        [9709] = { name = "Supply Run", preQuestSingle = { 9713, 9710 } },
+        [9713] = { requiredRaces = 1 },                           -- the Human version: not for an Orc
+        [9710] = { name = "Lost Supplies" },
+    }
+    G.LibQuestieDB = { Quest = { Get = function(q: number, key: string): any
+        local d = questieData[q]
+        return d and d[key]
+    end } }
+    table.insert(places, { id = "ql-camp", name = "Test Camp", kind = "hub", map = 1413, x = 52, y = 30, radius = 2 })
+    table.insert(guides, { id = "ql-a", title = "Test route 1", folder = "Test questlog", steps = {
+        { kind = "accept", quest = 9701, map = 1413, x = 52, y = 30, text = "Accept Raptor Hunt" },
+        { kind = "accept", quest = 9704, map = 1413, x = 52, y = 30, sync = true, text = "Accept the escort" },
+        { kind = "complete", quest = 9701, text = "Kill raptors" },
+        { kind = "turnin", quest = 9701, map = 1413, x = 52.1, y = 30.1, text = "Turn in Raptor Hunt" },
+        { kind = "accept", quest = 9702, map = 1413, x = 52, y = 30, text = "Accept Supplies" },
+        { kind = "do", onlyIf = { done = { 9708 } }, text = "Open the chest with the key from the old quest" },
+        { kind = "do", text = "Done here" },
+    } })
+    table.insert(guides, { id = "ql-b", title = "Test route 2", folder = "Test questlog", steps = {
+        { kind = "turnin", quest = 9702, map = 1413, x = 52, y = 30, text = "Turn in Supplies" },
+        { kind = "accept", quest = 9711, map = 1413, x = 52, y = 30, text = "Accept the first part" },
+        { kind = "accept", quest = 9712, map = 1413, x = 52, y = 30, text = "Accept the second part" },
+        { kind = "accept", quest = 9709, map = 1413, x = 52, y = 30, text = "Accept Supply Run" },
+    } })
+    table.insert(guides, { id = "ql-dng", title = "Test Dungeon", folder = "Test questlog", mode = "checklist",
+        goals = { { quest = 9707, title = "Deep Trouble" } } })
+    resetGroups()
+    resetQuestLog()
+    mark()
+end
+
+@afterEach
+local function teardown()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 3) == "ql-" then table.remove(guides, i) end
+    end
+    for i = #places, 1, -1 do
+        if places[i].id == "ql-camp" then table.remove(places, i) end
+    end
+    resetGroups()
+    G.LibQuestieDB = nil
+    db.autoQuest = autoWas
+    char().current = nil
+end
+
+-- a quest the emulated client knows, accepted from its giver (the quest log's frames need it)
+local function acceptReal(q: number, title: string)
+    local giver = mock.spawnUnit({ name = `Giver {q}`, reaction = "friendly" })
+    mock.defineQuest(q, { title = title, text = "Do it.", objective = "Do it.", giver = giver, level = 40,
+        objectives = { { text = "Thing done", required = 1 } } })
+    mock.player:target(giver)
+    mock.player:interact(giver)
+    mock.waitSeconds(0.5)
+    AcceptQuest()
+    mock.waitSeconds(0.5)
+    w.onQuest[q] = true
+end
+
+@test("the route's next step for a quest in the log: in this guide, a later one, a checklist, or none")
+local function nextStep()
+    fakeLog({ 9701, 9702, 9703, 9704, 9706, 9707 })
+    app.select("ql-a", true)
+    expect(routeLine(9701)).toBe("Step 3: complete")
+    local text, onRoute = routeLine(9702)                 -- accepted already: its hand-in in the next guide
+    expect(text).toBe("Test route 2, step 1: turn in at Test Camp")
+    expect(onRoute).toBe(true)
+    expect(routeLine(9707)).toBe("On the Test Dungeon checklist")
+    expect(routeLine(9706)).toBe("Needed first for Test route 2, step 3 (Second Part)")
+    text, onRoute = routeLine(9703)
+    expect(text).toBe("Not on your route")
+    expect(onRoute).toBe(false)
+    -- a step's onlyIf waiting on a quest uses it too
+    expect(routeLine(9708)).toBe("Step 6: Open the chest with the key from the...")
+    -- handed in: nothing ahead uses it (a moment later: clicks through the log reuse a scan)
+    w.done[9701], w.onQuest[9701] = true, false
+    mock.waitSeconds(2.5)
+    expect(routeLine(9701)).toBe("Not on your route")
+end
+
+@test("the quest log's details and its popup show the line")
+local function detailsLine()
+    acceptReal(9701, "Raptor Hunt")
+    acceptReal(9702, "Supplies")
+    acceptReal(9703, "Something Else")
+    app.select("ql-a", true)
+    G.QuestMapFrame_OpenToQuestDetails(9701)
+    local mapLine = lines()
+    expect(mapLine).never.toBeNil()
+    local m = mapLine :: any
+    expect(m).toBeVisible()
+    expect(m.line).toHaveText("Step 3: complete")
+    expect(m.label).toHaveText("ClaudeGuide")
+    expect(m:GetParent()).toBe(G.QuestMapFrame.DetailsFrame)
+    G.QuestMapFrame_ShowQuestDetails(9703)
+    expect(m.line).toHaveText("Not on your route")
+    G.QuestLogPopupDetailFrame:ShowQuest(9702)
+    local _, shownPopup = lines()
+    local p = shownPopup :: any
+    expect(p).toBeVisible()
+    expect(p.line).toHaveText("Test route 2, step 1: turn in at Test Camp")
+    -- no guide open: no line
+    char().current = nil
+    G.QuestMapFrame_ShowQuestDetails(9701)
+    expect(m).never.toBeShown()
+    expect(mock.errors()).toEqual({})
+    G.QuestLogPopupDetailFrame:Hide()
+end
+
+@test("/cg questlog lists the quests the route doesn't use again, and a click opens one; nothing is abandoned")
+local function check()
+    local abandon = mock.fake("C_QuestLog.SetAbandonQuest", function() end)
+    local opened: number[] = {}
+    mock.fake("QuestMapFrame_OpenToQuestDetails", function(q: number) opened[#opened + 1] = q end)
+    -- 9703: unused; 9704: sync; 9705: a class quest; 9706: a later quest needs it; 9707: the
+    -- folder's dungeon checklist; 9708: a later step waits on it; 9701 and 9702: on the route
+    fakeLog({ 9701, 9702, 9703, 9704, 9705, 9706, 9707, 9708 })
+    app.select("ql-a", true)
+    expect(unused()).toEqual({ 9703 })
+    mock.slash("/cg questlog")
+    local out = said()
+    expect(out).toContain("1 quest in your log isn't on your route ahead: |cffffd100|Haddon:ClaudeGuide:quest:9703|h[")
+    expect(out).toContain("abandon it there if you don't need it.")
+    -- the link opens the quest in the quest log
+    G.SetItemRef("addon:ClaudeGuide:quest:9703", "[Quest 9703]", "LeftButton", G.DEFAULT_CHAT_FRAME)
+    expect(opened).toEqual({ 9703 })
+    expect(abandon).never.toHaveBeenCalled()
+    -- all on the route: says so
+    fakeLog({ 9701, 9702 })
+    mock.slash("/cg questlog")
+    expect(said()).toContain("every quest in your log is on your route ahead.")
+    -- no steps guide open: nothing to check against
+    char().current = nil
+    mock.slash("/cg questlog")
+    expect(said()).toContain("open a guide first")
+end
+
+@test("a later accept whose prerequisite you skipped gets one chat line, once per session")
+local function missingPrereq()
+    fakeLog({ 9701, 9706 })
+    local before = warnings()
+    app.select("ql-a", true)
+    mock.waitSeconds(3.5)
+    local out = said()
+    expect(out).toContain("Test route 2, step 4 accepts |cffffd100Supply Run|r, which needs |cffffd100Lost Supplies|r first")
+    -- 9712's prerequisites: one in the log, one taken earlier on the route
+    expect(out).never.toContain("Second Part")
+    expect(warnings()).toBe(before + 1)
+    -- the guide opened again: not again this session
+    app.select("ql-b", true)
+    mock.waitSeconds(3.5)
+    expect(warnings()).toBe(before + 1)
+    -- /cg questlog lists it all the same
+    mock.slash("/cg questlog")
+    expect(warnings()).toBe(before + 2)
+end
+
+@test("a prerequisite done, in the log or for another race is no warning")
+local function prereqFine()
+    w.done[9710] = true
+    fakeLog({ 9701, 9706 })
+    app.select("ql-a", true)
+    mock.slash("/cg questlog")
+    expect(said()).never.toContain("which needs")
+    w.done[9710] = nil
+    fakeLog({ 9701, 9706, 9710 })
+    mock.slash("/cg questlog")
+    expect(said()).never.toContain("which needs")
+end
