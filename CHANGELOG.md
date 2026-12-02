@@ -2,6 +2,12 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+### ClaudeGuide
+
+- Guide packs: another addon (its TOC lists ClaudeGuide as a dependency) can add guides with `ClaudeGuideAPI.RegisterGuides(packName, guides)`. They show in the Guides menu and `/cg list` under a folder named after the pack, after ClaudeGuide's own, and keep their progress per character like any guide. A pack can't replace one of ClaudeGuide's guides or another pack's. Guides that fail a light check are skipped, with one chat line per pack. See "Guide packs" in docs/writing-guides.md.
+
 ## 0.5.0
 
 ClaudeGuide 0.5.0 and MobSpawns 0.5.0 (unchanged). RestedXP parity: steps that finish themselves, NPC automation, map pins, loops, unit alerts, nameplate marks, the route in the quest log and RestedXP's conditions; measured kill time, XP at your level and level splits.

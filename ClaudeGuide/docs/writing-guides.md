@@ -18,6 +18,7 @@ A guide is a typed table in `ClaudeGuide/src/guides/`. The compiler checks every
 - [Party quests: sync](#party-quests-sync)
 - [Dungeon checklists](#dungeon-checklists)
 - [Folders, Next guide and one-time guides](#folders-next-guide-and-one-time-guides)
+- [Guide packs](#guide-packs)
 - [Getting the facts](#getting-the-facts)
 - [Check and test](#check-and-test)
 
@@ -419,6 +420,47 @@ Include the quests that start inside, and only one faction's versions of a quest
 Give every guide a `folder` ("Dungeons/Blackrock Depths", "Levelling/Horde 1-60", "Quests", "Professions", "Reputation", "Endgame/Attunements"). The Guides menu nests folders by `/`. Inside a folder a finished steps guide goes straight on to the next unfinished steps guide in list order (checklists are passed over: they open in their dungeon), and the header's Next guide button jumps there any time. So list a folder's guides in play order in `index.wowlua`. A finished guide in a folder stays listed with a tick.
 
 `oneTime = true` suits one-off errands ("go get quest X"): once every step is done, the guide closes and drops out of the lists (in a folder it stays with a tick).
+
+## Guide packs
+
+A guide pack is a separate addon that adds guides to ClaudeGuide without changing it. Its TOC lists ClaudeGuide as a dependency, so ClaudeGuide loads first, and its files call `ClaudeGuideAPI.RegisterGuides` while they load:
+
+```toc
+## Interface: 16001
+## Title: My guide pack
+## Dependencies: ClaudeGuide
+
+MyPack.lua
+```
+
+```lua
+-- MyPack.lua
+ClaudeGuideAPI.RegisterGuides("My pack", {
+    {
+        id = "mypack-first-chain",
+        title = "My quest chain",
+        folder = "Quests",               -- listed as My pack/Quests
+        minLevel = 35, maxLevel = 45,
+        steps = {
+            { kind = "accept", quest = 12345, map = 1445, x = 35.0, y = 46.4,
+              text = "Accept |cffffd100First Quest|r from Some Npc", targets = { "Some Npc" } },
+            { kind = "turnin", quest = 12345, map = 1445, x = 35.0, y = 46.4,
+              text = "Turn in |cffffd100First Quest|r to Some Npc", targets = { "Some Npc" } },
+        },
+    },
+})
+```
+
+The guides are plain Lua tables in the format of this page. Map ids are numbers (`1445` is Dustwallow Marsh): the constants of [`src/maps.wowlua`](../src/maps.wowlua) exist only inside ClaudeGuide. No compiler checks a pack, so ClaudeGuide checks each guide lightly when it registers: a non-empty `id` of letters, digits, `-`, `_` and `.`, a `title`, and either `steps` (each a table with a known `kind` and a `text`) or, with `mode = "checklist"`, `goals` (each with a `quest` number and a `title`). Other fields are taken as they are.
+
+- Every guide of the pack goes into a top-level folder named after the pack (`My pack`, or `My pack/Quests` for a guide with `folder = "Quests"`). A `/` in the pack's name becomes `-`. So a pack's guides form their own routes (Next guide, guide groups) and never join one of ClaudeGuide's. A pack can't take the name of one of ClaudeGuide's own top-level folders.
+- Pack guides come after ClaudeGuide's own in the Guides menu and `/cg list`, in the pack's order, packs in the order they registered.
+- A pack can't replace a guide: a guide whose id is already taken (by one of ClaudeGuide's guides, another pack's, or one of their `replaces`) is skipped, and a `replaces` entry naming such an id is dropped. Inside one pack, the first guide with an id wins.
+- Progress is saved per character under the guide's id, as for every guide, so keep ids stable: a renamed guide loses its progress unless the new one lists the old id in `replaces`. A pack guide added since the last login is announced and may open by itself, like a new guide of ClaudeGuide's.
+- Registering the same pack name again replaces that pack's guides (`RegisterGuides("My pack", {})` removes them).
+- A guide that fails the check is skipped and the rest still register. A pack whose guides aren't a list, or without a name, is not loaded. Either way chat gets one line per pack per session, naming the first problems, after login.
+
+`RegisterGuides(packName, guides)` returns the number of guides added and, when something was skipped or the pack was rejected, a short text saying what. Registering after login works too: the guides show at once. `ClaudeGuideAPI.version` is `1`, and `ClaudeGuideAPI.GetPacks()` returns `{ [packName] = number of guides }` for every pack registered.
 
 ## Getting the facts
 
