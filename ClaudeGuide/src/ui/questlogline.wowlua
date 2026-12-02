@@ -1,0 +1,144 @@
+-- ClaudeGuide's line in the quest log: what the route does with the quest shown (questlog.routeLine),
+-- right of the Back button in the quest details beside the world map, and under the title of the
+-- quest details popup. Hooks only (hooksecurefunc, after Blizzard's own code has run), and frames
+-- of its own inside Blizzard's: nothing of Blizzard's is replaced or written to, so nothing gets
+-- tainted.
+-- Also: a click on one of ClaudeGuide's quest links in chat (the quest log check's) opens that
+-- quest in the quest log.
+import routeLine, routeStart from "/questlog"
+import open as openQuest from "./questlinks"
+import ACCENT from "./style"
+import onLogin from "wowlua:lifecycle"
+
+const OFF_ROUTE = { 1.0, 0.6, 0.25 }
+
+export class RouteLine extends Frame
+    label: FontString       -- "ClaudeGuide"
+    line: FontString        -- "Step 41: turn in at Marshal's Refuge"
+    onRoute: boolean = true
+
+    constructor(host: Frame)
+        super(nil, host)
+        self:SetHeight(34)
+        self:SetFrameLevel(host:GetFrameLevel() + 20)
+        self:EnableMouse(true)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.label:SetPoint("TOPLEFT", 0, 0)
+        self.label:SetText("ClaudeGuide")
+        self.label:SetTextColor(ACCENT[1], ACCENT[2], ACCENT[3])
+        self.line = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.line:SetPoint("TOPLEFT", self.label, "BOTTOMLEFT", 0, -2)
+        self.line:SetPoint("RIGHT", 0, 0)
+        self.line:SetJustifyH("LEFT")
+        self.line:SetWordWrap(true)
+        self.line:SetMaxLines(2)
+        self:SetScript("OnEnter", function() self:tip() end)
+        self:SetScript("OnLeave", function() GameTooltip:Hide() end)
+        self:Hide()
+    end
+
+    -- Shows what the route does with quest `q`; hidden without a quest or a guide open.
+    function update(q: number?)
+        local text, onRoute = nil, false
+        if q and q > 0 then text, onRoute = routeLine(q) end
+        if not text then
+            self:Hide()
+            return
+        end
+        self.onRoute = onRoute
+        self.line:SetText(text)
+        if onRoute then
+            self.line:SetTextColor(1, 1, 1)
+        else
+            self.line:SetTextColor(OFF_ROUTE[1], OFF_ROUTE[2], OFF_ROUTE[3])
+        end
+        self:Show()
+    end
+
+    function tip()
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+        GameTooltip:AddLine("ClaudeGuide", ACCENT[1], ACCENT[2], ACCENT[3])
+        GameTooltip:AddLine(self.line:GetText() ?? "", 1, 1, 1, true)
+        local from = routeStart()
+        if from then GameTooltip:AddLine(`Your route: {from}, and the rest of its folder.`, 0.8, 0.8, 0.8, true) end
+        if not self.onRoute then
+            GameTooltip:AddLine("The route never uses this quest again. Abandon it if you don't need it.", 0.8, 0.8, 0.8, true)
+        end
+        GameTooltip:AddLine("/cg questlog checks your whole quest log.", 0.6, 0.6, 0.6, true)
+        GameTooltip:Show()
+    end
+end
+
+local mapLine: RouteLine? = nil
+local popupLine: RouteLine? = nil
+
+-- the details beside the world map: right of its Back button
+local function showMapDetails(q: number)
+    local details = (_G :: any).QuestMapFrame and (_G :: any).QuestMapFrame.DetailsFrame
+    if not details then return end
+    local l = mapLine
+    if not l then
+        l = RouteLine.new(details)
+        l:SetPoint("TOPLEFT", details, "TOPLEFT", 108, -9)
+        l:SetPoint("TOPRIGHT", details, "TOPRIGHT", -14, -9)
+        mapLine = l
+    end
+    l:update(q)
+end
+
+-- the details popup: under its title, left of Show Map
+local function showPopup(popup: any, q: number?)
+    local l = popupLine
+    if not l then
+        l = RouteLine.new(popup)
+        l:SetPoint("TOPLEFT", popup, "TOPLEFT", 62, -30)
+        if popup.ShowMapButton then
+            l:SetPoint("RIGHT", popup.ShowMapButton, "LEFT", -6, 0)
+        else
+            l:SetPoint("TOPRIGHT", popup, "TOPRIGHT", -24, -30)
+        end
+        popupLine = l
+    end
+    l:update(q)
+end
+
+-- the details' line and the popup's, once made
+export function lines(): (RouteLine?, RouteLine?)
+    return mapLine, popupLine
+end
+
+-- a ClaudeGuide quest link in chat: open the quest in the quest log
+local function chatLink(_owner: any, link: string)
+    if type(link) ~= "string" then return end
+    local id = string.match(link, "^addon:ClaudeGuide:quest:(%d+)")
+    local q = id and tonumber(id)
+    if q then openQuest(q) end
+end
+
+local hooked, linked = false, false
+
+-- Hooks the quest log and chat links once they exist (at load, or at login for a client that
+-- makes them later).
+local function hook()
+    local G: any = _G
+    if not hooked and G.QuestMapFrame_ShowQuestDetails and G.QuestLogPopupDetailFrame then
+        hooked = true
+        hooksecurefunc("QuestMapFrame_ShowQuestDetails", function(q: number) showMapDetails(q) end)
+        local popup = G.QuestLogPopupDetailFrame
+        if type(popup.ShowQuest) == "function" then
+            hooksecurefunc(popup, "ShowQuest", function(self: any) showPopup(self, self.questID) end)
+        end
+    end
+    local registry = G.EventRegistry
+    if not linked and registry and registry.RegisterCallback then
+        linked = true
+        registry:RegisterCallback("SetItemRef", chatLink, "ClaudeGuideQuestLog")
+    end
+end
+
+hook()
+
+@onLogin
+local function hookLate()
+    hook()
+end

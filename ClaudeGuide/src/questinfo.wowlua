@@ -112,6 +112,13 @@ export function isDungeon(q: number?): boolean
     return q ~= nil and questKind(q).dungeon
 end
 
+-- a class quest: the client tags it so, or QuestieDB names the classes it's for
+export function isClassQuest(q: number): boolean
+    if questKind(q).suffix == "C" then return true end
+    local classes = questie(q, "requiredClasses")
+    return type(classes) == "number" and classes > 0
+end
+
 -- ---------------------------------------------------------------------------
 -- XP at your level
 -- ---------------------------------------------------------------------------
