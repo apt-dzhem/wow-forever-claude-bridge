@@ -1,9 +1,10 @@
 -- Where the player is in a guide, worked out from quest state, bags and saved progress.
 import char from "/db"
 import type Progress from "/db"
-import type Guide, Goal, Step, StepPart from "/types"
+import type Guide, Goal, Step, StepPart, Cond from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
 import applies, classFits, raceFits from "/conditions"
+import HEARTHSTONE from "/hearth"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
@@ -203,6 +204,29 @@ export function firstApplicable(g: Guide, i: number): number
     return i
 end
 
+-- A trip offered both ways (hearth.wowlua): step `i` is one of the pair, stopped applying (the
+-- hearthstone came back, or went the other way), and its partner just before it, passed earlier,
+-- applies now. Returns that partner's index.
+export function pairBack(g: Guide, i: number): number?
+    local steps = g.steps ?? {}
+    local s, prev = steps[i], steps[i - 1]
+    if not (s and prev and s.onlyIf and prev.onlyIf) then return nil end
+    local a, b = s.onlyIf :: Cond, prev.onlyIf :: Cond
+    local partners = (a.notHearth ~= nil and a.notHearth == b.hearth) or (a.hearth ~= nil and a.hearth == b.notHearth)
+    if not partners or applies(s) or not applies(prev) then return nil end
+    local p = progress(g)
+    local log = p.log and p.log[i - 1]
+    if p.done[i - 1] and not (log and log.how == "passed") then return nil end   -- really done
+    return i - 1
+end
+
+-- The step the guide is on: the first that applies from its place, or the partner of a trip offered
+-- both ways that applies again (pairBack).
+export function placeStep(g: Guide): number
+    local cur = progress(g).cur
+    return pairBack(g, cur) or firstApplicable(g, cur)
+end
+
 -- A step that only moves you somewhere (fly, zeppelin, ride): a go or fly step with nothing of its own.
 export function isTravel(s: Step): boolean
     return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil and s.targets == nil
@@ -212,11 +236,19 @@ end
 -- handed over to it whenever a located place comes after it in the same trip: a later travel
 -- spot or the stop it leads to. The last located one stays when the stop has no place of its own
 -- (the dungeon's door before a step inside), and so does a guide's final travel step.
+-- A hearth, or either step of a trip offered both ways (hearth.wowlua).
+local function hearthStep(s: Step): boolean
+    return s.useItem == HEARTHSTONE or (s.onlyIf ~= nil and (s.onlyIf.hearth ~= nil or s.onlyIf.notHearth ~= nil))
+end
+
+-- Not a hearth, nor either step of a trip offered both ways (hearth.wowlua): waiting for the
+-- hearthstone is the guide's call, Mapzeroth never waits for it.
 export function handedOver(g: Guide, i: number): boolean
     if (_G :: any).MapzerothAPI == nil then return false end
     local steps = g.steps ?? {}
     local s = steps[i]
     if not (s and isTravel(s)) then return false end
+    if hearthStep(s) then return false end
     local j = firstApplicable(g, i + 1)
     while steps[j] and isTravel(steps[j]) do
         if steps[j].map and steps[j].x and steps[j].y then return true end
@@ -237,6 +269,7 @@ local nextStopReached: (g: Guide, j: number, reached: { [number]: boolean }) -> 
 -- already, "back to the Tirisfal zeppelin tower" is skipped).
 local function travelPointless(g: Guide, i: number): boolean
     local steps = g.steps ?? {}
+    if hearthStep(steps[i]) then return false end      -- a pair's other step isn't a later leg of its trip
     local here = C_Map.GetBestMapForUnit("player")
     local own = steps[i].map
     local j = firstApplicable(g, i + 1)                -- steps that don't apply aren't on the trip

@@ -226,8 +226,8 @@ A step (or part, or goal) that doesn't apply is skipped everywhere: it's never t
 | `notZone` | You're not (a trip you can skip when you're already there). |
 | `hasItem` | This item is in the bags. With `hasCount`, at least that many. |
 | `noItem` | This item isn't in the bags. |
-| `hearth = true` | The hearthstone is the way to go now: it's ready (or a shaman's Astral Recall is), it's back sooner than the other way would get you to where it's bound, or you just used it. |
-| `hearth = false` | It isn't: take the other way. |
+| `hearth = "Town"` | The hearthstone is the way to Town now: it's bound there, and it's ready (or a shaman's Astral Recall is), back sooner than the other way would get you there, or just used. `""` means wherever it's bound. |
+| `notHearth = "Town"` | It isn't: take the other way. |
 | `boundAt` | Your hearthstone is set at this town or inn, as `GetBindLocation()` names it (any case). |
 | `notBoundAt` | It isn't (a "set your hearthstone" step you can skip). |
 
@@ -236,16 +236,17 @@ Common uses:
 - A hand-in of a quest that may not be done yet: `onlyIf = { ready = { 12350 } }`.
 - A catch-up step for a quest the player may have: `onlyIf = { onQuest = { 12350 } }`.
 - A step that needs an item: `onlyIf = { hasItem = 4567, hasCount = 5 }`. Never write "press Done if you don't have X".
-- A trip both ways, hearth or fly: two steps, one with `hearth = true` and one with `hearth = false`. Exactly one applies, so the player never reads "hearth, or else fly". Give the hearth step `useItem = 6948` (the card's button) and `boundAt`, and the spot it lands on:
+- A trip both ways, hearth or fly: two neighbouring steps, one with `hearth = "Town"` and one with `notHearth = "Town"`, naming the same town. Exactly one applies, so the player never reads "hearth, or else fly". Bound elsewhere, the other way shows. Give the hearth step `useItem = 6948` (the card's button) and the spot it lands on:
 
   ```lua
   { kind = "go", useItem = 6948, map = TANARIS, x = 52.5, y = 27.9, text = "Hearth to Gadgetzan",
-    onlyIf = { hearth = true, boundAt = "Gadgetzan" } },
+    onlyIf = { hearth = "Gadgetzan" } },
   { kind = "fly", map = DUSTWALLOW, x = 35.6, y = 31.9, text = "Fly to Gadgetzan",
-    onlyIf = { hearth = false } },
+    onlyIf = { notHearth = "Gadgetzan" } },
   ```
 
-  While the hearthstone cools down, ClaudeGuide compares the wait with the other way (Mapzeroth's travel time, else a straight ride). When waiting is quicker, the hearth step stays and its card counts down. Once you've hearthed, or when you're already at the inn, the other way's step doesn't come up.
+  While the hearthstone cools down, ClaudeGuide compares the wait with the other way (Mapzeroth's travel time, else a straight ride). When waiting is quicker, the hearth step stays and its card counts down. If the answer changes while one of the two is current (the hearthstone comes back while you ride to the flight master), the guide switches to the other one. Once you've hearthed, or when you're already at the inn, the other way's step doesn't come up. Mapzeroth never takes over these steps, because it doesn't wait for a hearthstone.
+- A plain hearth step (`useItem = 6948`, no pair) shows the cooldown on its card: wait for it when that's quicker than travelling, otherwise travel.
 - A bind step that's only needed when the hearthstone is set elsewhere: `onlyIf = { notBoundAt = "Gadgetzan" }`.
 
 `optional = true` marks a low-value step. Lean mode (on by default, `/cg lean`) skips it like a step whose conditions don't hold. A complete optional quest is still handed in when the player talks to its NPC.

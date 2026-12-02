@@ -12,7 +12,7 @@ import type Guide from "/types"
 import progress, stepDone from "/progress"
 import applies from "/conditions"
 import findGuide from "/guides/index"
-import waitText from "/hearth"
+import waiting from "/hearth"
 import event from "wowlua:events"
 import every from "wowlua:timer"
 
@@ -87,7 +87,7 @@ local function waitingForHearth(): boolean
     local g = findGuide(char().current)
     if not g or not g.steps then return false end
     local s = g.steps[progress(g).cur]
-    return s ~= nil and waitText(s) ~= nil
+    return s ~= nil and waiting(s)
 end
 
 -- what you're doing this second
@@ -125,7 +125,7 @@ local function flush()
     if m and (m.ticks > 0 or m.kill + m.quest + m.other > 0) then
         local gp = record(m.guide)
         if not gp.done then
-            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)}`
+            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)},{math.min(60, m.ticks)}`
             gp.kill += m.kill
             gp.quest += m.quest
             gp.other += m.other
@@ -250,15 +250,17 @@ export interface PaceMinute
     quest: number
     other: number
     code: string
+    secs: number                 -- seconds played in it (a minute cut short by a reload or a guide switch)
 end
 
+-- a guide's minutes, read back ("t,kill,quest,other,code[,secs]": lines saved before secs are 60 s)
 export function minutes(gp: GuidePace): PaceMinute[]
     local out: PaceMinute[] = {}
     for _, line in ipairs(gp.minutes) do
-        local t, k, q, o, code = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a)$")
+        local t, k, q, o, code, secs = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a),?(%d*)$")
         if t then
             out[#out + 1] = { t = tonumber(t) ?? 0, kill = tonumber(k) ?? 0, quest = tonumber(q) ?? 0,
-                              other = tonumber(o) ?? 0, code = code ?? "I" }
+                              other = tonumber(o) ?? 0, code = code ?? "I", secs = tonumber(secs) ?? 60 }
         end
     end
     return out
@@ -276,17 +278,25 @@ export interface PaceSummary
     down: { [string]: number }   -- downtime minutes (no XP) by activity
 end
 
+local summaries: { [GuidePace]: { n: number, s: PaceSummary } } = setmetatable({}, { __mode = "k" })
+
+-- A guide's totals; worked out again only when a minute was added. Minutes count by the seconds
+-- played in them.
 export function summary(gp: GuidePace): PaceSummary
+    local hit = summaries[gp]
+    if hit and hit.n == #gp.minutes then return hit.s end
     local s: PaceSummary = { xp = gp.kill + gp.quest + gp.other, kill = gp.kill, quest = gp.quest,
                              other = gp.other, played = 0, active = 0, xph = 0, activeXph = 0, down = {} }
     for _, m in ipairs(minutes(gp)) do
-        s.played += 1
+        local mins = m.secs / 60
+        s.played += mins
         if m.kill + m.quest + m.other > 0 then
-            s.active += 1
+            s.active += mins
         else
-            s.down[m.code] = (s.down[m.code] ?? 0) + 1
+            s.down[m.code] = (s.down[m.code] ?? 0) + mins
         end
     end
+    summaries[gp] = { n = #gp.minutes, s = s }
     if s.played > 0 then s.xph = s.xp * 60 / s.played end
     if s.active > 0 then s.activeXph = s.xp * 60 / s.active end
     return s

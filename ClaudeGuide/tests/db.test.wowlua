@@ -3,6 +3,7 @@ import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
 import db, char from "/db"
 import claim from "/legacy"
+import findGuide from "/guides/index"
 import * as app from "/app"
 import progress from "/progress"
 
@@ -27,28 +28,39 @@ local function unversioned()
     expect(mock.errors()).toEqual({})
 end
 
-@test("shared progress waits for a character whose level fits its open guide; the open guide is placed again")
+@test("shared progress goes to the first character that has been through its open guide, with its place kept")
 local function perCharacter()
     local function shared(): any
         return { current = "speed-20-35", progress = {
-            ["speed-20-35"] = { cur = 9, done = { true }, via = {} },
+            ["speed-20-35"] = { cur = 9, done = { true, true }, via = {},
+                                log = { { how = "done", t = 1, lvl = 20, xp = 0 }, { how = "passed", t = 1, lvl = 20, xp = 0 } } },
             ["speed-1-20"] = { cur = 40, done = {}, via = {} },
         } }
     end
+    local g = findGuide("speed-20-35") :: any
+    local q = 0
+    for _, s in ipairs(g.steps) do
+        if s.quest then q = s.quest break end
+    end
+    local through = false
+    mock.fake("C_QuestLog.IsQuestFlaggedCompleted", function(id: number) return through and id == q end)
     db.chars = {}
     db.legacy = shared()
-    mock.setPlayer({ level = 5 })            -- an alt far below the open guide: not its progress
+    mock.setPlayer({ level = 25 })           -- the right level, but none of its quests: not its progress
     claim()
     expect(db.legacy).never.toBeNil()
     expect(char().current).toBeNil()
     expect(next(char().progress)).toBeNil()
-    db.chars = {}                            -- a character of level 25: it takes all of it
-    mock.setPlayer({ level = 25 })
+    db.chars = {}                            -- one of its quests handed in: it takes all of it
+    through = true
     claim()
     expect(db.legacy).toBeNil()
     expect(char().current).toBe("speed-20-35")
     expect(char().progress["speed-1-20"].cur).toBe(40)
-    expect(char().progress["speed-20-35"]).toBeNil()   -- placed again from its quest log
+    local p = char().progress["speed-20-35"]
+    expect(p.cur).toBe(9)                    -- its place kept
+    expect(p.done[1]).toBe(true)
+    expect(p.done[2]).toBeNil()              -- passed, maybe for another character: looked at again
     db.legacy = shared()                     -- a character with progress of its own keeps it
     claim()
     expect(db.legacy).never.toBeNil()

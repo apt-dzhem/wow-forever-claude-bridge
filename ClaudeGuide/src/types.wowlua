@@ -65,10 +65,11 @@ export interface Cond
     hasItem?: number    -- this item is in the bags
     hasCount?: number   -- with hasItem: at least this many of it (default 1)
     noItem?: number     -- this item isn't
-    hearth?: boolean    -- true: the hearthstone is the way to go now: it's ready, it's back sooner than
-                        -- the other way would get you to where it's bound (wait for it), or you just
-                        -- used it. false: it isn't, take the other way. A trip offered both ways is
-                        -- two steps, one with each (hearth.wowlua)
+    hearth?: string     -- the hearthstone is the way to this town now: it's bound there, and it's
+                        -- ready, back sooner than the other way would get you there (wait for it),
+                        -- or just used. "" = wherever it's bound (hearth.wowlua)
+    notHearth?: string  -- it isn't: the step for the other way. A trip offered both ways is two
+                        -- neighbouring steps, one with each and the same town
     boundAt?: string    -- your hearthstone is set at this town or inn (as GetBindLocation names it, any case)
     notBoundAt?: string -- it isn't (a "set your hearthstone" step you can skip)
 end

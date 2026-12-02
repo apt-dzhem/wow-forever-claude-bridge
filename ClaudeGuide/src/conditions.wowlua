@@ -5,7 +5,7 @@
 import db from "/db"
 import type Cond from "/types"
 import questDone, onQuest, questComplete, itemCount from "/quest"
-import takeHearth, boundAt from "/hearth"
+import hearthWay, boundAt from "/hearth"
 
 -- Anything that can be limited this way: a Step or a Goal.
 export interface Gated
@@ -68,9 +68,11 @@ export function holds(c: Cond): boolean
     if c.notZone and inZone(c.notZone) then return false end
     if c.boundAt and not boundAt(c.boundAt) then return false end
     if c.notBoundAt and boundAt(c.notBoundAt) then return false end
-    if c.hearth ~= nil and takeHearth() ~= c.hearth then return false end
-    return each(c.onQuest, onQuest) and each(c.done, questDone) and each(c.notDone, notDone)
-        and each(c.ready, ready)
+    if not (each(c.onQuest, onQuest) and each(c.done, questDone) and each(c.notDone, notDone)
+        and each(c.ready, ready)) then return false end
+    if c.hearth and not hearthWay(c.hearth) then return false end       -- last: the dearest
+    if c.notHearth and hearthWay(c.notHearth) then return false end
+    return true
 end
 
 -- the character's class token ("DRUID", "PRIEST", ...)

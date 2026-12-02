@@ -83,6 +83,8 @@ local lastAuto = ""
 export function autoRoute(g: Guide?, idx: number?)
     if not (g and idx and available()) then return end
     if IsInInstance() then return end
+    local s = (g.steps ?? {})[idx]
+    if s and s.useItem == 6948 then return end        -- a hearth: the card says when (Mapzeroth never waits for it)
     local dest = destination(g, idx)
     if not dest then return end
     local here = C_Map.GetBestMapForUnit("player")

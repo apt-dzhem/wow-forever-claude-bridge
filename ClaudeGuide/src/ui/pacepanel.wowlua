@@ -351,7 +351,7 @@ export class PacePanel extends Frame
             return s.xp > 0 and `{math.floor(n * 100 / s.xp + 0.5)}%` or "0%"
         end
         self.totals:SetText(`|cffffd100{s.xp} XP|r in {duration(s.played)}: |cffffd100{perHour(s.xph)}|r overall, `
-            .. `{perHour(s.activeXph)} in the {s.active} minutes with XP.\n`
+            .. `{perHour(s.activeXph)} in the {math.floor(s.active + 0.5)} minutes with XP.\n`
             .. `{hex(XP_COLORS.kill)}kills {pct(s.kill)}|r · {hex(XP_COLORS.quest)}quests {pct(s.quest)}|r · `
             .. `{hex(XP_COLORS.other)}other {pct(s.other)}|r`)
         local parts: string[] = {}
@@ -359,7 +359,7 @@ export class PacePanel extends Frame
             local n = s.down[code]
             if n then
                 local c = ACTIVITY_COLORS[code]
-                parts[#parts + 1] = `{hex(c)}{ACTIVITIES[code]} {n} min|r`
+                parts[#parts + 1] = `{hex(c)}{ACTIVITIES[code]} {duration(n)}|r`
             end
         end
         self.downtime:SetText(#parts > 0 and `Downtime (minutes without XP): {table.concat(parts, " · ")}` or "No downtime.")

@@ -126,7 +126,7 @@ export class StepList extends ScrollFrame
     -- A row for each listed step of `g` (`shown`), the `active` ones (the window's cards; step
     -- `ei` without them) highlighted and step `ei` scrolled into view (the guide's place,
     -- `curSlot`, when it isn't listed). Returns the list's height.
-    function show(g: Guide, shown: number[], ei: number, curSlot: number, active: { [number]: boolean }?): number
+    function show(g: Guide, shown: number[], ei: number, curSlot: number, active: { [number]: boolean }?, maxH: number?): number
         local steps = g.steps ?? {}
         local log = progress(g).log ?? {}
         local slot = curSlot
@@ -140,7 +140,8 @@ export class StepList extends ScrollFrame
         local total = #shown
         for k = total + 1, #self.rows do self.rows[k]:Hide() end
         self.child:SetHeight(total * ROW_H)
-        local listH = math.min(LIST_H, total * ROW_H)  -- short guides get a short list
+        -- short guides get a short list, and the list shrinks (to 3 rows at least) to stay on screen
+        local listH = math.min(LIST_H, total * ROW_H, math.max(3 * ROW_H, maxH ?? LIST_H))
         self:SetHeight(listH)
         -- keep the highlighted step in view
         local top = (slot - 1) * ROW_H
