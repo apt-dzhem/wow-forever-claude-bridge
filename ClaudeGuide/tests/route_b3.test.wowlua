@@ -1,0 +1,198 @@
+-- ForeverRoute band B3 (levels 22-32): every Horde class enters at the band's contract state (level
+-- 22 in Orgrimmar, Egg Hunt in the log) and plays the solo guides, then the dungeon variant's, from
+-- the first step to the last; it sees its own class steps and no other class's, and each folder
+-- chains its guides (the dungeon checklists stay out of the chain).
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide, Step from "/types"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import applies, guideFits from "/conditions"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: boolean } = {}
+
+-- the band's guides of one folder, in list order (prefix "route-b3-" or "route-d-b3-")
+local function route(prefix: string, steps: boolean): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        if string.sub(g.id, 1, #prefix) == prefix and ((g.mode ~= "checklist") == steps) then
+            table.insert(out, g)
+        end
+    end
+    return out
+end
+
+local function player(class: string, level: number, race: string?)
+    mock.setPlayer({ class = class, level = level, race = race ?? "Orc" })
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells = {}
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
+end
+
+-- the contract's entry: Egg Hunt (from the Barrens band) in the log
+local function enter()
+    w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
+    spells = {}
+    char().progress = {}
+    w.onQuest[868] = true
+end
+
+-- what doing a step changes in the world: quests taken, finished and handed in, items, spells
+local function doStep(s: Step)
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            if p.kind == "accept" then
+                if not w.done[p.quest] then w.onQuest[p.quest] = true end
+            else
+                w.done[p.quest], w.onQuest[p.quest] = true, nil
+            end
+        end
+    end
+    local q = s.quest
+    if q then
+        if s.kind == "accept" then
+            if not w.done[q] then w.onQuest[q] = true end
+        elseif s.kind == "turnin" then
+            w.done[q], w.onQuest[q] = true, nil
+        elseif s.kind == "complete" or s.kind == "do" then
+            w.complete[q] = true
+        end
+    end
+    if s.item then w.bags[s.item] = s.count ?? 1 end
+    if s.spell then spells[s.spell] = true end
+end
+
+-- plays the guide from its first step to the end: the texts of the steps it showed
+local function play(g: Guide): string[]
+    app.select(g.id, true)
+    local seen: string[] = {}
+    local steps = g.steps ?? {}
+    local guard = 0
+    while progress(g).cur <= #steps and guard < 600 do
+        guard += 1
+        local i = progress(g).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(g).cur > i).toBe(true)
+    end
+    expect(progress(g).cur).toBe(#steps + 1)
+    return seen
+end
+
+local function has(list: string[], text: string): boolean
+    for _, t in ipairs(list) do
+        if string.find(t, text, 1, true) then return true end
+    end
+    return false
+end
+
+-- one class step of each class in the band (training texts), and the classes with a trainer at 32
+-- in the Undercity
+local CLASS_STEPS: { [string]: string[] } = {
+    WARRIOR = { "Train Execute and your other level-24", "Train Execute and your other level-32" },
+    PALADIN = { "Train Hammer of Justice", "Train Frost Resistance Aura" },
+    HUNTER = { "Train Beast Lore", "Hunters: restock arrows" },
+    ROGUE = { "Train Detect Traps", "Train Eviscerate" },
+    PRIEST = { "Train Mana Burn", "Train Abolish Disease" },
+    SHAMAN = { "Train Frost Resistance Totem" },
+    MAGE = { "Train Counterspell", "Train Fire Ward" },
+    WARLOCK = { "Train Drain Mana", "Train Shadow Ward" },
+    DRUID = { "Train Rake", "Fly to Thunder Bluff" },
+}
+local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
+
+local function playBand(prefix: string, class: string): string[]
+    enter()
+    local all: string[] = {}
+    for _, g in ipairs(route(prefix, true)) do
+        player(class, g.maxLevel ?? 60, RACE[class])
+        for _, t in ipairs(play(g)) do table.insert(all, t) end
+    end
+    return all
+end
+
+@test("the band's solo and dungeon guides are routes in their folders, for every Horde race, by level")
+local function shape()
+    local solo, dng = route("route-b3-", true), route("route-d-b3-", true)
+    expect(#solo).toBe(3)
+    expect(#dng).toBe(3)
+    for _, set in ipairs({ solo, dng }) do
+        for k, g in ipairs(set) do
+            expect(g.races).toBeNil()
+            expect(g.minLevel ~= nil and g.maxLevel ~= nil).toBe(true)
+            if k > 1 then expect(g.minLevel).toBe(set[k - 1].maxLevel) end
+        end
+        expect(set[1].minLevel).toBe(22)
+        expect(set[#set].maxLevel).toBe(32)
+    end
+    for _, g in ipairs(solo) do expect(g.folder).toBe("Levelling/Horde 1-60") end
+    for _, g in ipairs(dng) do expect(g.folder).toBe("Levelling/Horde 1-60 (dungeons)") end
+    for _, race in ipairs({ "Orc", "Troll", "Tauren", "Scourge", "Skyborne" }) do
+        player("WARRIOR", 22, race)
+        expect(guideFits(solo[1])).toBe(true)
+        expect(guideFits(dng[1])).toBe(true)
+    end
+end
+
+@test("every class plays the solo band from the contract's entry with its own class steps only")
+local function everyClassSolo()
+    for class, own in pairs(CLASS_STEPS) do
+        local all = playBand("route-b3-", class)
+        for _, t in ipairs(own) do
+            expect(has(all, t)).toBe(true)
+        end
+        for other, theirs in pairs(CLASS_STEPS) do
+            if other ~= class then expect(has(all, theirs[1])).toBe(false) end
+        end
+        expect(has(all, "Egg Hunt")).toBe(true)
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("every class plays the dungeon variant, with the Shadowfang Keep and City of Dalaran runs")
+local function everyClassDungeon()
+    for class, own in pairs(CLASS_STEPS) do
+        local all = playBand("route-d-b3-", class)
+        for _, t in ipairs(own) do
+            expect(has(all, t)).toBe(true)
+        end
+        for other, theirs in pairs(CLASS_STEPS) do
+            if other ~= class then expect(has(all, theirs[1])).toBe(false) end
+        end
+        expect(has(all, "Run Shadowfang Keep")).toBe(true)
+        expect(has(all, "Run the City of Dalaran")).toBe(true)
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("each folder chains the band's guides; the dungeon checklists open in their dungeons")
+local function chain()
+    player("MAGE", 22)
+    for _, prefix in ipairs({ "route-b3-", "route-d-b3-" }) do
+        local r = route(prefix, true)
+        for k = 1, #r - 1 do
+            expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+        end
+    end
+    local lists = route("route-d-b3-", false)
+    expect(#lists).toBe(2)
+    for _, g in ipairs(lists) do
+        expect(g.autoZone ~= nil).toBe(true)
+        expect(#(g.goals ?? {}) > 0).toBe(true)
+    end
+end

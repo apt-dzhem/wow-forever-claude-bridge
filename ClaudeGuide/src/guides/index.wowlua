@@ -26,6 +26,14 @@ import guide as onyxiaAttune from "./onyxia_attune"
 import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
 
+import guide as routeB3Barrens from "./route_b3_22_25_barrens"
+import guide as routeB3Needles from "./route_b3_25_26_needles"
+import guide as routeB3Hillsbrad from "./route_b3_26_32_hillsbrad"
+import guide as routeDB3Barrens from "./route_d_b3_22_25_barrens"
+import guide as routeDB3Needles from "./route_d_b3_25_26_needles"
+import guide as routeDB3Hillsbrad from "./route_d_b3_26_32_hillsbrad"
+import guide as routeDB3Sfk from "./route_d_b3_sfk"
+import guide as routeDB3Dalaran from "./route_d_b3_dalaran"
 export const guides: Guide[] = {
     rotAndRegret,
     maraudon,
@@ -51,6 +59,14 @@ export const guides: Guide[] = {
     scholoPrep,
     scholoChains,
     palaCharger,
+    routeB3Barrens,
+    routeB3Needles,
+    routeB3Hillsbrad,
+    routeDB3Barrens,
+    routeDB3Needles,
+    routeDB3Hillsbrad,
+    routeDB3Sfk,
+    routeDB3Dalaran,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).

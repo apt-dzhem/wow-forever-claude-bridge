@@ -1,0 +1,29 @@
+import HILLSBRAD, UNDERCITY from "/maps"
+import type Guide from "/types"
+
+-- ForeverRoute band B3 (dungeon variant): the City of Dalaran (WoW Forever, levels 28-35) quests
+-- the route brings. Opens by itself inside.
+export const guide: Guide = {
+    id = "route-d-b3-dalaran",
+    title = "City of Dalaran (route quests)",
+    folder = "Levelling/Horde 1-60 (dungeons)",
+    mode = "checklist",
+    autoZone = "City of Dalaran",
+    goals = {
+        { quest = 96987, title = "Opportunistic Education", startsInside = true, turninInside = true,
+          tip = "Rexxie Copperclutch waits near the sewer entrance. The Founding of Dalaran is a book inside the city.",
+          pickup = "Rexxie Copperclutch, inside", turnin = "Rexxie Copperclutch, inside",
+          reminders = {
+              { on = "unit", name = "Rexxie Copperclutch", missing = true, text = "Take Opportunistic Education from Rexxie Copperclutch." },
+              { on = "unit", name = "Rexxie Copperclutch", onlyReady = true, text = "Hand in Opportunistic Education to Rexxie Copperclutch." },
+          } },
+        { quest = 96986, title = "The Grave Knight",
+          tip = "Kill Atrexis the Grave Knight.",
+          pickup = "Melisara, Tarren Mill", turnin = "Melisara, Tarren Mill",
+          map = HILLSBRAD, x = 62.63, y = 20.65, tmap = HILLSBRAD, tx = 62.63, ty = 20.65 },
+        { quest = 96988, title = "Source of Power",
+          tip = "Loot 6 Cracked Sentry Cores from the Fragmented Sentries and the Unstable Sentinel.",
+          pickup = "Doctor Martin Felben, the Undercity", turnin = "Doctor Martin Felben, the Undercity",
+          map = UNDERCITY, x = 46.61, y = 74.09, tmap = UNDERCITY, tx = 46.61, ty = 74.09 },
+    },
+}
