@@ -84,9 +84,19 @@ When the step on the card is at a HUB (a place the route keeps coming back to fo
 
 ### Pace
 
-ClaudeGuide records your pace: every minute you play with a guide open, the XP it brought (kills, quests, other such as exploration) and what you mostly did. A minute without XP is downtime, marked by what you were doing instead: a flight, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. When a guide is finished, its pace is locked as history.
+ClaudeGuide records your pace: every minute you play with a guide open, the XP it brought (kills, quests, other such as exploration) and what you mostly did. A minute without XP is downtime, marked by what you were doing instead: a flight, waiting for the hearthstone, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. When a guide is finished, its pace is locked as history.
 
-The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On the left is every character on your account with every guide it played, its XP per hour and how long it took. On the right is the chosen guide: its totals, its XP per hour overall and over the minutes with XP, its downtime by activity, and its timeline, a row per hour with a bar per minute. Hover a minute for its details. The header's "~42 min left" is the rest of the open guide at your pace.
+The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On the left is every character on your account with every guide it played, its XP per hour and how long it took. On the right is the chosen guide: its totals, its XP per hour overall and over the minutes with XP, its downtime by activity, and its timeline, a row per hour with a bar per minute. Hover a minute for its details. The header's "~42 min left" is the rest of the open guide at your pace. The panel's title row shows your hearthstone: ready, or how long until it's back, and where it's bound (the stopwatch's tooltip says the same).
+
+### Hearthstone
+
+A guide can offer a trip both ways: hearth, or fly (or ride) there. Exactly one of the two steps shows, and ClaudeGuide picks the quicker one:
+
+- The hearthstone is ready (a shaman's Astral Recall counts too): hearth.
+- It's cooling down, but it's back sooner than the other way would get you to where it's bound: wait for it. The card counts down ("Hearthstone back in 3:40 (the other way takes ~11 min)") and tells you to kill what's around meanwhile, so the wait still brings XP. The other way is priced by [Mapzeroth](#companion-addons) when it's installed (flights, boats, zeppelins), else as a straight ride.
+- It's back later than that: the step for the other way shows instead.
+
+Once you've hearthed, the step for the other way never comes up after you land. A hearth step can also be limited to where your hearthstone is bound, so a guide never sends you to the wrong inn. ClaudeGuide remembers the spot you bound at for each character.
 
 ### Buyables
 
