@@ -47,7 +47,8 @@ export function effortText(e: Effort, killed: number?, secs: number?, real: numb
     if e.xp then
         local xp = math.floor(e.xp + 0.5)
         local now = real ?? realXP(e.quest, xp)
-        parts[#parts + 1] = now ~= xp and `{xp} XP ({now} now)` or `{xp} XP`
+        -- only when it's really less or more (the level penalty), not for a few % of XP bonus
+        parts[#parts + 1] = math.abs(now - xp) > xp * 0.05 and `{xp} XP ({now} now)` or `{xp} XP`
     end
     if e.drop then
         local at = `@{string.format("%g", e.drop)}%`
