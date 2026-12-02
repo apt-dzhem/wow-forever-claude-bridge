@@ -2,7 +2,7 @@
 -- step to the last, sees its own class steps and no other class's, and the folder chains the guides.
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
-import guides from "/guides/index"
+import guides, findGuide from "/guides/index"
 import type Guide, Step from "/types"
 import char from "/db"
 import * as app from "/app"
@@ -151,4 +151,19 @@ local function chain()
     for _, g in ipairs(r) do
         expect(guideFits(g)).toBe(false)
     end
+end
+
+@test("a character who had the old Valanaar guide (10-13) open is moved to the new 10-12 guide")
+local function replacedValanaar()
+    player("HUNTER", 11)
+    expect((findGuide("route-skyborne-10-13") :: Guide).id).toBe("route-skyborne-10-12")
+    char().current = "route-skyborne-10-13"
+    local saved = { cur = 5, done = { true, true, true, true }, via = {} }
+    char().progress["route-skyborne-10-13"] = saved :: any
+    local g = app.current()
+    expect(char().progress["route-skyborne-10-12"]).toBe(saved :: any)     -- its place goes with it
+    expect(char().progress["route-skyborne-10-13"]).toBeNil()
+    expect(g and g.id).toBe("route-skyborne-10-12")
+    expect(char().current).toBe("route-skyborne-10-12")
+    expect(mock.errors()).toEqual({})
 end
