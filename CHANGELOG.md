@@ -2,9 +2,11 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
-## Unreleased
+## 0.5.0
 
-### ClaudeGuide
+ClaudeGuide 0.5.0 and MobSpawns 0.5.0 (unchanged). RestedXP parity: steps that finish themselves, NPC automation, map pins, loops, unit alerts, nameplate marks, the route in the quest log and RestedXP's conditions; measured kill time, XP at your level and level splits.
+
+### ClaudeGuide 0.5.0
 
 - Quest log: the quest you open in the quest log shows which step of your route uses it next ("Step 41: turn in at Marshal's Refuge"), or "Not on your route". At login and with `/cg questlog`, chat lists the quests in your log the route never uses again, as links that open them. Nothing is abandoned for you. A later step that accepts a quest whose prerequisite you skipped (QuestieDB) gets one chat line.
 - Hand-ins close by: a quest in your log that's complete gets a card when you're within 150 yards of where the guide hands it in, also when the guide passed that hand-in earlier (the quest wasn't done yet then). Skip takes the card away.
@@ -55,6 +57,10 @@ ClaudeGuide 0.4.0 and MobSpawns 0.4.0 (unchanged). Several current steps at once
 - Upgrading keeps your place: the character that takes the progress saved before 0.4 (the first one that has been through the guide it had open) keeps its step, its Done and Skip marks and its log. A guide taken over by another (`replaces`) keeps your progress and pace too.
 - On Forever a character is keyed by its full name (first name and surname), not the first name alone.
 - Races on steps, parts, goals and guides; classes on guides (a class branch of a route is only the next guide for those classes); entering a dungeon opens the checklist in the open guide's folder.
+
+### MobSpawns 0.5.0
+
+- No changes: same version as ClaudeGuide, since one zip ships both.
 
 ### MobSpawns 0.4.0
 
