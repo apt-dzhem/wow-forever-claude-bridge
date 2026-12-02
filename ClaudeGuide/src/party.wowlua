@@ -17,6 +17,8 @@ import isChecklist, stepText, listed from "/progress"
 import effective, target, pinLink, caveTarget from "/nav"
 import onQuest, objectives, itemCount, itemName, questDone, questComplete, questTitle from "/quest"
 import isSync from "/sync"
+import classFits, raceFits from "/conditions"
+import type Gated from "/conditions"
 import stepHash from "/killtime"
 import render from "/ui/window"
 import event from "wowlua:events"
@@ -337,27 +339,51 @@ local function heard(prefix: string, text: string, _channel: string, sender: str
     render()
 end
 
+-- The step list's numbers of a guide's steps, worked out at most once a second: the partner line
+-- asks on every redraw, for every member.
+local numbers: { g: Guide?, at: number, num: number[] } = { at = -100, num = {} }
+
 -- step `i` of `g` as the step list numbers it
 local function listNumber(g: Guide, i: number): number
-    local n = 0
-    for j = 1, math.min(i, #(g.steps ?? {})) do
-        if listed(g, j) then n += 1 end
+    if numbers.g ~= g or GetTime() - numbers.at >= 1 then
+        local num: number[] = {}
+        local n = 0
+        for j = 1, #(g.steps ?? {}) do
+            if listed(g, j) then n += 1 end
+            num[j] = math.max(n, 1)
+        end
+        numbers.g, numbers.at, numbers.num = g, GetTime(), num
     end
-    return math.max(n, 1)
+    return numbers.num[math.min(i, #numbers.num)] ?? 1
+end
+
+-- a guide's steps by their key's hash (killtime.stepHash), worked out once per guide
+local hashed: { [Guide]: { n: number, at: { [string]: number[] } } } = setmetatable({}, { __mode = "k" })
+
+local function byHash(g: Guide): { [string]: number[] }
+    local steps = g.steps ?? {}
+    local hit = hashed[g]
+    if hit and hit.n == #steps then return hit.at end
+    local at: { [string]: number[] } = {}
+    for j, s in ipairs(steps) do
+        local h = stepHash(s)
+        local list = at[h] ?? {}
+        at[h] = list
+        list[#list + 1] = j
+    end
+    hashed[g] = { n = #steps, at = at }
+    return at
 end
 
 -- the step a member is on in your copy of the guide: the one with its key nearest its index (a guide
--- edit can move it), else its index
+-- edit can move it; the lower one of two as near), else its index
 local function locate(g: Guide, w: PeerWhere): number
-    local steps = g.steps ?? {}
     if w.hash == "" then return w.index end
-    for d = 0, #steps do
-        for _, j in ipairs({ w.index - d, w.index + d }) do
-            if steps[j] and stepHash(steps[j]) == w.hash then return j end
-        end
-        if w.index - d < 1 and w.index + d > #steps then break end
+    local best: number? = nil
+    for _, j in ipairs(byHash(g)[w.hash] ?? {}) do
+        if not best or math.abs(j - w.index) < math.abs((best :: number) - w.index) then best = j end
     end
-    return w.index
+    return best ?? w.index
 end
 
 -- Where member `name` (running ClaudeGuide) is, next to you: "step 41 (you 44) · 50.3" in the same
@@ -475,8 +501,61 @@ local function guideQuest(g: Guide, q: number): boolean
     return false
 end
 
+-- a unit's class or race token ("" when the game doesn't tell)
+local function token(v: any): string
+    return (type(v) == "string" and not issecretvalue(v)) and v or ""
+end
+
+-- Party member `unit` can take quest `q` as guide `g` has it: a step, part or goal names it that
+-- isn't for other classes or races only (a druid quest isn't pushed to a warrior).
+local function canTake(g: Guide, q: number, unit: UnitToken): boolean
+    local _, classToken = UnitClass(unit)
+    local _, raceToken = UnitRace(unit)
+    local class, race = token(classToken), token(raceToken)
+    local function fits(x: Gated): boolean
+        return (not x.classes or class == "" or classFits(x.classes :: string[], class))
+            and (not x.races or race == "" or raceFits(x.races :: string[], race))
+    end
+    local named = false
+    for _, s in ipairs(g.steps ?? {}) do
+        if s.quest == q then
+            named = true
+            if fits(s) then return true end
+        end
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.quest == q then
+                named = true
+                if fits(s) and fits(part) then return true end
+            end
+        end
+    end
+    for _, goal in ipairs(g.goals ?? {}) do
+        if goal.quest == q then
+            named = true
+            if fits(goal) then return true end
+        end
+    end
+    return not named
+end
+
+-- A member running the same guide is past every step that names quest `q`: they handed it in, or
+-- went on without it (their copy only tells about the quests in their log).
+local function pastIt(g: Guide, q: number, w: PeerWhere?): boolean
+    if not w or w.guide ~= g.id then return false end
+    local last = 0
+    for i, s in ipairs(g.steps ?? {}) do
+        if s.quest == q then last = i end
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.quest == q then last = i end
+        end
+    end
+    return last > 0 and locate(g, w) > last
+end
+
 -- members running ClaudeGuide who don't have quest `q`: not in their log, not ready, not handed in
+-- (nor past it in the guide), and who can take it
 export function lacking(q: number): number
+    local g = findGuide(char().current)
     local n = 0
     for i = 1, GetNumSubgroupMembers() do
         local unit: UnitToken = `party{i}` :: UnitToken
@@ -485,7 +564,8 @@ export function lacking(q: number): number
             local p = peers[name] and peers[name][q]
             local on = C_QuestLog.IsUnitOnQuest(unit, q)
             local has = (p ~= nil and p.state ~= "m") or issecretvalue(on) or on == true
-            if not has then n += 1 end
+                or (g ~= nil and pastIt(g, q, wheres[name]))
+            if not has and (not g or canTake(g, q, unit)) then n += 1 end
         end
     end
     return n

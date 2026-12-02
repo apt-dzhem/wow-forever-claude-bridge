@@ -259,7 +259,7 @@ Guides also mark low-value steps as optional. **Lean mode** skips them. It is on
 - **Chat icon** and `/cg share` post the current step to party chat, at most once every 10 seconds.
 - **Share icon** shares the step's quest with members who don't have it.
 - **Party ticks and crosses** on the card show who has the step's quest. Members who run ClaudeGuide too also show their progress, and where they are: their step and level next to yours, orange when you drift apart.
-- **Auto share**: a guide quest you accept is shared with the party members who run ClaudeGuide and don't have it, once per quest, a moment after you accept it. Quests the whole party has to start together (escorts, events) are never shared. `/cg autoshare` turns it off or on again.
+- **Auto share**: a guide quest you accept is shared with the party members who run ClaudeGuide and don't have it, once per quest, a moment after you accept it. A member the guide's step for it isn't for (another class or race), or who is past that quest in the same guide, doesn't count. Quests the whole party has to start together (escorts, events) are never shared. `/cg autoshare` turns it off or on again.
 - Auto quest works in an open-world party like it does solo.
 
 ## Companion addons

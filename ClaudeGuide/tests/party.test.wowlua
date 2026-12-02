@@ -585,7 +585,7 @@ end
 -- auto share
 -- ---------------------------------------------------------------------------
 
-@test("a guide quest you accept goes to members running ClaudeGuide who lack it, once; never a sync quest; /cg autoshare turns it off", { timeout = 600 })
+@test("a guide quest you accept goes to members running ClaudeGuide who lack it and can take it, once; never a sync quest; /cg autoshare turns it off", { timeout = 600 })
 local function autoShare()
     local pushed: any[] = {}
     mock.fake("QuestLogPushQuest", function(...: any) pushed[#pushed + 1] = select(1, ...) end)
@@ -601,6 +601,9 @@ local function autoShare()
         { kind = "accept", quest = 824, text = "Accept one Ally has" },
         { kind = "accept", quest = 825, text = "Accept one more" },
         { kind = "accept", quest = 826, text = "Accept the last" },
+        { kind = "accept", quest = 827, classes = { "DRUID" }, text = "Accept the druid quest" },
+        { kind = "accept", quest = 828, text = "Accept one Ally is past" },
+        { kind = "accept", quest = 829, text = "Accept one Ally is at" },
     } })
     local function accept(q: number)
         w.onQuest[q] = true
@@ -629,5 +632,12 @@ local function autoShare()
     mock.slash("/cg autoshare")
     accept(826)
     expect(pushed).toEqual({ 23, 26 })
+    accept(827)
+    expect(pushed).toEqual({ 23, 26 })        -- a druid quest: Ally is a priest
+    mock.receiveAddonMessage(PREFIX, "P1;Sparty-autoshare:000000:9:30.0", "PARTY", "Ally")
+    accept(828)
+    expect(pushed).toEqual({ 23, 26 })        -- Ally is past it in the guide: done with it
+    accept(829)
+    expect(pushed).toEqual({ 23, 26, 29 })
     expect(mock.errors()).toEqual({})
 end
