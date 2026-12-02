@@ -5,7 +5,7 @@
 import isLoaded from "/db"
 import * as app from "/app"
 import progress, isChecklist, finish from "/progress"
-import target, heading, effective, viaTarget, caveKey, checkedSpots, checkSpot from "/nav"
+import target, heading, effective, viaTarget, caveKey, checkedSpots, checkSpot, handinsNearby from "/nav"
 import * as window from "/ui/window"
 import * as arrow from "/ui/arrow"
 import * as mappins from "/ui/mappins"
@@ -133,3 +133,17 @@ export function tick()
 end
 
 every(0.05, tick)
+
+-- A hand-in close by gets its card as you walk up to its NPC and loses it as you walk away
+-- (nav.handinsNearby): nothing else redraws the window then. Their set is compared once a
+-- second, and the window redrawn only when it changed.
+local nearby = ""
+
+every(1, function()
+    if not isLoaded() or not window.isShown() then return end
+    local g = app.current()
+    local now = (g and not isChecklist(g)) and `{g.id}:{table.concat(handinsNearby(g), ",")}` or ""
+    if now == nearby then return end
+    nearby = now
+    app.render()
+end)

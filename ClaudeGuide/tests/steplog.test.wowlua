@@ -3,7 +3,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
-import char from "/db"
+import db, char from "/db"
 import * as app from "/app"
 import progress from "/progress"
 import effective, currentSteps from "/nav"
@@ -476,5 +476,33 @@ local function handinNearby()
     w.x = 0.505
     app.finishStep(2)
     expect(has(2)).toBe(false)               -- you skipped it
+    table.remove(guides)
+end
+
+@test("a hand-in card comes as you walk up to its NPC and goes as you walk away, with nothing else redrawing")
+local function handinWalk()
+    table.insert(guides, { id = "test-near-walk", title = "Test near walk", steps = {
+        { kind = "do", text = "Something first" },
+        { kind = "turnin", quest = 9961, map = 2652, x = 50, y = 50, text = "Turn in A" },
+        { kind = "do", text = "end" },
+    } })
+    db.compact = false
+    w.x = 0.9                                -- 400 yards from the hand-in
+    w.onQuest[9961], w.complete[9961] = true, true
+    app.select("test-near-walk", true)
+    local minis = _G.ClaudeGuideFrame.minis
+    local function shown(): number
+        local n = 0
+        for _, m in ipairs(minis) do if m:IsShown() then n += 1 end end
+        return n
+    end
+    mock.waitSeconds(1.5)
+    expect(shown()).toBe(0)
+    w.x = 0.5                                -- at its NPC
+    mock.waitSeconds(1.5)
+    expect(shown()).toBe(1)
+    w.x = 0.9
+    mock.waitSeconds(1.5)
+    expect(shown()).toBe(0)
     table.remove(guides)
 end
