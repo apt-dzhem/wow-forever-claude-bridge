@@ -45,6 +45,7 @@ The welcome screen opens on your first login with ClaudeGuide. It lists the [com
 | **-** / **+** | Folds the window down to the step card, or opens it again. |
 | **x** | Closes the window. |
 | **Next guide >** | Shows when the guide is in a folder with an unfinished guide after it. Jumps to that guide. |
+| "ends ~48.6" | At the end of the progress bar: the level you'll be at when the guide is done, from your XP now, the quest XP left at your level and the kill XP that comes with it at your pace. Green when the next guide of the folder starts at or below it. Orange with the next guide's level ("ends ~48.6, next guide 49") when it starts higher: keep the optional steps, or expect to grind. |
 
 ### The step card
 
@@ -59,7 +60,9 @@ The card shows the current step. When you're on several steps at once (an any-or
 | The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
 | "[49D]" before a quest | The quest's level, in its difficulty colour, and its type: `+` elite or group, `D` dungeon, `R` raid, `C` class quest. |
 | Names with a crosshair | NPC and mob names you can click: ClaudeGuide targets that NPC or mob when it's nearby and marks it with a cross. When it isn't nearby your target stays as it was. |
-| "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. On a step where you kill, your count takes the place of the estimate: "5/12 kills". |
+| "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. On a step where you kill, your count takes the place of the estimate: "5/12 kills". Once ClaudeGuide knows your kill time (after 100 kills on kill steps, per party size), the estimate gets its time: "0/12 kills (~4 min)". While you kill, the step's own time per kill shows: "5/12 kills · 21 s/kill". |
+| "3150 XP (2575 now)" | The XP the quest really pays you, when it isn't the guide's number: a quest 6 or more levels below you pays less (80% at 6 levels, down to 10% at 10), and what your turn-ins paid lately over the guide's numbers counts too (Forever's Cozy Sleeping Bag: +3%). The quest's level comes from QuestieDB or your quest log. |
+| "XP buffs: eat ..." | On a step where you kill, out of combat: eat the Well Fed food with +5% XP from kills you carry, or sleep on your Cozy Sleeping Bag (+3% XP) once you have it. At most once every 10 minutes, in chat too. The line goes once the buff is up. |
 | "Start together: wait for everyone" | An escort or event the whole party has to start at the same moment. See [Auto quest](#auto-quest). |
 | "Take: [item]" | On a hand-in: the reward the guide takes. [Auto quest](#auto-quest) picks it for you. |
 | Objective lines | The quest's objectives with live counts, and items in your bags ("Tough Tusk: 3/8"). A tick means done. Click a line to open the quest. |
@@ -75,7 +78,7 @@ The bottom row of the card shows only what the step needs:
 |------|--------------|
 | Use-item button (left) | Uses the step's quest item. It also works in combat. When the step has no item but another current step has, the button uses that one. |
 | Spell button | Casts the step's spell (Walk on Air, a teleport). It sits right of the use-item button, or in its place. It also works in combat. |
-| Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. |
+| Party ticks and crosses | Each party member: a tick when they have the step's quest, a red cross when they don't, or their progress ("Ally 3/8") when they run ClaudeGuide too. A member who runs ClaudeGuide also shows where they are: "step 41 (you 44) · 50.3" (their step in your list, and their level), or the guide they're in. It's orange when you're more than 5 steps or half a level apart, or in different guides. |
 | **Find on AH** | On a buy step while the Auction House is open: searches the item (in Auctionator when you have it). |
 
 ### Steps that tick themselves
@@ -106,7 +109,14 @@ When the step on the card is at a HUB (a place the route keeps coming back to fo
 
 ClaudeGuide records your pace: every minute you play with a guide open, the XP it brought (kills, quests, other such as exploration) and what you mostly did. A minute without XP is downtime, marked by what you were doing instead: a flight, waiting for the hearthstone, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. When a guide is finished, its pace is locked as history.
 
-The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On the left is every character on your account with every guide it played, its XP per hour and how long it took. On the right is the chosen guide: its totals, its XP per hour overall and over the minutes with XP, its downtime by activity, and its timeline, a row per hour with a bar per minute. Hover a minute for its details. The header's "~42 min left" is the rest of the open guide at your pace. The panel's title row shows your hearthstone: ready, or how long until it's back, and where it's bound (the stopwatch's tooltip says the same).
+The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On the left is every character on your account with every guide it played, its XP per hour and how long it took. On the right is the chosen guide: its totals, its XP per hour overall and over the minutes with XP, its downtime by activity, and its timeline, a row per hour with a bar per minute. Hover a minute for its details. The header's "~42 min left" is the rest of the open guide at your pace: the quest XP left at your level and the kill XP that comes with it. The panel's title row shows your hearthstone: ready, or how long until it's back, and where it's bound (the stopwatch's tooltip says the same).
+
+Under the totals:
+
+- **Kills**: how many you killed on the guide, your time per kill (the median time from one kill to the next, on kill steps outdoors, for the party size you played most), the time in the fight per kill, and the share of rested XP in your kill XP.
+- **Levels**: each level you gained on the guide and the time you played at the level before ("47 in 58 min"), next to the same level in an earlier run of the guide (yours before a reset, or another character's on your account): green when faster, red when slower. "(part)" marks a level ClaudeGuide only saw part of.
+
+Click a character's name for its kills and its levels on every guide. The time per level is counted the way Pace counts, every second the game runs, so it comes close to `/played` without asking the server for it.
 
 ### Hearthstone
 
@@ -246,7 +256,8 @@ Guides also mark low-value steps as optional. **Lean mode** skips them. It is on
 
 - **Chat icon** and `/cg share` post the current step to party chat, at most once every 10 seconds.
 - **Share icon** shares the step's quest with members who don't have it.
-- **Party ticks and crosses** on the card show who has the step's quest. Members who run ClaudeGuide too also show their progress.
+- **Party ticks and crosses** on the card show who has the step's quest. Members who run ClaudeGuide too also show their progress, and where they are: their step and level next to yours, orange when you drift apart.
+- **Auto share**: a guide quest you accept is shared with the party members who run ClaudeGuide and don't have it, once per quest, a moment after you accept it. Quests the whole party has to start together (escorts, events) are never shared. `/cg autoshare` turns it off or on again.
 - Auto quest works in an open-world party like it does solo.
 
 ## Companion addons
@@ -283,6 +294,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg lock` | Locks or unlocks the arrow. |
 | `/cg pins` | Turns the [map pins](#map-pins) off or on. |
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. Off also stops the flights, the hearthstone and the talk options. |
+| `/cg autoshare` | Turns auto share on or off: guide quests you accept go to party members who run ClaudeGuide and lack them. |
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
 | `/cg pace` | Opens or closes the [pace panel](#pace): XP per hour on every guide, for all your characters, minute by minute. |
@@ -336,7 +348,7 @@ ClaudeGuide keeps your last 20 reports in `ClaudeGuideDB`.
 
 ## Your progress and settings
 
-ClaudeGuide saves your progress and its settings in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, but each character has its own open guide and its own place in every guide: an alt starts where it is, not where your main is. The settings (window, arrow, map pins, lean mode, auto quest) are shared. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over, and puts you back where your quest log says you are.
+ClaudeGuide saves your progress and its settings in `ClaudeGuideDB` in your `WTF` folder. It is one file for your account, but each character has its own open guide and its own place in every guide: an alt starts where it is, not where your main is. Each character also keeps its last 1000 kills (for its kill time), its level-ups and what its last turn-ins paid. The settings (window, arrow, map pins, lean mode, auto quest, auto share) are shared. A guide update keeps your place. **Reset this guide's progress** in the Guides menu (or `/cg reset`) starts the open guide over, and puts you back where your quest log says you are.
 
 Progress saved before 0.4 was shared by all your characters. It goes to the first character you log in with whose level fits the guide it had open; your other characters start fresh. That character's open guide is placed again from its quest log, since another character may have moved it.
 

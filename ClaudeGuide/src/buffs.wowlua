@@ -1,0 +1,110 @@
+-- XP BUFFS: on a step that counts kills, out of combat, a reminder to eat the Well Fed food with
+-- +5% XP from kills you carry (its buff: aura WELL_FED_XP) and, once you have Forever's Cozy
+-- Sleeping Bag (quest SLEEPING_BAG_QUEST handed in), to sleep on it for +3% XP (Well-Rested: aura
+-- WELL_RESTED). Spell IDs from Wowhead's Forever database. A reminder comes at most once every GAP
+-- seconds: a chat line, and a line on the card until the buff is up or KEEP seconds have passed.
+-- When the client keeps an aura from addons (a secret answer), nothing is said about it.
+import isLoaded from "/db"
+import type Consumable from "/types"
+import consumables from "/consumables"
+import itemCount, questDone from "/quest"
+import isChecklist from "/progress"
+import effective from "/nav"
+import counting from "/kills"
+import * as app from "/app"
+import unitEvent from "wowlua:events"
+import every from "wowlua:timer"
+import print from "wowlua:log"
+
+export const WELL_FED_XP = 1243969
+export const WELL_RESTED = 429959
+export const SLEEPING_BAG_QUEST = 79976
+const GAP = 600
+const KEEP = 120
+
+-- the buff is on you: true or false, nil when the client won't say
+local function hasAura(id: number): boolean?
+    local ok, a = pcall(C_UnitAuras.GetPlayerAuraBySpellID, id)
+    if not ok or issecretvalue(a) then return nil end
+    return a ~= nil
+end
+
+-- the XP food in your bags you can eat, the highest tier first
+export function xpFood(): Consumable?
+    local lvl = UnitLevel("player")
+    local best: Consumable? = nil
+    for _, c in ipairs(consumables) do
+        if c.kind == "xpfood" and lvl >= (c.minLevel ?? 0) and itemCount(c.item) > 0 then
+            if not best or (c.minLevel ?? 0) > ((best :: Consumable).minLevel ?? 0) then best = c end
+        end
+    end
+    return best
+end
+
+-- the XP buffs you could have up and don't, as what to do
+export function missing(): string[]
+    local out: string[] = {}
+    if hasAura(WELL_FED_XP) == false then
+        local food = xpFood()
+        if food then out[#out + 1] = `eat {food.name} (+5% XP from kills)` end
+    end
+    if questDone(SLEEPING_BAG_QUEST) and hasAura(WELL_RESTED) == false then
+        out[#out + 1] = "sleep on your Cozy Sleeping Bag (+3% XP)"
+    end
+    return out
+end
+
+local function fighting(): boolean
+    if InCombatLockdown() then return true end
+    local c = UnitAffectingCombat("player")
+    return issecretvalue(c) or c == true
+end
+
+-- on a step that counts kills, alive and on the ground
+local function killing(): boolean
+    if UnitIsDeadOrGhost("player") or UnitOnTaxi("player") then return false end
+    local g = app.current()
+    if not g or isChecklist(g) then return false end
+    local s = (g.steps ?? {})[effective(g)]
+    return s ~= nil and counting(s)
+end
+
+local lastAt: number? = nil
+local shown: { text: string, at: number }? = nil
+
+-- Out of combat: the card's line goes once the buffs are up (or after KEEP seconds), and a new
+-- reminder comes when one is missing and the last was GAP seconds ago. In combat nothing changes.
+export function check()
+    if not isLoaded() or fighting() then return end
+    local list = killing() and missing() or {}
+    local now = GetTime()
+    local cur = shown
+    if cur and (#list == 0 or now - cur.at > KEEP) then
+        shown = nil
+        app.render()
+    end
+    if #list > 0 and (not lastAt or now - (lastAt :: number) >= GAP) then
+        lastAt = now
+        local text = `XP buffs: {table.concat(list, " · ")}`
+        shown = { text = text, at = now }
+        print(`{text}.`)
+        app.render()
+    end
+end
+
+-- the reminder the card shows now, if any
+export function note(): string?
+    return shown and shown.text
+end
+
+-- forget the last reminder (tests)
+export function reset()
+    lastAt, shown = nil, nil
+end
+
+every(5, check)
+
+@unitEvent("UNIT_AURA", "player")
+local function auras(_unit: UnitToken)
+    if shown then check() end
+end

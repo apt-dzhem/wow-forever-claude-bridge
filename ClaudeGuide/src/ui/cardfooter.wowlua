@@ -82,13 +82,18 @@ export class CardFooter
         local missing = 0
         if grouped then
             for _, m in ipairs(partyStatus(s)) do
-                if m.missing then
+                -- where a member running ClaudeGuide is, orange when drifting apart
+                local along = m.along and `{m.drift and "|cffff9933" or "|cff8890a0"}{m.along}|r` or nil
+                local after = along and ` · {along}` or ""
+                if not m.text then
+                    cells[#cells + 1] = `{m.name}: {along}`
+                elseif m.missing then
                     missing += 1
-                    cells[#cells + 1] = `{CROSS}|cffff6060{m.name}|r`
+                    cells[#cells + 1] = `{CROSS}|cffff6060{m.name}|r{after}`
                 elseif m.text == "has quest" then
-                    cells[#cells + 1] = `{CHECK}{m.name}`
+                    cells[#cells + 1] = `{CHECK}{m.name}{after}`
                 else
-                    cells[#cells + 1] = `{WAIT}{m.name} |cffb0b8c8{m.text}|r`
+                    cells[#cells + 1] = `{WAIT}{m.name} |cffb0b8c8{m.text}|r{after}`
                 end
             end
         end

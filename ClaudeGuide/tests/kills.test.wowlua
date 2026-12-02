@@ -30,6 +30,7 @@ end
 local function setup()
     w = fakeWorld()
     char().progress = {}
+    char().killLog = nil
     db.compact = false
     db.lean = true
 end
