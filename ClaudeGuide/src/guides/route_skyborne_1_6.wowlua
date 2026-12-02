@@ -193,8 +193,15 @@ export const guide: Guide = {
               { kind = "accept", quest = 92472, text = "Accept |cffffd100The Next Step|r" },
               { kind = "accept", quest = 96638, text = "Accept |cffffd100The Adventurer|r" },
           } },
-        { kind = "turnin", quest = 92472, map = ZEPHRAS, x = 45.67, y = 45.5, targets = { "Constable Aonda" },
-          xp = 225, text = "Turn in |cffffd100The Next Step|r to Constable Aonda",
-          note = "Follow the road south out of Thendal Grove to Shen'dar Village." },
+        { kind = "go", useItem = 6948, map = ZEPHRAS, x = 43.01, y = 43.23, onlyIf = { hearth = "Shen'dar Village" },
+          text = "Hearth to Shen'dar Village" },
+        { kind = "go", map = ZEPHRAS, x = 45.67, y = 45.5, onlyIf = { notHearth = "Shen'dar Village" },
+          text = "Walk south to Shen'dar Village", note = "Follow the road south out of Thendal Grove." },
+        { kind = "talk", map = ZEPHRAS, x = 45.67, y = 45.5, targets = { "Constable Aonda" },
+          text = "Hand in and pick up at Constable Aonda",
+          parts = {
+              { kind = "turnin", quest = 92472, xp = 225, text = "Turn in |cffffd100The Next Step|r" },
+              { kind = "accept", quest = 92514, text = "Accept |cffffd100Welcome to Shen'dar Village|r" },
+          } },
     },
 }
