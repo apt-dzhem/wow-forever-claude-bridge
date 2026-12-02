@@ -32,6 +32,11 @@ local reported: { [string]: boolean } = {}  -- packs whose problems chat has had
 local queue: string[] = {}                  -- lines from before login, said at login
 local started = false                       -- login has run: say problems at once, redraw lists
 
+-- the guide pack guide `g` came from, or nil for one of ClaudeGuide's own
+export function packOf(g: Guide): string?
+    return owner[g]
+end
+
 -- one chat line per pack per session; before login it waits for login
 local function tell(key: string, line: string)
     if reported[key] then return end

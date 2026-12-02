@@ -4,6 +4,7 @@
 -- personal: no character, realm, guild, party or chat names, since it goes to a public tracker.
 -- A report goes out as a GitHub new-issue link that fills the repository's issue form
 -- (.github/ISSUE_TEMPLATE/*.yml, each field by its id), and as the same report in Markdown.
+import packOf from "/packs"
 import db from "/db"
 import type BlockedAction, FeedbackReport from "/db"
 import type Guide, Step from "/types"
@@ -271,7 +272,12 @@ export function context(d: Draft): ContextLine[]
     add("MobSpawns", version("MobSpawns"))
     add("Client", client())
     local g = app.current()
-    if g then
+    local pack = g and packOf(g)
+    if g and pack then
+        -- a guide pack's guides aren't ClaudeGuide's to publish: the report names the pack only,
+        -- never the guide's steps (a pack can hold guides its owner may not share)
+        add("Guide", `from the guide pack "{pack}" (its steps aren't included; report them to the pack's maker)`)
+    elseif g then
         add("Guide", `{g.title} ({g.id})`)
         if isChecklist(g) then
             local done, total = guideProgress(g)

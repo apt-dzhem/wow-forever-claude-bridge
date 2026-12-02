@@ -1,6 +1,7 @@
 -- Guide packs: guides another addon adds with ClaudeGuideAPI.RegisterGuides. Every test here runs
 -- after login (a pack that registers late); tests/packs_login.test.wowlua has the usual case, a
 -- pack that registers while the addons load.
+import context as reportContext from "/report"
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
@@ -233,4 +234,18 @@ local function late()
     expect(app.current().id).toBe("lt-one")
     expect(G.ClaudeGuideFrame.title:GetText()).toBe("Late guide")
     menu:Hide()
+end
+
+@test("a feedback report about a pack's guide names the pack, never the guide's steps")
+local function feedbackRedacted()
+    api().RegisterGuides("Test pack", { guide("tp-one", "Pack guide one") })
+    app.select("tp-one", true)
+    local lines = reportContext({ kind = "guide", step = 1, title = "", text = "" })
+    local text: string[] = {}
+    for _, l in ipairs(lines) do text[#text + 1] = `{l.label}: {l.value}` end
+    local all = table.concat(text, "\n")
+    expect(all).toContain('from the guide pack "Test pack"')
+    expect(all).never.toContain("Step text")
+    expect(all).never.toContain("Pack guide one")
+    expect(all).never.toContain("tp-one")
 end
