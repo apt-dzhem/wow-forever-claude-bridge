@@ -441,6 +441,13 @@ export function toggle(show: boolean?)
     end
 end
 
+-- The guide list changed after login (a guide pack registered late): the Guides menu, if it's
+-- open, lists it again, and the window redraws.
+export function guidesChanged()
+    if win and win.menu:IsShown() then win.menu:refresh() end
+    render()
+end
+
 -- the window with its Guides menu open (the welcome screen's Pick a guide)
 export function openMenu()
     toggle(true)

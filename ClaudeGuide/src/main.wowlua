@@ -19,6 +19,7 @@ import _ from "/commands"
 import _ from "/levelup"
 import _ from "/kills"
 import _ from "/ui/questlogline"
+import _ from "/packs"
 
 -- More new guides than this at one login are an update (whole routes): announced in one line.
 const BULK = 3

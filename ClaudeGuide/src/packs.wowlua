@@ -1,0 +1,227 @@
+-- GUIDE PACKS: another addon (its TOC says `## Dependencies: ClaudeGuide`) adds guides while it loads,
+-- with ClaudeGuideAPI.RegisterGuides(packName, guides). They're appended to the guide list
+-- (guides/index) after ClaudeGuide's own, so the Guides menu, /cg list, Next guide, zone checklists
+-- and the rest see them like any other guide, and progress is kept per character by guide id as
+-- for every guide. A pack's guides sit under a top-level folder named after the pack, so they never
+-- join a route of ClaudeGuide's own (Next guide and guide groups go by the exact folder).
+-- docs/writing-guides.md § Guide packs is the pack author's side.
+import type Guide from "/types"
+import guides, findGuide from "/guides/index"
+import char from "/db"
+import reset as resetGroups from "/guidegroup"
+import guidesChanged from "/ui/window"
+import * as app from "/app"
+import onLogin from "wowlua:lifecycle"
+import print from "wowlua:log"
+
+const MAX_REASONS = 3       -- skipped guides named in the chat line; the rest are counted
+
+const KINDS: { [string]: boolean } = {
+    go = true, fly = true, talk = true, accept = true, complete = true, turnin = true, ["do"] = true,
+}
+
+-- a registered pack and its guides, as they are in the list
+interface Pack
+    name: string
+    guides: Guide[]
+end
+
+local packs: Pack[] = {}                    -- in registration order
+local owner: { [Guide]: string } = {}       -- a pack's guide -> the pack's name
+local reported: { [string]: boolean } = {}  -- packs whose problems chat has had this session
+local queue: string[] = {}                  -- lines from before login, said at login
+local started = false                       -- login has run: say problems at once, redraw lists
+
+-- one chat line per pack per session; before login it waits for login
+local function tell(key: string, line: string)
+    if reported[key] then return end
+    reported[key] = true
+    if started then
+        print(line)
+    else
+        queue[#queue + 1] = line
+    end
+end
+
+local function text(v: any): boolean
+    return type(v) == "string" and strtrim(v) ~= ""
+end
+
+local function list(v: any): boolean
+    return type(v) == "table" and #v > 0
+end
+
+-- an id saved data and party messages can carry: letters, digits, - _ . and at least one of the first two
+local function validId(id: any): boolean
+    return type(id) == "string" and string.find(id, "^[%w_%.%-]+$") ~= nil and string.find(id, "%w") ~= nil
+end
+
+-- what's wrong with guide `g` past its id and title (nil: nothing). Light: the fields the engine
+-- can't do without, nothing deeper; other fields are the pack's business.
+local function problem(g: any): string?
+    if g.folder ~= nil and type(g.folder) ~= "string" then return "its folder is not a string" end
+    if g.mode == "checklist" then
+        if not list(g.goals) then return "no goals" end
+        for i, goal in ipairs(g.goals) do
+            if type(goal) ~= "table" then return `goal {i} is not a table` end
+            if type(goal.quest) ~= "number" then return `goal {i} has no quest number` end
+            if type(goal.title) ~= "string" then return `goal {i} has no title` end
+        end
+        return nil
+    end
+    if g.mode ~= nil and g.mode ~= "steps" then return `unknown mode "{tostring(g.mode)}"` end
+    if not list(g.steps) then return "no steps" end
+    for i, s in ipairs(g.steps) do
+        if type(s) ~= "table" then return `step {i} is not a table` end
+        if type(s.kind) ~= "string" or not KINDS[s.kind] then return `step {i} has an unknown kind "{tostring(s.kind)}"` end
+        if type(s.text) ~= "string" then return `step {i} has no text` end
+    end
+    return nil
+end
+
+-- the pack's folder, with the guide's own folder (if any) under it
+local function folderOf(pack: string, folder: any): string
+    local parts: string[] = { pack }
+    if type(folder) == "string" then
+        for part in string.gmatch(folder, "[^/]+") do
+            local p = strtrim(part)
+            if p ~= "" then parts[#parts + 1] = p end
+        end
+    end
+    return table.concat(parts, "/")
+end
+
+-- takes pack `name`'s guides out of the list
+local function remove(name: string)
+    for i = #packs, 1, -1 do
+        if packs[i].name == name then table.remove(packs, i) end
+    end
+    for i = #guides, 1, -1 do
+        local g = guides[i]
+        if owner[g] == name then
+            owner[g] = nil
+            table.remove(guides, i)
+        end
+    end
+end
+
+local function reject(key: string, label: string, why: string): (number, string?)
+    tell(key, `guide pack {label} not loaded: {why}.`)
+    return 0, why
+end
+
+-- RegisterGuides: adds the valid guides of `given` as pack `rawName`; the number added, and what
+-- was wrong (nil when nothing was).
+local function register(rawName: any, given: any): (number, string?)
+    local name = ""
+    if type(rawName) == "string" then
+        name = (string.gsub(strtrim(rawName), "/", "-"))
+    end
+    if name == "" then return reject("", "without a name", "a guide pack needs a name") end
+    local label = `"{name}"`
+    if type(given) ~= "table" or (#given == 0 and next(given) ~= nil) then
+        return reject(name, label, "its guides are not a list")
+    end
+    -- what the other guides hold: their ids and the ids they took over (replaces); and the
+    -- top-level folders of ClaudeGuide's own guides, which no pack may take as its name
+    local taken: { [string]: string } = {}     -- id -> why a pack guide can't have it
+    local ownFolders: { [string]: boolean } = {}
+    for _, g in ipairs(guides) do
+        if owner[g] ~= name then
+            taken[g.id] = "another guide has this id"
+            for _, old in ipairs(g.replaces ?? {}) do taken[old] = taken[old] ?? "another guide took this id over" end
+            local top = not owner[g] and g.folder and string.match(g.folder, "^/*([^/]+)")
+            if top then ownFolders[top] = true end
+        end
+    end
+    if ownFolders[name] then return reject(name, label, "its name is a folder of ClaudeGuide's own guides") end
+    remove(name)                                -- registered again: the new guides replace the old
+    local pack: Pack = { name = name, guides = {} }
+    local ids: { [string]: boolean } = {}
+    local skipped: string[] = {}
+    local total = 0
+    for i, g in ipairs(given) do
+        total += 1
+        local why: string? = nil
+        if type(g) ~= "table" then
+            why = "not a table"
+        elseif not validId(g.id) then
+            why = "its id is missing or has characters other than letters, digits, - _ ."
+        elseif not text(g.title) then
+            why = "no title"
+        elseif ids[g.id] then
+            why = "the pack has this id twice"
+        elseif taken[g.id] then
+            why = taken[g.id]
+        else
+            why = problem(g)
+        end
+        if why then
+            local who = (type(g) == "table" and type(g.id) == "string" and g.id ~= "") and `"{g.id}"` or `#{i}`
+            skipped[#skipped + 1] = `{who}: {why}`
+        else
+            ids[g.id] = true
+            -- a copy, so the pack's table stays as it was; steps and goals are shared
+            local copy: any = {}
+            for k, v in pairs(g) do copy[k] = v end
+            copy.folder = folderOf(name, g.folder)
+            -- it can't take over another guide (or what another took over) through replaces
+            local keep: string[] = {}
+            if type(g.replaces) == "table" then
+                for _, old in ipairs(g.replaces) do
+                    if type(old) == "string" and old ~= g.id and not taken[old] then keep[#keep + 1] = old end
+                end
+            end
+            copy.replaces = #keep > 0 and keep or nil
+            local guide = copy :: Guide
+            guides[#guides + 1] = guide
+            owner[guide] = name
+            pack.guides[#pack.guides + 1] = guide
+        end
+    end
+    packs[#packs + 1] = pack
+    resetGroups()
+    if started then
+        -- after login: the open menu and window show the new list, and a guide of this pack that
+        -- was open (login found no such guide yet) gets its place worked out
+        guidesChanged()
+        local cur = findGuide(char().current)
+        if cur and owner[cur] == name then app.advance() end
+    end
+    if #skipped == 0 then return #pack.guides, nil end
+    local shown: string[] = {}
+    for i = 1, math.min(#skipped, MAX_REASONS) do shown[i] = skipped[i] end
+    local more = #skipped > MAX_REASONS and `; {#skipped - MAX_REASONS} more` or ""
+    local why = `skipped {#skipped} of {total} guides ({table.concat(shown, "; ")}{more})`
+    tell(name, `guide pack {label}: {why}.`)
+    return #pack.guides, why
+end
+
+-- RegisterGuides works called with a dot (as documented) or a colon
+local function registerGuides(a: any, b: any, c: any): (number, string?)
+    if type(a) == "table" and a.RegisterGuides == registerGuides then return register(b, c) end
+    return register(a, b)
+end
+
+-- every registered pack and how many guides it added
+local function getPacks(): { [string]: number }
+    local out: { [string]: number } = {}
+    for _, p in ipairs(packs) do out[p.name] = #p.guides end
+    return out
+end
+
+-- The API other addons call (docs/writing-guides.md § Guide packs).
+@global("ClaudeGuideAPI")
+export const api = {
+    version = 1,
+    RegisterGuides = registerGuides,
+    GetPacks = getPacks,
+}
+
+-- packs register while the addons load, before login: their problems are said now
+@onLogin
+local function flush()
+    started = true
+    for _, line in ipairs(queue) do print(line) end
+    queue = {}
+end

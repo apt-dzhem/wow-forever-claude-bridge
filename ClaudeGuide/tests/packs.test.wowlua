@@ -1,0 +1,232 @@
+-- Guide packs: guides another addon adds with ClaudeGuideAPI.RegisterGuides. Every test here runs
+-- after login (a pack that registers late); tests/packs_login.test.wowlua has the usual case, a
+-- pack that registers while the addons load.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import db, char, charKey from "/db"
+import guides, findGuide from "/guides/index"
+import tree from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local G: any = _G
+const OWN = #guides           -- ClaudeGuide's own guides
+
+local w: FakeWorld
+
+local function api(): any
+    return G.ClaudeGuideAPI
+end
+
+-- a steps guide of two steps, a quest and a Done
+local function guide(id: string, title: string?, extra: { [string]: any }?): any
+    local g: any = { id = id, title = title ?? id, steps = {
+        { kind = "accept", quest = 9801, text = "Accept the quest" },
+        { kind = "do", text = "Do it" },
+    } }
+    for k, v in pairs(extra ?? {}) do g[k] = v end
+    return g
+end
+
+-- the chat lines since `from` lines had been said
+local function saidSince(from: number): string[]
+    local out: string[] = {}
+    local all = mock.printed()
+    for i = from + 1, #all do out[#out + 1] = all[i] end
+    return out
+end
+
+-- the menu's visible row whose label contains `text`
+local function row(text: string): any
+    for _, it in ipairs(G.ClaudeGuideFrame.menu.items) do
+        if it:IsShown() and string.find(it.label:GetText() ?? "", text, 1, true) then return it end
+    end
+    return nil
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    char().current = nil
+    db.openFolders = {}
+end
+
+-- the packs' guides go again: each pack re-registered with none
+@afterEach
+local function cleanup()
+    for name in pairs(api().GetPacks()) do api().RegisterGuides(name, {}) end
+    expect(#guides).toBe(OWN)
+end
+
+@test("a pack's guides come after ClaudeGuide's own, in the pack's folder, and open like any guide")
+local function registers()
+    local given = { guide("tp-one", "Pack guide one", { folder = "Route/" }), guide("tp-two", "Pack guide two") }
+    local added, why = api().RegisterGuides("  Test pack ", given)
+    expect(added).toBe(2)
+    expect(why).toBeNil()
+    expect(api().version).toBe(1)
+    expect(api().GetPacks()["Test pack"]).toBe(2)
+    expect(#guides).toBe(OWN + 2)
+    expect(guides[OWN + 1].id).toBe("tp-one")
+    expect(guides[OWN + 2].id).toBe("tp-two")
+    expect(findGuide("tp-one")).toBe(guides[OWN + 1])
+    -- under a top-level folder named after the pack; the pack's own tables are left as they were
+    expect(guides[OWN + 1].folder).toBe("Test pack/Route")
+    expect(guides[OWN + 2].folder).toBe("Test pack")
+    expect(given[1].folder).toBe("Route/")
+    expect(given[2].folder).toBeNil()
+    local root = tree(guides)
+    local last = root.folders[#root.folders]
+    expect(last.path).toBe("Test pack")
+    expect(last.guides[1].id).toBe("tp-two")
+    expect(last.folders[1].path).toBe("Test pack/Route")
+    -- opened, it moves on with the quest log, and its progress is this character's, by id
+    app.select("tp-one", true)
+    expect(char().current).toBe("tp-one")
+    expect(G.ClaudeGuideFrame.title:GetText()).toBe("Pack guide one")
+    w.onQuest[9801] = true
+    app.advance()
+    expect(db.chars[charKey()].progress["tp-one"].cur).toBe(2)
+    -- a name with a slash is one folder
+    api().RegisterGuides("Other/pack", { guide("op-one") })
+    expect(findGuide("op-one").folder).toBe("Other-pack")
+end
+
+@test("the Guides menu and /cg list show a pack under its own folder")
+local function listed()
+    api().RegisterGuides("Test pack", { guide("tp-one", "Pack guide one") })
+    app.select("lbrs", true)
+    local menu = G.ClaudeGuideFrame.menu
+    menu:toggle()
+    expect(row("Test pack")).never.toBeNil()
+    expect(row("Pack guide one")).toBeNil()
+    mock.click(row("Test pack"))
+    expect(row("Pack guide one")).never.toBeNil()
+    mock.click(row("Pack guide one"))
+    expect(char().current).toBe("tp-one")
+    local from = #mock.printed()
+    mock.slash("/cg list")
+    local said = table.concat(saidSince(from), "\n")
+    expect(said).toContain("[Test pack]|r 0/1 done")
+    expect(said).toContain("Pack guide one|r (tp-one)")
+    mock.slash("/cg tp-one")
+    expect(char().current).toBe("tp-one")
+end
+
+@test("a pack whose guides aren't a list, or without a name, is rejected with one chat line")
+local function rejected()
+    local from = #mock.printed()
+    local added, why = api().RegisterGuides("Broken pack", "guides")
+    expect(added).toBe(0)
+    expect(why).toBe("its guides are not a list")
+    api().RegisterGuides("Broken pack", { first = guide("bp-one") })   -- a table, but not a list
+    api().RegisterGuides("Broken pack", 42)
+    local said = saidSince(from)
+    expect(#said).toBe(1)
+    expect(said[1]).toContain("guide pack \"Broken pack\" not loaded: its guides are not a list.")
+    expect(api().GetPacks()["Broken pack"]).toBeNil()
+    expect(#guides).toBe(OWN)
+    added = api().RegisterGuides("  ", { guide("np-one") })
+    expect(added).toBe(0)
+    added = api().RegisterGuides(nil, { guide("np-one") })
+    expect(added).toBe(0)
+    expect(findGuide("np-one")).toBeNil()
+    -- a pack can't be called after a folder of ClaudeGuide's own guides
+    local own = string.match(tree(guides).folders[1].path, "^[^/]+")
+    added, why = api().RegisterGuides(own, { guide("np-two") })
+    expect(added).toBe(0)
+    expect(why).toContain("a folder of ClaudeGuide's own guides")
+    expect(#saidSince(from)).toBe(3)
+end
+
+@test("a pack's invalid guides are skipped, the rest register, and one chat line names the problems")
+local function skipsInvalid()
+    local lbrs = findGuide("lbrs")
+    local from = #mock.printed()
+    local pack = {
+        guide("mx-ok", "Mixed ok"),
+        "not a guide",
+        { id = "mx-notitle", steps = { { kind = "do", text = "x" } } },
+        { id = "mx-kind", title = "Bad kind", steps = { { kind = "goto", text = "x" } } },
+        { id = "mx-chk", title = "Empty checklist", mode = "checklist", goals = {} },
+        guide("mx-ok", "Mixed ok again"),
+        guide("lbrs", "Not the real one"),
+        { id = "mx-goal", title = "Checklist", mode = "checklist", goals = { { quest = 9802, title = "Fine" } } },
+        { id = "has space", title = "Space", steps = { { kind = "do", text = "x" } } },
+    }
+    local added, why = api().RegisterGuides("Mixed pack", pack)
+    expect(added).toBe(2)
+    expect(why).toContain("skipped 7 of 9 guides (#2: not a table; \"mx-notitle\": no title; \"mx-kind\": step 1 has an unknown kind \"goto\"; 4 more)")
+    local said = saidSince(from)
+    expect(#said).toBe(1)
+    expect(said[1]).toContain("guide pack \"Mixed pack\": skipped 7 of 9 guides")
+    expect(findGuide("mx-ok").title).toBe("Mixed ok")             -- the first of a twice-used id
+    expect(findGuide("mx-goal").folder).toBe("Mixed pack")
+    expect(findGuide("lbrs")).toBe(lbrs)                          -- a built-in id stays the built-in guide
+    expect(findGuide("mx-kind")).toBeNil()
+    -- registered again with the same problems: no second line
+    api().RegisterGuides("Mixed pack", pack)
+    expect(#saidSince(from)).toBe(1)
+    expect(api().GetPacks()["Mixed pack"]).toBe(2)
+end
+
+@test("a pack can't take over another guide through its id or replaces")
+local function noTakeover()
+    table.insert(guides, OWN + 1, { id = "test-new-route", title = "New route", replaces = { "test-old-route" },
+        steps = { { kind = "do", text = "one" } } })
+    local added = api().RegisterGuides("Test pack", {
+        guide("tp-take", "Takes", { replaces = { "lbrs", "test-old-route", "test-new-route", "tp-gone" } }),
+        guide("test-old-route"),
+    })
+    expect(added).toBe(1)
+    expect(findGuide("lbrs").id).toBe("lbrs")
+    expect(findGuide("test-old-route").id).toBe("test-new-route")
+    expect(findGuide("tp-take").replaces).toEqual({ "tp-gone" })
+    expect(findGuide("tp-gone").id).toBe("tp-take")              -- its own renamed guide is fine
+    -- another pack can't have this pack's ids, nor take them over
+    local why: string? = nil
+    added, why = api().RegisterGuides("Other pack", { guide("tp-take"), guide("tp-gone"),
+        guide("op-one", "Other", { replaces = { "tp-take" } }) })
+    expect(added).toBe(1)
+    expect(why).toContain("\"tp-take\": another guide has this id; \"tp-gone\": another guide took this id over")
+    expect(findGuide("tp-take").title).toBe("Takes")
+    expect(findGuide("op-one").replaces).toBeNil()
+    table.remove(guides, OWN + 1)
+end
+
+@test("registering a pack again replaces its guides")
+local function reRegisters()
+    api().RegisterGuides("Test pack", { guide("tp-one"), guide("tp-two") })
+    api().RegisterGuides("Other pack", { guide("op-one") })
+    local added = api().RegisterGuides("Test pack", { guide("tp-three"), guide("tp-one", "One again") })
+    expect(added).toBe(2)
+    expect(findGuide("tp-two")).toBeNil()
+    expect(findGuide("tp-one").title).toBe("One again")
+    expect(#guides).toBe(OWN + 3)
+    expect(guides[OWN + 1].id).toBe("op-one")
+    expect(guides[OWN + 2].id).toBe("tp-three")
+    expect(api().GetPacks()["Test pack"]).toBe(2)
+    expect(api().GetPacks()["Other pack"]).toBe(1)
+    -- called with a colon works too
+    expect(api():RegisterGuides("Test pack", { guide("tp-four") })).toBe(1)
+    expect(findGuide("tp-three")).toBeNil()
+end
+
+@test("a pack that registers after login shows at once: the open menu lists it, its open guide comes back")
+local function late()
+    app.select("lbrs", true)
+    char().current = "lt-one"                    -- open before a reload; its pack isn't there yet
+    app.render()
+    expect(app.current()).toBeNil()
+    local menu = G.ClaudeGuideFrame.menu
+    menu:toggle()
+    expect(row("Late pack")).toBeNil()
+    local added = api().RegisterGuides("Late pack", { guide("lt-one", "Late guide") })
+    expect(added).toBe(1)
+    expect(row("Late pack")).never.toBeNil()
+    expect(app.current().id).toBe("lt-one")
+    expect(G.ClaudeGuideFrame.title:GetText()).toBe("Late guide")
+    menu:Hide()
+end

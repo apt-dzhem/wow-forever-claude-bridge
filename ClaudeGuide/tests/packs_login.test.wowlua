@@ -1,0 +1,65 @@
+-- Guide packs registered the usual way: while the addons load, before login. Login sees their
+-- guides like ClaudeGuide's own (the open guide comes back, new ones are announced), and their
+-- problems are said once login has run.
+import test, expect, config from "wowlua:test"
+import * as mock from "wowlua:mock"
+import * as app from "/app"
+import * as window from "/ui/window"
+import db, char from "/db"
+import findGuide from "/guides/index"
+
+config({ lifecycle = "manual" })
+
+local G: any = _G
+
+local function guide(id: string, title: string, extra: { [string]: any }?): any
+    local g: any = { id = id, title = title, steps = {
+        { kind = "do", text = "First" },
+        { kind = "do", text = "Second" },
+    } }
+    for k, v in pairs(extra ?? {}) do g[k] = v end
+    return g
+end
+
+-- what chat said since line `from` (chat keeps its lines over a reload)
+local function said(from: number): string
+    local all = mock.printed()
+    local out: string[] = {}
+    for i = from + 1, #all do out[#out + 1] = all[i] end
+    return table.concat(out, "\n")
+end
+
+@test("a pack registered before login: login sees its guides, then says its problems once")
+local function beforeLogin()
+    local from = #mock.printed()
+    local pack = { guide("lp-one", "Pack guide"), { id = "lp-bad", title = "No steps" } }
+    if mock.reloads() > 0 then
+        -- the pack got a new guide since: announced at login like one of ClaudeGuide's own
+        pack[#pack + 1] = guide("lp-new", "Pack later guide", { minLevel = 59, maxLevel = 60 })
+    end
+    local added = G.ClaudeGuideAPI.RegisterGuides("Load pack", pack)
+    expect(added).toBe(mock.reloads() > 0 and 2 or 1)
+    expect(findGuide("lp-one").folder).toBe("Load pack")
+    expect(said(from)).never.toContain("guide pack")          -- not before login
+    mock.login()
+    local text = said(from)
+    expect(text).toContain("guide pack \"Load pack\": skipped 1 of")
+    expect(text).toContain("\"lp-bad\": no steps")
+    local _, lines = string.gsub(text, "guide pack \"Load pack\"", "")
+    expect(lines).toBe(1)
+    if mock.reloads() == 0 then
+        -- a fresh install: the pack's guides count as seen without a word, like ClaudeGuide's own
+        expect(db.seen["lp-one"]).toBe(true)
+        app.select("lp-one", true)
+        app.step(1)
+        expect(char().progress["lp-one"].cur).toBe(2)
+        mock.reloadUI()
+    end
+    -- after the reload: the pack's guide is open again, at its place
+    expect(char().current).toBe("lp-one")
+    expect(app.current().id).toBe("lp-one")
+    expect(char().progress["lp-one"].cur).toBe(2)
+    expect(window.isShown()).toBe(true)
+    expect(text).toContain("new guide: |cffffd100Pack later guide|r (levels 59-60): /cg lp-new")
+    expect(db.seen["lp-new"]).toBe(true)
+end

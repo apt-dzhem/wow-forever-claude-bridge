@@ -1,5 +1,6 @@
 -- Every guide, in the order /cg list shows them. Add a new guide as its own file in this folder
--- and list it here; a guide id the player hasn't seen yet opens by itself after /reload.
+-- and list it here; a guide id the player hasn't seen yet opens by itself after /reload. Guide packs
+-- (other addons, packs.wowlua) append theirs to this list while they load.
 import type Guide from "/types"
 import guide as rotAndRegret from "./rot_and_regret"
 import guide as maraudon from "./maraudon"

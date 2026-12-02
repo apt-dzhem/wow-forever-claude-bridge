@@ -29,7 +29,7 @@ export function groupOf(g: Guide): GuideGroup?
     return grp
 end
 
--- forget the groups (the guide list changed: tests)
+-- forget the groups (the guide list changed: a guide pack registered, tests)
 export function reset()
     cache = {}
 end
