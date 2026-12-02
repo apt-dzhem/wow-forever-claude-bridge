@@ -1,27 +1,40 @@
 -- The step list under the cards: a row per listed step (progress.listed), the current ones
--- highlighted and the main one kept in view. Right-click marks a step skipped or to do, or reports a problem
--- with it (ui/feedback).
-import type Guide, Step from "/types"
+-- highlighted and the main one kept in view. A hub or city visit reads as a block (hubview): the
+-- place's row, then each NPC with the quests to pick up and hand in there, with the distance to the
+-- NPCs of the visit you're at; the block you're at is kept in view whole. Right-click marks a step
+-- skipped or to do, or reports a problem with it (ui/feedback).
+import type Guide, Step, StepPart from "/types"
 import * as app from "/app"
-import progress, stepDone, stepText from "/progress"
-import mapName from "/nav"
+import progress, stepDone, stepText, partDone from "/progress"
+import mapName, heading from "/nav"
 import stepQuest from "/questinfo"
-import ACCENT, DONE_ICON, LIST_W, setTex, setStepIcon, stepTip from "./style"
+import entries as listEntries, questText from "/hubview"
+import type ListEntry from "/hubview"
+import visitAt from "/hub"
+import ACCENT, DONE_ICON, KINDS, LIST_W, setTex, setStepIcon, stepTip from "./style"
 import linkQuests, enable as enableLinks, hoveredQuest, open as openLinked from "./questlinks"
 import * as feedback from "./feedback"
-import after from "wowlua:timer"
+import after, every from "wowlua:timer"
 import * as menu from "wowlua:menu"
 
 const ROW_H = 20
-const LIST_H = 200
+const LIST_H = 200          -- the list's height, unless the block of the visit you're at needs more
+const BLOCK_H = 420         -- up to this
+const HUB_COLOR = "|cff59c7ff"
+const CITY_COLOR = "|cffffc840"
+
+local rowsShown: StepRow[] = {}
 
 export class StepRow extends Button
     index: number = 0
+    kind: string = "step"       -- the ListEntry kind it shows
+    distStep: Step? = nil       -- an NPC row of the visit you're at: the step whose place it measures
     bg: Texture
     bar: Texture
     num: FontString
     icon: Texture
     text: FontString
+    right: FontString           -- an NPC's distance, a place's quests done
 
     constructor(parent: Frame)
         super(nil, parent)
@@ -40,9 +53,12 @@ export class StepRow extends Button
         self.icon = self:CreateTexture(nil, "OVERLAY")
         self.icon:SetSize(12, 12)
         self.icon:SetPoint("LEFT", self.num, "RIGHT", 6, 0)
+        self.right = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.right:SetPoint("RIGHT", -4, 0)
+        self.right:SetJustifyH("RIGHT")
         self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         self.text:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
-        self.text:SetPoint("RIGHT", -4, 0)
+        self.text:SetPoint("RIGHT", self.right, "LEFT", -4, 0)
         self.text:SetJustifyH("LEFT")
         self.text:SetWordWrap(false)
         local hl = self:CreateTexture(nil, "HIGHLIGHT")
@@ -50,13 +66,15 @@ export class StepRow extends Button
         hl:SetColorTexture(1, 1, 1, 0.06)
         enableLinks(self)
         self:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+        rowsShown[#rowsShown + 1] = self
     end
 
-    -- on a quest's name: open the quest; elsewhere: go to the step; right-click: mark it, or
-    -- report a problem with it
+    -- on a quest's name: open the quest; elsewhere: go to the step (an NPC: its first quest still
+    -- to do); right-click on a step: mark it, or report a problem with it
     @script("OnClick")
     function clicked(button: string)
         if button == "RightButton" then
+            if self.kind ~= "step" and self.kind ~= "quest" then return end
             local i = self.index
             return menu.open(self, function(m: menu.MenuBuilder)
                 m:button("Mark as skipped", function() app.markSkipped(i) end)
@@ -83,25 +101,104 @@ export class StepRow extends Button
         GameTooltip:Hide()
     end
 
-    -- shown in list slot `slot` for step `index` (travel Mapzeroth plans is left out of the list);
-    -- a done step has a tick, a skipped one is just greyed out
-    function show(s: Step, done: boolean, isCur: boolean, index: number, slot: number, skippedIt: boolean?)
-        self.index = index
+    -- an NPC row of the visit you're at: how far its NPC is
+    function distance()
+        local s = self.distStep
+        if not s then return end
+        local d = heading(s)
+        if not d then
+            self.right:SetText("")
+        elseif d < 10 then
+            self.right:SetText("|cff7fd17fhere|r")
+        else
+            self.right:SetText(`{math.floor(d)} yd`)
+        end
+    end
+
+    -- placed in list slot `slot` (its row from the top), with the left padding of `depth`
+    function place(slot: number, depth: number)
         self:ClearAllPoints()
         self:SetPoint("TOPLEFT", 0, -(slot - 1) * ROW_H)
         self:SetPoint("RIGHT", self:GetParent() :: any, "RIGHT")
-        self.num:SetText(tostring(slot))
+        self.icon:ClearAllPoints()
+        self.icon:SetPoint("LEFT", self.num, "RIGHT", 6 + depth * 10, 0)
+    end
+
+    -- shown in list slot `slot` for step `index` (travel Mapzeroth plans is left out of the list);
+    -- a done step has a tick, a skipped one is just greyed out. `num`: the number it shows (its
+    -- place among the listed steps), `depth`: inside a visit (1) or under an NPC (2), `part`: one
+    -- quest of a step with parts.
+    function show(s: Step, done: boolean, isCur: boolean, index: number, slot: number, skippedIt: boolean?,
+                  num: number?, depth: number?, part: StepPart?)
+        self.index, self.kind, self.distStep = index, part and "quest" or ((depth ?? 0) == 2 and "quest" or "step"), nil
+        self:place(slot, depth ?? 0)
+        self.num:SetText(num and tostring(num) or (part and "" or tostring(slot)))
+        self.right:SetText("")
         local skip = done and skippedIt == true
-        if done and not skip then setTex(self.icon, DONE_ICON) else setStepIcon(self.icon, s) end
+        if done and not skip then
+            setTex(self.icon, DONE_ICON)
+        elseif part then
+            setStepIcon(self.icon, { kind = part.kind, quest = part.quest, text = "" } :: any)
+        else
+            setStepIcon(self.icon, s)
+        end
         self.icon:SetDesaturated(skip)
         self.icon:SetAlpha(skip and 0.5 or 1)
-        self.text:SetText(linkQuests(stepText(s), app.current(), stepQuest(s)))
+        self.icon:Show()
+        local text: string
+        if part then
+            text = questText(part.text)
+        elseif (depth ?? 0) == 2 then
+            text = questText(stepText(s))
+        else
+            text = stepText(s)
+        end
+        self.text:SetText(linkQuests(text, app.current(), part and part.quest or stepQuest(s)))
         self.bar:SetShown(isCur)
         self.bg:SetColorTexture(1, 1, 1, isCur and 0.07 or 0)
         self.text:SetAlpha(isCur and 1 or (skip and 0.6 or (done and 0.45 or 1)))
         self:Show()
     end
+
+    -- a heading row in slot `slot`: a visit's place, or an NPC of one (`dist`: the step whose place
+    -- the distance is measured to, at the visit you're at)
+    function header(kind: string, text: string, right: string, slot: number, depth: number, index: number,
+                     icon: string?, isCur: boolean, done: boolean, dist: Step?)
+        self.index, self.kind, self.distStep = index, kind, dist
+        self:place(slot, depth)
+        self.num:SetText("")
+        if icon then
+            setTex(self.icon, icon)
+            self.icon:SetDesaturated(false)
+            self.icon:SetAlpha(1)
+            self.icon:Show()
+        else
+            self.icon:Hide()
+        end
+        if kind == "place" then
+            self.icon:ClearAllPoints()
+            self.icon:SetPoint("LEFT", self.num, "RIGHT", -12, 0)
+        end
+        self.text:SetText(text)
+        self.right:SetText(right)
+        self:distance()
+        self.bar:SetShown(isCur)
+        if kind == "place" then
+            self.bg:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.12)
+        else
+            self.bg:SetColorTexture(1, 1, 1, isCur and 0.07 or 0)
+        end
+        self.text:SetAlpha(done and 0.5 or 1)
+        self:Show()
+    end
 end
+
+-- the NPC rows' distances follow you
+every(1, function()
+    for _, r in ipairs(rowsShown) do
+        if r.distStep and r:IsVisible() then r:distance() end
+    end
+end)
 
 export class StepList extends ScrollFrame
     child: Frame
@@ -123,31 +220,112 @@ export class StepList extends ScrollFrame
         self:HookScript("OnMouseWheel", function() self.wantScroll = nil end)
     end
 
-    -- A row for each listed step of `g` (`shown`), the `active` ones (the window's cards; step
-    -- `ei` without them) highlighted and step `ei` scrolled into view (the guide's place,
-    -- `curSlot`, when it isn't listed). Returns the list's height.
+    -- A row for each listed step of `g` (`shown`), a hub or city visit as a block (hubview), the
+    -- `active` ones (the window's cards; step `ei` without them) highlighted and step `ei` (or the
+    -- block of the visit it's at) scrolled into view (the guide's place, `curSlot`, when it isn't
+    -- listed). Returns the list's height.
     function show(g: Guide, shown: number[], ei: number, curSlot: number, active: { [number]: boolean }?, maxH: number?): number
         local steps = g.steps ?? {}
         local log = progress(g).log ?? {}
-        local slot = curSlot
-        for k, i in ipairs(shown) do
-            self.rows[k] = self.rows[k] ?? StepRow.new(self.child)
-            local lg = log[i]
-            local on = active and active[i] == true or i == ei
-            self.rows[k]:show(steps[i], stepDone(g, i), on, i, k, lg ~= nil and lg.how == "skip")
-            if i == ei then slot = k end
+        local numOf: { [number]: number } = {}
+        for k, i in ipairs(shown) do numOf[i] = k end
+        local list = listEntries(g, shown)
+        local here = visitAt(g, ei)
+        local focusStep = numOf[ei] and ei or shown[curSlot]
+        local focus, blockFirst, blockLast = 1, 0, 0
+        local function isOn(i: number): boolean
+            return active and active[i] == true or i == ei
         end
-        local total = #shown
-        for k = total + 1, #self.rows do self.rows[k]:Hide() end
+        local function row(k: number): StepRow
+            local r = self.rows[k] ?? StepRow.new(self.child)
+            self.rows[k] = r
+            return r
+        end
+        local k = 0
+        local n = #list
+        local e: ListEntry
+        local idx = 1
+        while idx <= n do
+            e = list[idx]
+            k += 1
+            local i = e.step
+            local s = steps[i]
+            if e.kind == "place" then
+                local v = e.visit :: any
+                local done, total = 0, 0
+                local j = idx + 1
+                while j <= n and list[j].visit == v do
+                    local q = list[j]
+                    if q.kind == "quest" or q.kind == "step" then
+                        total += 1
+                        local d = q.part and partDone(q.part) or stepDone(g, q.step)
+                        if d then done += 1 end
+                    end
+                    j += 1
+                end
+                local city = v.place.kind == "city"
+                local badge = city and `{CITY_COLOR}CITY|r` or `{HUB_COLOR}HUB|r`
+                local right = total > 0 and `{done}/{total}` or ""
+                row(k):header("place", `{badge}  {v.place.name}`, right, k, 0, i, nil, false, total > 0 and done == total)
+                if v == here then
+                    blockFirst, blockLast = k, k + (j - idx) - 1
+                end
+            elseif e.kind == "npc" then
+                -- the NPC's quests: the rows up to the next NPC or the end of the visit
+                local j = idx + 1
+                local allDone, anyAccept, firstOpen, on = true, false, nil :: number?, false
+                while j <= n and list[j].kind == "quest" and list[j].visit == e.visit do
+                    local q = list[j]
+                    local qs = steps[q.step]
+                    local d = q.part and partDone(q.part) or stepDone(g, q.step)
+                    if not d then
+                        allDone = false
+                        firstOpen = firstOpen ?? q.step
+                        local kind = q.part and q.part.kind or qs.kind
+                        if kind == "accept" then anyAccept = true end
+                    end
+                    if q.step == ei then on = true end
+                    j += 1
+                end
+                local icon = allDone and DONE_ICON
+                    or (anyAccept and KINDS.accept.icon or KINDS.turnin.icon)
+                local dist = (e.visit == here and here ~= nil and not allDone) and steps[firstOpen ?? i] or nil
+                row(k):header("npc", `|cffffd100{e.name}|r`, "", k, 1, firstOpen ?? i, icon, on, allDone, dist)
+            else
+                local lg = log[i]
+                local depth = e.depth
+                local num: number? = numOf[i]
+                if e.kind == "quest" and not e.first then num = nil end
+                local done = e.part and partDone(e.part) or stepDone(g, i)
+                row(k):show(s, done, isOn(i), i, k, lg ~= nil and lg.how == "skip", num, depth, e.part)
+                if i == focusStep and focus == 1 then focus = k end
+            end
+            idx += 1
+        end
+        local total = k
+        for r = total + 1, #self.rows do
+            self.rows[r].distStep = nil
+            self.rows[r]:Hide()
+        end
         self.child:SetHeight(total * ROW_H)
-        -- short guides get a short list, and the list shrinks (to 3 rows at least) to stay on screen
-        local listH = math.min(LIST_H, total * ROW_H, math.max(3 * ROW_H, maxH ?? LIST_H))
+        -- short guides get a short list, the visit you're at gets room for its whole block, and the
+        -- list shrinks (to 3 rows at least) to stay on screen
+        local want = LIST_H
+        if blockLast > 0 then want = math.min(BLOCK_H, math.max(LIST_H, (blockLast - blockFirst + 2) * ROW_H)) end
+        local listH = math.min(want, total * ROW_H, math.max(3 * ROW_H, maxH ?? want))
         self:SetHeight(listH)
-        -- keep the highlighted step in view
-        local top = (slot - 1) * ROW_H
+        -- keep the visit's block (or else the highlighted step) in view
         local off = self.wantScroll ?? self:GetVerticalScroll()
-        if top < off or top > off + listH - ROW_H * 2 then
-            self:scrollTo(math.max(0, math.min(top - ROW_H * 2, total * ROW_H - listH)))
+        if blockLast > 0 then
+            local top, bottom = (blockFirst - 1) * ROW_H, blockLast * ROW_H
+            if top < off or bottom > off + listH then
+                self:scrollTo(math.max(0, math.min(top, total * ROW_H - listH)))
+            end
+        else
+            local top = (focus - 1) * ROW_H
+            if top < off or top > off + listH - ROW_H * 2 then
+                self:scrollTo(math.max(0, math.min(top - ROW_H * 2, total * ROW_H - listH)))
+            end
         end
         return listH
     end
