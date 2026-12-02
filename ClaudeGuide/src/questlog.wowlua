@@ -1,0 +1,478 @@
+-- The quest log and the route ahead, the way RestedXP ties them together:
+--   * the quest log's details say which step of the route uses the selected quest next
+--     (ui/questlogline), or that the route doesn't;
+--   * at login and with /cg questlog, the quests in your log the route never uses again are listed
+--     in chat as links that open them in the quest log. Nothing is ever abandoned for you;
+--   * a later accept step whose quest needs a prerequisite (QuestieDB's preQuestSingle and
+--     preQuestGroup) that isn't done, isn't in your log and isn't taken earlier on the route gets a
+--     chat line, once per session per quest (at login and when the open guide changes).
+-- The route is the open steps guide from its place on, then the rest of its folder's guides
+-- (guidegroup), and the dungeon checklists on it. A steps guide a dungeon's checklist took over
+-- from (zone.wowlua) is still the route. Worked out on demand, never every frame.
+import db, char from "/db"
+import type Guide, Step, StepPart, Cond from "/types"
+import findGuide, guides from "/guides/index"
+import eachAhead from "/guidegroup"
+import progress, partDone, listed, isChecklist from "/progress"
+import classFits, raceFits, guideFits from "/conditions"
+import onQuest, questDone from "/quest"
+import questie, isClassQuest, guideQuests, plainText from "/questinfo"
+import isSync from "/sync"
+import placeOf from "/hub"
+import mapName from "/nav"
+import * as app from "/app"
+import onLogin from "wowlua:lifecycle"
+import after from "wowlua:timer"
+import print from "wowlua:log"
+
+const LOGIN_WAIT = 6        -- seconds after login: the quest log and the guide's place have settled
+const OPEN_WAIT = 3         -- after the open guide changes (past a loading screen's empty log)
+const MAX_LINES = 5         -- missing-prerequisite lines per check; /cg questlog lists them all
+const SCAN_TTL = 2          -- seconds a scan is reused (clicking through the quest log)
+const TEXT_MAX = 40         -- a step's own text in a line, at most
+
+const VERBS: { [string]: string } = {
+    accept = "accept", turnin = "turn in", complete = "complete", ["do"] = "do it", talk = "talk",
+    go = "go", fly = "fly",
+}
+
+-- One way a step of the route uses a quest: it accepts, completes or hands it in (`kind` is the
+-- step's or part's kind), or its onlyIf waits on it ("needs").
+export interface Use
+    guide: Guide
+    index: number
+    step: Step
+    part?: StepPart
+    kind: string
+    quest: number
+end
+
+-- An accept ahead whose quest needs a prerequisite you don't have and the route doesn't get first.
+export interface Missing
+    use: Use
+    prereq: number
+end
+
+-- What the route ahead does with quests, worked out in one walk.
+interface Scan
+    guide: Guide                        -- the route's steps guide
+    guides: Guide[]                     -- every guide of the route: its group, and its checklists
+    first: { [number]: Use }            -- each quest's next use
+    needs: { [number]: Use }            -- a prerequisite (QuestieDB) -> the first accept ahead needing it
+    goals: { [number]: Guide }          -- a checklist goal on the route -> its checklist
+    missing: Missing[]
+end
+
+-- ---------------------------------------------------------------------------
+-- The route
+-- ---------------------------------------------------------------------------
+
+-- The steps guide whose route counts: the open one, or the one a dungeon's checklist took over from.
+export function routeGuide(): Guide?
+    local g = app.current()
+    if g and not isChecklist(g) then return g end
+    local prev = findGuide(char().zonePrev)
+    if prev and not isChecklist(prev) then return prev end
+    return nil
+end
+
+-- A step, part or goal for this character, whatever the moment: its classes and races fit, and
+-- lean mode doesn't skip it. Its onlyIf may still change before the route gets there.
+local function fits(x: { classes?: string[], races?: string[], optional?: boolean }): boolean
+    if x.optional and db.lean then return false end
+    if x.classes and not classFits(x.classes) then return false end
+    if x.races and not raceFits(x.races) then return false end
+    return true
+end
+
+-- the quests an onlyIf waits on (in the log, ready, turned in); not the ones it waits to be undone
+local function condQuests(c: Cond?, out: number[])
+    if not c then return end
+    for _, list in ipairs({ c.onQuest ?? {}, c.ready ?? {}, c.done ?? {} }) do
+        for _, q in ipairs(list) do out[#out + 1] = q end
+    end
+end
+
+-- the quests a step's (or part's) onlyIf waits on, as a set
+local function gatedOn(x: { onlyIf?: Cond }): { [number]: boolean }
+    local list: number[] = {}
+    condQuests(x.onlyIf, list)
+    local set: { [number]: boolean } = {}
+    for _, q in ipairs(list) do set[q] = true end
+    return set
+end
+
+-- Every use step `j` of guide `o` makes of a quest, for this character: its parts and its quest
+-- first, then the quests its onlyIf waits on.
+local function usesOf(o: Guide, j: number, s: Step): Use[]
+    local out: Use[] = {}
+    if not fits(s) then return out end
+    for _, p in ipairs(s.parts ?? {}) do
+        if fits(p) then out[#out + 1] = { guide = o, index = j, step = s, part = p, kind = p.kind, quest = p.quest } end
+    end
+    if s.quest then out[#out + 1] = { guide = o, index = j, step = s, kind = s.kind, quest = s.quest } end
+    local waits: number[] = {}
+    for _, p in ipairs(s.parts ?? {}) do
+        if fits(p) then condQuests(p.onlyIf, waits) end
+    end
+    condQuests(s.onlyIf, waits)
+    for _, q in ipairs(waits) do out[#out + 1] = { guide = o, index = j, step = s, kind = "needs", quest = q } end
+    return out
+end
+
+-- The use is still to come: its step isn't behind you (done, skipped or passed), and the quest
+-- isn't past it (accepted already for an accept, handed in for the rest).
+local function ahead(u: Use): boolean
+    local saved = char().progress[u.guide.id]
+    if saved and saved.done[u.index] then return false end
+    if u.part and partDone(u.part) then return false end
+    if u.kind == "needs" then return true end
+    if u.kind == "accept" then return not onQuest(u.quest) and not questDone(u.quest) end
+    return not questDone(u.quest)
+end
+
+-- ---------------------------------------------------------------------------
+-- Prerequisites (QuestieDB)
+-- ---------------------------------------------------------------------------
+
+-- bit `n` (0 = the lowest) of `mask` is set
+local function hasBit(mask: number, n: number): boolean
+    return math.floor(mask / 2 ^ n) % 2 == 1
+end
+
+-- QuestieDB's races and classes for the quest let this character take it
+local function forMe(q: number): boolean
+    local races = questie(q, "requiredRaces")
+    if type(races) == "number" and races > 0 then
+        local _, _, race = UnitRace("player")
+        if type(race) == "number" and not issecretvalue(race) and race > 0 and not hasBit(races, race - 1) then
+            return false
+        end
+    end
+    local classes = questie(q, "requiredClasses")
+    if type(classes) == "number" and classes > 0 then
+        local _, _, class = UnitClass("player")
+        if type(class) == "number" and not issecretvalue(class) and class > 0 and not hasBit(classes, class - 1) then
+            return false
+        end
+    end
+    return true
+end
+
+interface Prereqs
+    all: number[]       -- preQuestGroup: every one of these first
+    any: number[]       -- preQuestSingle: one of these first
+end
+
+local prereqCache: { [number]: Prereqs } = {}
+
+local function idList(v: any): number[]
+    local out: number[] = {}
+    if type(v) ~= "table" then return out end
+    for _, q in ipairs(v) do
+        if type(q) == "number" and q > 0 and forMe(q) then out[#out + 1] = q end
+    end
+    return out
+end
+
+-- the quest's prerequisites this character can take, from QuestieDB (none without it)
+local function prereqs(q: number): Prereqs
+    local hit = prereqCache[q]
+    if hit then return hit end
+    local made: Prereqs = { all = idList(questie(q, "preQuestGroup")), any = idList(questie(q, "preQuestSingle")) }
+    prereqCache[q] = made
+    return made
+end
+
+-- ---------------------------------------------------------------------------
+-- One walk over the route
+-- ---------------------------------------------------------------------------
+
+local last: { key: string, at: number, scan?: Scan } = { key = "", at = -100 }
+
+-- the checklists on the route: the one open, the ones in its folder, and the ones whose quests
+-- the route takes or hands in (it goes to that dungeon)
+local function checklists(g: Guide, first: { [number]: Use }): Guide[]
+    local out: Guide[] = {}
+    local open = app.current()
+    for _, o in ipairs(guides) do
+        if isChecklist(o) and guideFits(o) then
+            local on = o == open or (g.folder ~= nil and o.folder == g.folder)
+            if not on then
+                for _, goal in ipairs(o.goals ?? {}) do
+                    if first[goal.quest] then on = true end
+                end
+            end
+            if on then out[#out + 1] = o end
+        end
+    end
+    return out
+end
+
+local function walk(g: Guide): Scan
+    local sc: Scan = { guide = g, guides = {}, first = {}, needs = {}, goals = {}, missing = {} }
+    local seen: { [number]: boolean } = {}          -- quests the route gets before the step at hand
+    local inRoute: { [Guide]: boolean } = {}
+    eachAhead(g, progress(g).cur, function(o: Guide, j: number, s: Step): boolean?
+        if not inRoute[o] then
+            inRoute[o] = true
+            sc.guides[#sc.guides + 1] = o
+        end
+        local uses = usesOf(o, j, s)
+        local accepts: Use[] = {}
+        for _, u in ipairs(uses) do
+            if ahead(u) then
+                if not sc.first[u.quest] then sc.first[u.quest] = u end
+                if u.kind == "accept" then
+                    accepts[#accepts + 1] = u
+                elseif u.kind ~= "needs" then
+                    seen[u.quest] = true                -- a hand-in here: you have it by then
+                end
+            end
+        end
+        for _, u in ipairs(accepts) do
+            local pre = prereqs(u.quest)
+            local gated = gatedOn(u.step)                 -- the guide waits on it itself
+            if u.part then
+                for p in pairs(gatedOn(u.part)) do gated[p] = true end
+            end
+            local function ok(p: number): boolean
+                return questDone(p) or onQuest(p) or seen[p] == true or gated[p] == true
+            end
+            for _, p in ipairs(pre.all) do
+                if not sc.needs[p] then sc.needs[p] = u end
+                if not ok(p) then sc.missing[#sc.missing + 1] = { use = u, prereq = p } end
+            end
+            local anyOk = #pre.any == 0
+            for _, p in ipairs(pre.any) do
+                if not sc.needs[p] then sc.needs[p] = u end
+                if ok(p) then anyOk = true end
+            end
+            if not anyOk then sc.missing[#sc.missing + 1] = { use = u, prereq = pre.any[1] } end
+        end
+        for _, u in ipairs(accepts) do seen[u.quest] = true end
+        return nil
+    end)
+    for _, o in ipairs(checklists(g, sc.first)) do
+        if not inRoute[o] then
+            inRoute[o] = true
+            sc.guides[#sc.guides + 1] = o
+        end
+        for _, goal in ipairs(o.goals ?? {}) do
+            if fits(goal) and not questDone(goal.quest) and not sc.goals[goal.quest] then sc.goals[goal.quest] = o end
+        end
+    end
+    return sc
+end
+
+-- The route's scan (nil without a steps guide); `fresh`: not one from a moment ago.
+local function scan(fresh: boolean?): Scan?
+    local g = routeGuide()
+    if not g then return nil end
+    local open = app.current()
+    local key = `{g.id}:{progress(g).cur}:{open and open.id or ""}`
+    local cached = last.scan
+    if not fresh and cached and last.key == key and GetTime() - last.at < SCAN_TTL then return cached end
+    local sc = walk(g)
+    last.key, last.at, last.scan = key, GetTime(), sc
+    return sc
+end
+
+-- ---------------------------------------------------------------------------
+-- Words
+-- ---------------------------------------------------------------------------
+
+-- the step's number in its guide's list (the list counts only the steps it shows; a step that
+-- doesn't show yet gets the number it will have)
+local function stepNumber(o: Guide, j: number): number
+    local n = 1
+    for k = 1, j - 1 do
+        if listed(o, k) then n += 1 end
+    end
+    return n
+end
+
+-- "Step 41", or "Duo 53-54, step 12" in a later guide of the route; `lower`: "step 41"
+local function stepRef(sc: Scan, u: Use, lower: boolean?): string
+    local n = stepNumber(u.guide, u.index)
+    if u.guide == sc.guide then return `{lower and "step" or "Step"} {n}` end
+    return `{u.guide.title}, step {n}`
+end
+
+-- " at Marshal's Refuge" (a hub), " in Un'Goro Crater" (else its zone), or ""
+local function where(s: Step): string
+    local place = placeOf(s)
+    if place then return ` at {place.name}` end
+    if s.map then return ` in {mapName(s.map)}` end
+    return ""
+end
+
+local function short(text: string): string
+    local plain = plainText(text)
+    if #plain <= TEXT_MAX then return plain end
+    return `{strtrim(string.sub(plain, 1, TEXT_MAX - 3))}...`
+end
+
+-- a quest's name: the client's, QuestieDB's, the guide's own, or "quest 123"
+local function nameOf(q: number, o: Guide?): string
+    local title = C_QuestLog.GetTitleForQuestID(q)
+    if title and title ~= "" then return title end
+    local name = questie(q, "name")
+    if type(name) == "string" and name ~= "" then return name end
+    if o then
+        for n, id in pairs(guideQuests(o).byName) do
+            if id == q then return plainText(n) end
+        end
+    end
+    return `quest {q}`
+end
+
+-- what a use is, for the quest log: "Step 41: turn in at Marshal's Refuge"
+local function describe(sc: Scan, u: Use): string
+    if u.kind == "needs" then return `{stepRef(sc, u)}: {short(u.step.text)}` end
+    return `{stepRef(sc, u)}: {VERBS[u.kind] ?? u.kind}{where(u.step)}`
+end
+
+-- ---------------------------------------------------------------------------
+-- The quest log's line (ui/questlogline)
+-- ---------------------------------------------------------------------------
+
+-- What the route does with quest `q` next, for the quest log's details: its next step, its
+-- dungeon's checklist, the step that needs it first, or "Not on your route". `onRoute` says which.
+-- nil when no steps guide is open (nothing to say).
+export function routeLine(q: number): (string?, boolean)
+    local sc = scan()
+    if not sc then return nil, false end
+    local u = sc.first[q]
+    if u then return describe(sc, u), true end
+    local cl = sc.goals[q]
+    if cl then return `On the {cl.title} checklist`, true end
+    local need = sc.needs[q]
+    if need then return `Needed first for {stepRef(sc, need, true)} ({nameOf(need.quest, need.guide)})`, true end
+    return "Not on your route", false
+end
+
+-- The route's guide and the step it starts at ("Duo 53-54, from step 41"), for the line's tooltip.
+export function routeStart(): string?
+    local g = routeGuide()
+    if not g then return nil end
+    return `{g.title}, from step {stepNumber(g, progress(g).cur)}`
+end
+
+-- ---------------------------------------------------------------------------
+-- The quest log check (login and /cg questlog)
+-- ---------------------------------------------------------------------------
+
+-- a quest the check leaves alone: one the party starts together (sync), a class quest
+local function keep(sc: Scan, q: number): boolean
+    if isClassQuest(q) then return true end
+    for _, o in ipairs(sc.guides) do
+        if guideQuests(o).classQuest[q] or isSync(o, q) then return true end
+    end
+    return isSync(nil, q)
+end
+
+-- the log's quests the scan's route doesn't use again (unused)
+local function unusedIn(sc: Scan): number[]
+    local out: number[] = {}
+    for i = 1, C_QuestLog.GetNumQuestLogEntries() do
+        local info = C_QuestLog.GetInfo(i)
+        local q = info and not info.isHeader and not info.isHidden and info.questID or nil
+        if q and q > 0 and not (sc.first[q] or sc.goals[q] or sc.needs[q]) and not keep(sc, q) then
+            out[#out + 1] = q
+        end
+    end
+    return out
+end
+
+-- The quests in your log the route never uses again (no step or checklist ahead names them, no
+-- later quest needs them first), minus sync and class quests. nil without a steps guide open.
+export function unused(): number[]?
+    local sc = scan(true)
+    return sc and unusedIn(sc) or nil
+end
+
+-- a quest as a chat link that opens it in the quest log (ui/questlogline handles the click)
+local function link(q: number): string
+    return `|cffffd100|Haddon:ClaudeGuide:quest:{q}|h[{nameOf(q)}]|h|r`
+end
+
+-- one chat line about a missing prerequisite
+local function missingLine(sc: Scan, m: Missing): string
+    local u = m.use
+    return `{stepRef(sc, u, true)} accepts |cffffd100{nameOf(u.quest, u.guide)}|r, which needs |cffffd100{nameOf(m.prereq, u.guide)}|r first: it isn't done, in your log or earlier on the route.`
+end
+
+local warned: { [number]: boolean } = {}   -- quests whose missing prerequisite was told this session
+
+-- The missing-prerequisite lines: each quest once per session, at most MAX_LINES at a time
+-- (`all`: every one, told before or not).
+local function tellMissing(sc: Scan, all: boolean)
+    local told, more = 0, 0
+    local done: { [number]: boolean } = {}
+    for _, m in ipairs(sc.missing) do
+        local q = m.use.quest
+        if not done[q] and (all or not warned[q]) then
+            done[q] = true
+            warned[q] = true
+            if all or told < MAX_LINES then
+                told += 1
+                print(missingLine(sc, m))
+            else
+                more += 1
+            end
+        end
+    end
+    if more > 0 then print(`and {more} more: /cg questlog lists them.`) end
+end
+
+-- The quest log check: the quests the route doesn't use again, as links, and the missing
+-- prerequisites. `asked` (/cg questlog): says so when all is well, and lists every missing
+-- prerequisite again.
+export function check(asked: boolean?)
+    local sc = scan(true)
+    if not sc then
+        if asked then print("open a guide first: the quest log is checked against its route.") end
+        return
+    end
+    local list = unusedIn(sc)
+    if #list > 0 then
+        local links: string[] = {}
+        for i, q in ipairs(list) do links[i] = link(q) end
+        local head = #list == 1 and "1 quest in your log isn't" or `{#list} quests in your log aren't`
+        print(`{head} on your route ahead: {table.concat(links, ", ")}. Click one to open it in the quest log, and abandon it there if you don't need it.`)
+    elseif asked then
+        print("every quest in your log is on your route ahead.")
+    end
+    tellMissing(sc, asked == true)
+end
+
+-- The missing prerequisites of the route, each once per session (login, a guide opened).
+export function checkPrereqs()
+    local sc = scan(true)
+    if sc then tellMissing(sc, false) end
+end
+
+-- forgets the warnings given this session and the last scan (tests)
+export function reset()
+    warned = {}
+    last = { key = "", at = -100 }
+end
+
+local pending = false
+
+-- The open guide changed (app.select): look at its prerequisites once things have settled.
+export function opened()
+    if pending then return end
+    pending = true
+    after(OPEN_WAIT, function()
+        pending = false
+        checkPrereqs()
+    end)
+end
+
+@onLogin
+local function atLogin()
+    if not char().current then return end      -- no guide open: nothing to check against
+    after(LOGIN_WAIT, function() check(false) end)
+end

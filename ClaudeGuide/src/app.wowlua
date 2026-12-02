@@ -10,6 +10,7 @@ import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
 import share from "/party"
 import lock as lockPace from "/pace"
+import * as questlog from "/questlog"
 import * as window from "/ui/window"
 import print from "wowlua:log"
 import event from "wowlua:events"
@@ -298,6 +299,7 @@ export function select(id: string, quiet: boolean?)
     advance()
     enterStep(g)
     if not quiet then print(`|cffffd100{g.title}|r.`) end
+    questlog.opened()                  -- its route's missing prerequisites, once things settle
 end
 
 -- Forgets the open steps guide's progress and works out its place again from quest state.
