@@ -60,6 +60,8 @@ local function doStep(s: Step)
         end
     end
     if s.spell then spells[s.spell] = true end
+    -- Training the Beast teaches the hunter Tame Beast
+    if w.done[94050] then spells[1515] = true end
 end
 
 -- plays the guide for this class from its first step to the end: the texts of the steps it showed
@@ -90,11 +92,11 @@ local function has(list: string[], text: string): boolean
 end
 
 local CLASS_STEPS: { [string]: string[] } = {
-    HUNTER = { "The Way of the Hunter", "Track Beasts", "Serpent Sting", "Buy arrows" },
-    WARRIOR = { "The Warrior's Path", "Battle Shout", "Charge and Rend" },
+    HUNTER = { "The Way of the Hunter", "Track Beasts", "Serpent Sting", "Buy arrows", "Taming Rod", "Tame a pet" },
+    WARRIOR = { "The Warrior's Path", "Battle Shout", "Charge and Rend", "The Skybreaker Bulwark" },
     ROGUE = { "At Home in the Shadows", "Stealth", "Backstab" },
-    SHAMAN = { "Embracing the Elements", "Rockbiter Weapon", "Earth Shock" },
-    DRUID = { "A Student of Nature", "Mark of the Wild", "Moonfire" },
+    SHAMAN = { "Embracing the Elements", "Rockbiter Weapon", "Earth Shock", "Call of Earth", "Call of Fire" },
+    DRUID = { "A Student of Nature", "Mark of the Wild", "Moonfire", "Strength and Mercy" },
 }
 
 @test("the Skyborne guides are one route in Levelling/Horde 1-60, for Skyborne only, by level")
