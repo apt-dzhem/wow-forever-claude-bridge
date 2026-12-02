@@ -2,6 +2,17 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+### ClaudeGuide
+
+- Steps that tick themselves: a visit to a vendor, trainer, stable master, bank, mailbox, flight master, innkeeper or the Auction House is done when you close its window (`at`); equip an item when you wear it (`equip`); cast a spell when you cast it (`cast`); die and respawn when you're alive again (`resurrect`); get a flight path when you discover it or the flight map shows you know it (`learnFlight`). Their button reads Skip.
+- Auto quest also acts at the NPC for the steps on your cards: at the flight master it takes the flight (`flyTo`), at the innkeeper it sets your hearthstone and confirms it (`bind`), at an NPC with talk options it picks the step's option (`gossip`). Shift held, auto quest off or inside a dungeon or raid: it leaves them to you. `/cg auto` off stops them too.
+- Reward choice: a hand-in can name the reward to take (`reward`, an item or its place). Auto quest takes it, and the card says "Take: [item]".
+- A spell button (`useSpell`) right of the use-item button, for Walk on Air, a teleport and the like.
+- Keys in the game's Key Bindings, under AddOns: use the step's item, cast the step's spell, target the step's mob.
+- While you're a ghost the arrow points at your corpse, or on a step to respawn at a spirit healer, at that spirit healer.
+
 ## 0.4.0
 
 ClaudeGuide 0.4.0 and MobSpawns 0.4.0 (unchanged). Several current steps at once, Buyables, Pace, hubs and cities, the hearthstone, and progress per character.
