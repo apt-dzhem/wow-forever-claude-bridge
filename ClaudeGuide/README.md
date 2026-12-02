@@ -51,13 +51,13 @@ The card shows the current step. When you're on several steps at once (an any-or
 | Coloured bar and icon | The kind of step: go, fly, talk, accept, complete, turn in or do. A dungeon quest gets the dungeon icon. |
 | "STEP 12 · ACCEPT" | The step number and its kind. "5 spots" means the step can happen at several places. |
 | Info icon | Click it for the step's note (a tip, or where exactly to look) in a panel beside the guide. Click again, its x or Escape closes it. |
-| **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. |
+| **Skip >** (top right) | Skips the step. It reads **Done >** on a step that can't tell by itself when it's finished: click it when you're done. A train step finishes by itself once you know its spell. |
 | The text | What to do. Gold quest names are links: click one to open the quest in your quest log. |
 | "[49D]" before a quest | The quest's level, in its difficulty colour, and its type: `+` elite or group, `D` dungeon, `R` raid, `C` class quest. |
 | Names with a crosshair | NPC and mob names you can click: ClaudeGuide targets that NPC or mob when it's nearby and marks it with a cross. When it isn't nearby your target stays as it was. |
 | "~12 kills · 1450 XP @25%" | What the step costs and what it's worth: the kills it takes, the quest's XP, and the drop chance of the item. On a step where you kill, your count takes the place of the estimate: "5/12 kills". |
 | "Start together: wait for everyone" | An escort or event the whole party has to start at the same moment. See [Auto quest](#auto-quest). |
-| Objective lines | The quest's objectives with live counts, and items in your bags ("Tough Tusk: 3/8"). A tick means done. Click a line to open the quest. |
+| Objective lines | The quest's objectives with live counts, and items in your bags ("Tough Tusk: 3/8"). A grind step shows its XP target: "Level 23 + 4500 XP: 1200/4500". A tick means done. Click a line to open the quest. |
 | Place and coordinates | Where the step happens: the zone and x, y, or "Checkpoint 2/4", "Spot 1/3", the cave entrance or "Searching Mob Name" while the arrow leads you there. |
 | Route icon | Shows with [Mapzeroth](#companion-addons): plans the trip there by flights, boats and your hearth. |
 | Pin icon | Posts a map pin of the spot in your chat. Click the pin link to put it on your map. |
@@ -188,7 +188,7 @@ When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quest
 
 ## Lean mode and steps that don't apply
 
-Some steps only apply to some characters: another class, a quest you don't have or already did, another level or zone, or an item you don't carry. ClaudeGuide skips those steps. They don't show in the list or the counts, and the arrow and auto quest leave them alone. The guide looks again when your quest log, bags, zone or level change.
+Some steps only apply to some characters: another class, a quest you don't have or already did, another level or zone, an item you don't carry, a spell you already know, a purchase you can't afford or don't need (your weapon is better), or a skill you don't have. ClaudeGuide skips those steps. They don't show in the list or the counts, and the arrow and auto quest leave them alone. The guide looks again when your quest log, bags, zone, level, XP, spells, money, gear or skills change.
 
 Guides also mark low-value steps as optional. **Lean mode** skips them. It is on by default. `/cg lean` turns it off, and optional steps show with an "optional" tag.
 

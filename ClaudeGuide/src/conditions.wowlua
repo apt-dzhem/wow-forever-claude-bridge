@@ -3,7 +3,7 @@
 -- from the game on every call, so a change in the quest log or the character's level shows the
 -- next time the guide looks.
 import db from "/db"
-import type Cond from "/types"
+import type Cond, Range, GearCheck, SkillCheck from "/types"
 import questDone, onQuest, questComplete, itemCount from "/quest"
 import hearthWay, boundAt from "/hearth"
 
@@ -20,6 +20,15 @@ local function each(ids: number[]?, fits: (id: number) -> boolean): boolean
     if not ids then return true end
     for _, id in ipairs(ids) do
         if not fits(id) then return false end
+    end
+    return true
+end
+
+-- none of `ids` is so (true without a list)
+local function none(ids: number[]?, so: (id: number) -> boolean): boolean
+    if not ids then return true end
+    for _, id in ipairs(ids) do
+        if so(id) then return false end
     end
     return true
 end
@@ -55,6 +64,92 @@ local function inZone(zone: string): boolean
     return info ~= nil and named(info.name, want)
 end
 
+-- in this zone, or (a list) in any of them
+local function inAnyZone(zone: string | string[]): boolean
+    if type(zone) == "string" then return inZone(zone) end
+    for _, z in ipairs(zone) do
+        if inZone(z) then return true end
+    end
+    return false
+end
+
+-- In combat the client can hand back secret values: the last readable answer stands in, so a
+-- condition doesn't flip mid-fight (and pass its step for good).
+local knownSeen: { [number]: boolean } = {}
+local moneySeen = 0
+
+-- You know spell `id`: your own spell (any rank the game counts) or your pet's.
+export function knowsSpell(id: number): boolean
+    local own, book, pet = IsPlayerSpell(id), IsSpellKnown(id), IsSpellKnown(id, true)
+    if not (canaccessvalue(own) and canaccessvalue(book) and canaccessvalue(pet)) then
+        return knownSeen[id] == true
+    end
+    local known = own == true or book == true or pet == true
+    knownSeen[id] = known
+    return known
+end
+
+-- the copper you carry
+local function money(): number
+    local m = GetMoney()
+    if canaccessvalue(m) and type(m) == "number" then moneySeen = m end
+    return moneySeen
+end
+
+local function inRange(v: number, r: Range): boolean
+    if r.min and v < r.min then return false end
+    if r.max and v > r.max then return false end
+    return true
+end
+
+-- a number the game gave, or nil when it isn't a readable number
+local function num(v: any): number?
+    if type(v) ~= "number" or issecretvalue(v) then return nil end
+    return v
+end
+
+-- The item in `g.slot` is weaker than `g` asks: every stat given is below its value, or the slot
+-- is empty. A stat the item doesn't have (a weapon's armor) doesn't count against it.
+export function weaker(g: GearCheck): boolean
+    local link = GetInventoryItemLink("player", g.slot)
+    if type(link) ~= "string" or issecretvalue(link) then return true end
+    if g.quality then
+        local q = num(GetInventoryItemQuality("player", g.slot))
+        if q and q >= g.quality then return false end
+    end
+    if g.dps or g.armor then
+        local stats = (C_Item.GetItemStats(link) ?? {}) :: { [string]: any }
+        local dps = num(stats.ITEM_MOD_DAMAGE_PER_SECOND_SHORT)
+        if g.dps and dps and math.floor(dps * 10 + 0.5) / 10 >= g.dps then return false end
+        local armor = num(stats.RESISTANCE0_NAME) ?? num(stats.ITEM_MOD_ARMOR_SHORT)
+        if g.armor and armor and armor >= g.armor then return false end
+    end
+    return true
+end
+
+-- Your rank in a skill: by its id, else by its name in the skills list (0 when not learned).
+export function skillRank(sk: SkillCheck): number
+    if sk.id then
+        local info = C_SkillInfo.GetSkillLineInfoByID(sk.id)
+        local rank = info and num(info.rank)
+        if rank then return rank end
+    end
+    local want = sk.name and string.lower(sk.name)
+    for i = 1, num(C_SkillInfo.GetNumSkillLines()) ?? 0 do
+        local info = C_SkillInfo.GetSkillLineInfo(i)
+        if info and not info.isHeader and ((sk.id ~= nil and info.skillID == sk.id) or (want ~= nil and lowerText(info.name) == want)) then
+            return num(info.rank) ?? 0
+        end
+    end
+    return 0
+end
+
+local function skillFits(sk: SkillCheck): boolean
+    local rank = skillRank(sk)
+    if sk.min == nil and sk.max == nil then return rank >= 1 end
+    return inRange(rank, { min = sk.min, max = sk.max })
+end
+
 -- Every field of `c` holds right now (types.Cond).
 export function holds(c: Cond): boolean
     if c.minLevel or c.maxLevel then
@@ -63,13 +158,24 @@ export function holds(c: Cond): boolean
         if c.maxLevel and lvl > c.maxLevel then return false end
     end
     if c.hasItem and itemCount(c.hasItem) < (c.hasCount ?? 1) then return false end
-    if c.noItem and itemCount(c.noItem) > 0 then return false end
-    if c.zone and not inZone(c.zone) then return false end
-    if c.notZone and inZone(c.notZone) then return false end
+    if c.noItem and itemCount(c.noItem) > (c.maxCount ?? 0) then return false end
+    if c.money and not inRange(money(), c.money) then return false end
+    if c.zone and not inAnyZone(c.zone) then return false end
+    if c.notZone and inAnyZone(c.notZone) then return false end
     if c.boundAt and not boundAt(c.boundAt) then return false end
     if c.notBoundAt and boundAt(c.notBoundAt) then return false end
-    if not (each(c.onQuest, onQuest) and each(c.done, questDone) and each(c.notDone, notDone)
-        and each(c.ready, ready)) then return false end
+    if not (each(c.onQuest, onQuest) and none(c.notOnQuest, onQuest) and each(c.done, questDone)
+        and each(c.notDone, notDone) and each(c.ready, ready) and none(c.notReady, ready)) then return false end
+    if not (each(c.knows, knowsSpell) and none(c.notKnows, knowsSpell)) then return false end
+    if c.gear and not weaker(c.gear) then return false end
+    if c.skill and not skillFits(c.skill) then return false end
+    if c.any then
+        local one = false
+        for _, sub in ipairs(c.any) do
+            if holds(sub) then one = true break end
+        end
+        if not one then return false end
+    end
     if c.hearth and not hearthWay(c.hearth) then return false end       -- last: the dearest
     if c.notHearth and hearthWay(c.notHearth) then return false end
     return true
