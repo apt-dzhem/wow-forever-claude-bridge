@@ -25,6 +25,17 @@ import guide as ubrsKey from "./ubrs_key"
 import guide as onyxiaAttune from "./onyxia_attune"
 import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
+import guide as routeB54344Tanaris from "./route_b5_43_44_tanaris"
+import guide as routeB54445Feralas from "./route_b5_44_45_feralas"
+import guide as routeB54546DustwallowAzshara from "./route_b5_45_46_dustwallow_azshara"
+import guide as routeB54647Hinterlands from "./route_b5_46_47_hinterlands"
+import guide as routeB547Tanaris from "./route_b5_47_tanaris"
+import guide as routeDB54344Tanaris from "./route_d_b5_43_44_tanaris"
+import guide as routeDB54445Feralas from "./route_d_b5_44_45_feralas"
+import guide as routeDB54546DustwallowMaraudon from "./route_d_b5_45_46_dustwallow_maraudon"
+import guide as routeDB54647Hinterlands from "./route_d_b5_46_47_hinterlands"
+import guide as routeDB54748TanarisZulfarrak from "./route_d_b5_47_48_tanaris_zulfarrak"
+import guide as zulFarrak from "./zul_farrak"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -51,6 +62,17 @@ export const guides: Guide[] = {
     scholoPrep,
     scholoChains,
     palaCharger,
+    routeB54344Tanaris,
+    routeB54445Feralas,
+    routeB54546DustwallowAzshara,
+    routeB54647Hinterlands,
+    routeB547Tanaris,
+    routeDB54344Tanaris,
+    routeDB54445Feralas,
+    routeDB54546DustwallowMaraudon,
+    routeDB54647Hinterlands,
+    routeDB54748TanarisZulfarrak,
+    zulFarrak,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).

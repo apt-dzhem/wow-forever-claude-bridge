@@ -1,0 +1,212 @@
+-- ForeverRoute band 5 (Horde 43-47; 43-48 with dungeons): every Horde class enters at the band's entry state (Booty Bay,
+-- level 43, band 4's Riverglades chains done, its hand-offs in the log) and plays the band's guides
+-- from the first step to the last, in the solo folder and in the dungeon folder; each class sees its
+-- own trainer visits and no other class's, and both folders chain the guides in play order.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide, Step from "/types"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import applies, guideFits from "/conditions"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: boolean } = {}
+
+local SOLO = "Levelling/Horde 1-60"
+local DUNGEON = "Levelling/Horde 1-60 (dungeons)"
+
+-- the band's guides of one folder, in list order
+local function band(folder: string): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        local id = g.id
+        if g.folder == folder and (string.sub(id, 1, 9) == "route-b5-" or string.sub(id, 1, 11) == "route-d-b5-")
+            and (g.mode ?? "steps") == "steps" then
+            table.insert(out, g)
+        end
+    end
+    return out
+end
+
+local function player(class: string, level: number, race: string)
+    mock.setPlayer({ class = class, level = level, race = race })
+end
+
+-- the band's entry state: band 4 did Smuggler's Bargain and Unfriendly Competition, and hands over
+-- Beren's Peril, The Bloodsail Buccaneers and Echeyakee
+local function entry()
+    w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
+    w.done[95294], w.done[95119] = true, true
+    for _, q in ipairs({ 516, 608, 881 }) do w.onQuest[q] = true end
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells = {}
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
+end
+
+local function doStep(s: Step)
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            if p.kind == "accept" then
+                if not w.done[p.quest] then w.onQuest[p.quest] = true end
+            else
+                w.done[p.quest], w.onQuest[p.quest] = true, nil
+            end
+        end
+    end
+    local q = s.quest
+    if q then
+        if s.kind == "accept" then
+            if not w.done[q] then w.onQuest[q] = true end
+        elseif s.kind == "turnin" then
+            w.done[q], w.onQuest[q] = true, nil
+        elseif s.kind == "complete" then
+            w.complete[q] = true
+            if s.item then w.bags[s.item] = s.count ?? 1 end
+        end
+    end
+    if s.spell then spells[s.spell] = true end
+end
+
+-- plays a guide from its first step to the end: the texts of the steps it showed
+local function play(g: Guide): string[]
+    app.select(g.id, true)
+    local seen: string[] = {}
+    local steps = g.steps ?? {}
+    local guard = 0
+    while progress(g).cur <= #steps and guard < 600 do
+        guard += 1
+        local i = progress(g).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(g).cur > i).toBe(true)
+    end
+    expect(progress(g).cur).toBe(#steps + 1)
+    return seen
+end
+
+local function has(list: string[], text: string): boolean
+    for _, t in ipairs(list) do
+        if string.find(t, text, 1, true) then return true end
+    end
+    return false
+end
+
+-- each class with a race that can play it, and the trainer its visits name
+local CLASSES: { { class: string, race: string, trainer: string? } } = {
+    { class = "WARRIOR", race = "Orc", trainer = "Grezz Ragefist" },
+    { class = "HUNTER", race = "Troll", trainer = "Ormak Grimshot" },
+    { class = "ROGUE", race = "Scourge", trainer = "at Gest" },
+    { class = "PRIEST", race = "Troll", trainer = "Zayus" },
+    { class = "SHAMAN", race = "Tauren", trainer = "Kardris Dreamseeker" },
+    { class = "MAGE", race = "Scourge", trainer = "Pephredo" },
+    { class = "WARLOCK", race = "Orc", trainer = "Grol'dar" },
+    { class = "PALADIN", race = "Scourge", trainer = "Garen Largo" },
+    { class = "DRUID", race = "Tauren", trainer = nil },
+}
+
+local function playBand(folder: string, class: string, race: string): string[]
+    char().progress = {}
+    entry()
+    spells = {}
+    local all: string[] = {}
+    for _, g in ipairs(band(folder)) do
+        player(class, g.maxLevel ?? 60, race)
+        for _, t in ipairs(play(g)) do table.insert(all, t) end
+    end
+    return all
+end
+
+@test("band 5 is five guides in Levelling/Horde 1-60 from 43 to 47, levels chained, for every Horde race")
+local function shape()
+    local r = band(SOLO)
+    expect(#r).toBe(5)
+    expect(r[1].id).toBe("route-b5-43-44-tanaris")
+    expect(r[#r].id).toBe("route-b5-47-tanaris")
+    expect(r[1].minLevel).toBe(43)
+    expect(r[#r].maxLevel).toBe(47)
+    for k, g in ipairs(r) do
+        expect(g.races).toBeNil()
+        expect(g.classes).toBeNil()
+        if k > 1 then expect(g.minLevel).toBe(r[k - 1].maxLevel) end
+    end
+    player("WARRIOR", 43, "Orc")
+    expect(guideFits(r[1])).toBe(true)
+    player("WARRIOR", 43, "Skyborne")
+    expect(guideFits(r[1])).toBe(true)
+end
+
+@test("every Horde class plays the solo band from the entry state to the end, with its own trainer only")
+local function everyClassSolo()
+    for _, c in ipairs(CLASSES) do
+        local all = playBand(SOLO, c.class, c.race)
+        expect(has(all, "Set your hearthstone at Innkeeper Fizzgrimble")).toBe(true)
+        expect(has(all, "Tooga's Quest")).toBe(true)
+        expect(has(all, "Shipping and Handling")).toBe(true)
+        if c.trainer then expect(has(all, c.trainer :: string)).toBe(true) end
+        for _, o in ipairs(CLASSES) do
+            if o.class ~= c.class and o.trainer then
+                expect(has(all, o.trainer :: string)).toBe(false)
+            end
+        end
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("without band 4's Riverglades chains the band skips the errands that need them and still finishes")
+local function withoutB4Chains()
+    char().progress = {}
+    entry()
+    w.done[95294], w.done[95119] = nil, nil
+    local all: string[] = {}
+    for _, g in ipairs(band(SOLO)) do
+        player("MAGE", g.maxLevel ?? 60, "Orc")
+        for _, t in ipairs(play(g)) do table.insert(all, t) end
+    end
+    expect(has(all, "Shipping and Handling")).toBe(false)
+    expect(has(all, "Unchecked Expansion")).toBe(false)
+    expect(has(all, "Wastewander Justice")).toBe(true)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("the solo folder chains band 5's guides in play order")
+local function chainSolo()
+    local r = band(SOLO)
+    player("MAGE", 45, "Orc")
+    for k = 1, #r - 1 do
+        expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+    end
+end
+
+@test("the dungeon folder has the band from 43 to 48, chained, and every class plays it to the end")
+local function dungeonFolder()
+    local r = band(DUNGEON)
+    expect(#r).toBe(5)
+    expect(r[1].minLevel).toBe(43)
+    expect(r[#r].maxLevel).toBe(48)
+    player("MAGE", 45, "Orc")
+    for k = 1, #r - 1 do
+        if k > 1 then expect(r[k].minLevel).toBe(r[k - 1].maxLevel) end
+        expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+    end
+    for _, c in ipairs(CLASSES) do
+        local all = playBand(DUNGEON, c.class, c.race)
+        expect(has(all, "Zul'Farrak")).toBe(true)
+        expect(has(all, "Maraudon")).toBe(true)
+        if c.trainer then expect(has(all, c.trainer :: string)).toBe(true) end
+        expect(mock.errors()).toEqual({})
+    end
+end
