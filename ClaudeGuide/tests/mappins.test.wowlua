@@ -8,7 +8,6 @@ import * as app from "/app"
 import progress from "/progress"
 import count, refresh from "/ui/mappins"
 import run from "/commands"
-import tick from "/tick"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
