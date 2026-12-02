@@ -3,7 +3,7 @@ import char from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart, Cond from "/types"
 import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
-import applies, classFits, raceFits from "/conditions"
+import applies, classFits, raceFits, knowsSpell from "/conditions"
 import HEARTHSTONE from "/hearth"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
@@ -165,10 +165,10 @@ local function npcAction(s: Step): boolean
         or s.bind == true or s.gossip ~= nil
 end
 
--- A step that finishes by its quest (or parts), the bags or the level. On such a step those decide:
+-- A step that finishes by its quest (or parts), the bags, the level or a spell learned. On such a step those decide:
 -- its NPC and action fields (interact.wowlua) don't finish it, though ClaudeGuide still acts on them.
 export function byState(s: Step): boolean
-    return s.quest ~= nil or s.item ~= nil or s.level ~= nil or s.parts ~= nil
+    return s.quest ~= nil or s.item ~= nil or s.level ~= nil or s.spell ~= nil or s.parts ~= nil
 end
 
 -- A step that finishes by itself, a gossip pick aside: quest state, bags, level, arrival or
@@ -190,6 +190,23 @@ end
 -- The item is worn (Step.equip).
 export function equipped(id: number): boolean
     return C_Item.IsEquippedItem(id) == true
+end
+
+-- The character is at `level` and `xp` into it (Step.level, Step.levelXP), or past it.
+export function levelReached(level: number, xp: number?): boolean
+    local now = UnitLevel("player")
+    if now ~= level then return now > level end
+    return UnitXP("player") >= (xp ?? 0)
+end
+
+-- "(tick) Level 23 + 4500 XP: 1200/4500" for a step with `levelXP`: the XP into that level once
+-- you're at it, the level you're at before that
+export function levelLine(level: number, xp: number): string
+    local target = `Level {level} + {xp} XP`
+    if levelReached(level, xp) then return `{CHECK}|cff8890a0{target}|r` end
+    local now = UnitLevel("player")
+    if now < level then return `{WAIT}{target} |cff8890a0(level {now} now)|r` end
+    return `{WAIT}{target}: {UnitXP("player")}/{xp}`
 end
 
 -- Step `i` is behind you, ended `how` (StepLog); the first ending is the one kept, with the step's
@@ -261,8 +278,8 @@ end
 -- A step that only moves you somewhere (fly, zeppelin, ride): a go or fly step with nothing of its own
 -- (no NPC or action either: a flight path to learn or a deathskip is never skipped as travel).
 export function isTravel(s: Step): boolean
-    return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil and s.targets == nil
-        and not npcAction(s)
+    return (s.kind == "go" or s.kind == "fly") and s.quest == nil and s.item == nil and s.level == nil
+        and s.spell == nil and s.targets == nil and not npcAction(s)
 end
 
 -- With Mapzeroth installed it plans the trip (flights, zeppelins, hearth), so a travel step is
@@ -352,7 +369,7 @@ export function tripStillNeeded(g: Guide, i: number): boolean
 end
 
 -- Step `i` is done: passed or finished before (progress.done), or finished now by quest state, the
--- bags, the level, or (travel) handed to Mapzeroth or pointless. See types.Step for each kind.
+-- bags, the level, a spell, or (travel) handed to Mapzeroth or pointless. See types.Step for each kind.
 export function stepDone(g: Guide, i: number): boolean
     local s = (g.steps ?? {})[i]
     if not s then return false end
@@ -360,7 +377,8 @@ export function stepDone(g: Guide, i: number): boolean
     if isTravel(s) then return handedOver(g, i) or travelPointless(g, i) end
     if s.parts then return partsDone(s) end
     if s.item and itemCount(s.item) >= (s.count ?? 1) then return true end
-    if s.level and UnitLevel("player") >= s.level then return true end
+    if s.level and levelReached(s.level, s.levelXP) then return true end
+    if s.spell and knowsSpell(s.spell) then return true end
     if s.equip and not s.quest and equipped(s.equip) then return true end
     local q = s.quest
     if not q then return false end
