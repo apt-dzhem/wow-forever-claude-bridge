@@ -74,7 +74,6 @@ export const guide: Guide = {
         { kind = "turnin", quest = 1110, map = THOUSAND_NEEDLES, x = 77.79, y = 77.27,
           targets = { "Kravel Koalbeard" }, xp = 2500,
           text = "Turn in |cffffd100Rocket Car Parts|r to Kravel Koalbeard" },
-        { kind = "go", map = THOUSAND_NEEDLES, x = 45, y = 49.1, text = "Back up to Freewind Post" },
         { kind = "go", useItem = 6948, map = HILLSBRAD, x = 62.78, y = 19.03, onlyIf = { hearth = "Tarren Mill" },
           text = "Hearth to Tarren Mill",
           note = "Bound in Tarren Mill since your first visit: straight back to the Eastern Kingdoms." },
