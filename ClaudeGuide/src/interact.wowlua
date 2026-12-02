@@ -110,11 +110,21 @@ local function isOpen(w: NpcWindow): boolean
     return open[w] == true
 end
 
--- window `w` closed: once it stays closed, the current steps waiting for it are done
+-- Window `w` closed: once it stays closed, the steps that were waiting for it as it closed are
+-- done. Taken now, not when the wait is over: by then the guide may have moved on to the next
+-- step waiting for such a window (closing the innkeeper's vendor window ends both the innkeeper's
+-- visit and a vendor's, and the vendor frame closes the merchant a second time as it hides).
 local function closed(w: NpcWindow)
+    local g, steps, idx = onSteps()
+    if not g then return end
+    local waiting: { [Step]: boolean } = {}
+    for _, i in ipairs(idx) do
+        if steps[i] and steps[i].at == w then waiting[steps[i]] = true end
+    end
+    if next(waiting) == nil then return end
     after(SETTLE, function()
         if isOpen(w) then return end
-        finishWhere(function(s: Step) return s.at == w end)
+        finishWhere(function(s: Step) return waiting[s] == true end)
     end)
 end
 
@@ -151,6 +161,7 @@ local picks, picksSince = 0, -100
 local picksAt: string? = nil   -- the NPC they were picked at (its GUID)
 local talking = false          -- a gossip window is open
 local picked: { [Step]: boolean } = {}   -- steps whose gossip option was picked in this conversation
+local shownOptions: GossipOptionUIInfo[] = {}   -- the options of the talk window as it last showed
 local binding = -100           -- GetTime() ClaudeGuide picked the bind option (its confirm follows)
 
 local function gossipOptions(): GossipOptionUIInfo[]
@@ -219,7 +230,8 @@ end
 @event("GOSSIP_SHOW")
 local function gossipShown()
     talking = true
-    if binderOption(gossipOptions()) then innTalk = true end
+    shownOptions = gossipOptions()
+    if binderOption(shownOptions) then innTalk = true end
 end
 
 -- A step that only finishes by its gossip (nothing else of its own does: the pick is the step) is
@@ -259,9 +271,11 @@ export function pickGossip()
         local s = steps[i]
         if s and not stepSync(g, s) then
             local id: number? = nil
-            if s.bind then id = binderOption(opts) end
+            -- the hearthstone and the flight only at the step's own NPC: another innkeeper on the
+            -- way (for water) mustn't bind you to the wrong inn
+            if s.bind and atTarget(s) then id = binderOption(opts) end
             if s.bind and id then binding = GetTime() end
-            if not id and s.flyTo then id = taxiOption(opts) end
+            if not id and s.flyTo and atTarget(s) then id = taxiOption(opts) end
             if not id and s.gossip then
                 id = stepPick(s, opts)
                 if id then picked[s] = true end
@@ -275,17 +289,38 @@ export function pickGossip()
     end
 end
 
--- You picked a current step's option yourself (Shift held, or auto quest off): it counts like
--- ClaudeGuide's pick.
-@hook(C_GossipInfo, "SelectOption")
-local function optionSelected(optionID: number)
+-- You picked a current step's option yourself (Shift held, auto quest off, a sync step): it counts
+-- like ClaudeGuide's pick, by its ID or its text.
+local function chose(option: GossipOptionUIInfo)
     local _, steps, idx = onSteps()
     for _, i in ipairs(idx) do
         local s = steps[i]
-        for _, pick in ipairs(s.gossip ?? {}) do
-            if pick == optionID then picked[s] = true end
+        if s and s.gossip and stepPick(s, { option }) then picked[s] = true end
+    end
+end
+
+-- the option of the open talk window that `fits` (the window as it showed, once the pick closed it)
+local function optionWhere(fits: (o: GossipOptionUIInfo) -> boolean): GossipOptionUIInfo?
+    for _, list in ipairs({ gossipOptions(), shownOptions }) do
+        for _, o in ipairs(list) do
+            if fits(o) then return o end
         end
     end
+    return nil
+end
+
+-- The talk window's buttons pick by the option's place (GossipOptionButtonMixin:OnClick);
+-- SelectOption comes from its confirm popups, and from ClaudeGuide.
+@hook(C_GossipInfo, "SelectOptionByIndex")
+local function optionClicked(index: number)
+    local o = optionWhere(function(o: GossipOptionUIInfo) return o.orderIndex == index end)
+    if o then chose(o) end
+end
+
+@hook(C_GossipInfo, "SelectOption")
+local function optionSelected(optionID: number)
+    local o = optionWhere(function(o: GossipOptionUIInfo) return o.gossipOptionID == optionID end)
+    if o then chose(o) end
 end
 
 -- The bind's confirm, when ClaudeGuide picked the bind option a moment ago. Accepting it the way
@@ -329,7 +364,7 @@ end
 function taxiOpened()
     finishWhere(function(s: Step) return s.learnFlight ~= nil and knowsFlight(s.learnFlight) end)
     if not automating() then return end
-    local s = currentWhere(function(st: Step) return st.flyTo ~= nil end)
+    local s = currentWhere(function(st: Step) return st.flyTo ~= nil and atTarget(st) end)
     if not s then return end
     local where = s.flyTo :: string
     local i, kind = taxiNode(where)

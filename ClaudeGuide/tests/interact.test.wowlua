@@ -144,6 +144,37 @@ local function innkeeper()
     expect(cur(g)).toBe(2)
 end
 
+@test("a window that closes finishes only the steps waiting for it then, not the next vendor step")
+local function oneClose()
+    local g = open({
+        { kind = "do", at = "innkeeper", text = "Buy food from the innkeeper" },
+        { kind = "do", at = "merchant", text = "Sell junk at the general goods vendor" },
+        { kind = "do", at = "merchant", text = "Buy arrows at the bowyer" },
+    })
+    mock.fake("C_GossipInfo.GetOptions", function()
+        return { { name = "Make this inn your home.", icon = 132052, gossipOptionID = 2001, rewards = {}, status = 0,
+                   flags = 0, selectOptionWhenOnlyOption = false, orderIndex = 0 } }
+    end)
+    mock.fireEvent("GOSSIP_SHOW", "")
+    mock.fireEvent("GOSSIP_CLOSED", false)
+    mock.waitSeconds(0.1)
+    mock.fireEvent("MERCHANT_SHOW")          -- the innkeeper's goods
+    mock.waitSeconds(0.6)
+    mock.fireEvent("MERCHANT_CLOSED")
+    mock.waitSeconds(1)
+    expect(cur(g)).toBe(2)                   -- the general goods vendor is still to visit
+    expect(how(g, 1)).toBe("done")
+    mock.fireEvent("MERCHANT_SHOW")
+    mock.fireEvent("MERCHANT_CLOSED")
+    mock.fireEvent("MERCHANT_CLOSED")        -- the vendor frame closes the merchant again as it hides
+    mock.waitSeconds(1)
+    expect(cur(g)).toBe(3)                   -- one visit, one step
+    mock.fireEvent("MERCHANT_SHOW")
+    mock.fireEvent("MERCHANT_CLOSED")
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(4)
+end
+
 @test("an equip step is done once the item is worn, also when it already is")
 local function equip()
     mock.defineItem(4794, { name = "Wolf Bracers" })
@@ -266,6 +297,19 @@ local function flyToUnknown()
     mock.waitSeconds(0.5)
     expect(UnitOnTaxi("player")).toBe(false)
     expect(table.concat(mock.printed(), "\n")).toContain("no flight to Thunder Bluff from here")
+    CloseTaxiMap()                           -- you walk away: the next test's NPC is a new talk
+end
+
+@test("a flyTo step that names its flight master takes no flight at another one")
+local function flyToElsewhere()
+    open({ { kind = "fly", flyTo = "Orgrimmar", targets = { "Zarok" }, text = "Fly to Orgrimmar" } })
+    talkTo(flightMaster())                   -- Devrak
+    expect(NumTaxiNodes()).toBe(0)           -- the map didn't open
+    C_GossipInfo.SelectOption(1234)          -- you open it yourself
+    mock.waitSeconds(0.5)
+    expect(NumTaxiNodes()).toBe(2)
+    expect(UnitOnTaxi("player")).toBe(false)
+    CloseTaxiMap()
 end
 
 local function innOptions(): { name: string, icon: number, gossipOptionID: number, opens?: string }[]
@@ -292,6 +336,19 @@ local function bind()
     expect(cur(g)).toBe(1)
     mock.fireEvent("HEARTHSTONE_BOUND")
     expect(cur(g)).toBe(2)
+end
+
+@test("a bind step that names its innkeeper leaves another innkeeper alone")
+local function bindElsewhere()
+    local g = open({ { kind = "do", bind = true, targets = { "Innkeeper Grosk" }, text = "Set your hearthstone at Grosk" } })
+    local select = mock.fake("C_GossipInfo.SelectOption", function() end)
+    local confirm = mock.fake("C_PlayerInteractionManager.ConfirmationInteraction", function() end)
+    talkTo(npc("Innkeeper Boorand", innOptions()))    -- on the way, for water
+    expect(select).never.toHaveBeenCalled()
+    mock.fireEvent("CONFIRM_BINDER", "Camp Taurajo")
+    mock.waitFrames(2)
+    expect(confirm).never.toHaveBeenCalled()
+    expect(cur(g)).toBe(1)
 end
 
 @test("a bind you start yourself is left for you to confirm")
@@ -355,15 +412,33 @@ local function gossipDone()
     expect(cur(g)).toBe(2)
 end
 
-@test("an option you pick yourself counts too, and a sync step's options are left to you")
+-- picks option `n` of the open talk window the way its button does: by the option's place
+local function clickOption(n: number)
+    local opts = C_GossipInfo.GetOptions()
+    C_GossipInfo.SelectOptionByIndex(opts[n].orderIndex)
+end
+
+@test("an option you pick yourself in the talk window counts too, by ID or text, and a sync step's options are left to you")
 local function gossipManual()
     local g = open({ { kind = "do", gossip = { 3001 }, sync = true, text = "Start the event with Sovik" } })
     local unit = npc("Sovik", storyOptions())
     talkTo(unit)
     expect(C_GossipInfo.GetOptions()[1] ~= nil).toBe(true)   -- still talking: nothing picked
-    C_GossipInfo.SelectOption(3001)
+    clickOption(1)
     mock.waitSeconds(1.5)
     expect(cur(g)).toBe(2)
+    cleanup()
+    char().progress = {}
+    db.autoQuest = "off"
+    local again = open({ { kind = "do", gossip = { "rest of the story" }, targets = { "Sovik" }, text = "Ask Sovik" } })
+    talkTo(npc("Sovik", storyOptions()))
+    clickOption(1)                           -- not the step's option
+    mock.waitSeconds(1.5)
+    expect(cur(again)).toBe(1)
+    talkTo(npc("Sovik", storyOptions()))
+    clickOption(2)
+    mock.waitSeconds(1.5)
+    expect(cur(again)).toBe(2)
 end
 
 -- ---------------------------------------------------------------------------

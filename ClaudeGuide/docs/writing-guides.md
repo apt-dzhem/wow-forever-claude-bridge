@@ -312,6 +312,7 @@ While [auto quest](../README.md#auto-quest) is on, ClaudeGuide also acts at the 
 
 - `flyTo = "Orgrimmar"`: at the flight master, picks "Show me where I can fly", then takes the flight to the node whose name holds this text. Give it a `fly` step: it's done when you take off.
 - `bind = true`: at the innkeeper, picks "Make this inn your home" and confirms it.
+- A step with `targets` does these two only at one of its `targets`: another flight master or innkeeper on the way is left alone. Name the NPC, so the hearthstone is never set at the wrong inn.
 - `gossip = { 141556, "rest of the story", "" }`: at the NPC, picks the first of these options it offers. A number is a `gossipOptionID`. A string is a part of the option's text (any case), only at one of the step's `targets` when it has any; `""` is the first option. It picks on every page of the talk, at most 5 times.
 
 ```wowlua
