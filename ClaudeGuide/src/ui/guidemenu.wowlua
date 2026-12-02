@@ -246,8 +246,9 @@ local function folderEntry(f: Folder): Entry
 end
 
 -- A folder that's a route (two or more levelling guides): the guide to play now, for a character
--- not in it yet. Of its unfinished steps guides for this race and class, the last one that starts
--- at or below your level, else the first. nil when the open guide is in the folder.
+-- not in it yet. Of its unfinished steps guides for this race and class, the first one of those
+-- that start highest at or below your level (two guides that start at 10: the first), else the
+-- first. nil when the open guide is in the folder.
 local function startHere(f: Folder): Guide?
     local cur = char().current
     local level = UnitLevel("player")
@@ -259,7 +260,8 @@ local function startHere(f: Folder): Guide?
         if g.minLevel then levelled += 1 end
         if guideFits(g) and not isChecklist(g) and not finished(g) then
             first = first ?? g
-            if (g.minLevel ?? 1) <= level then pick = g end
+            local at = g.minLevel ?? 1
+            if at <= level and (pick == nil or at > (pick.minLevel ?? 1)) then pick = g end
         end
     end
     if levelled < 2 then return nil end

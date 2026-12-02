@@ -201,7 +201,7 @@ Some steps watch for a unit: a rare, a named mob, or an NPC that walks around. W
 Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder to open it beside the menu, and click it again to close it: only one branch is open at a time, and it's open again the next time. Each guide shows how many of its steps are done (a checklist: its quests).
 
 - **Your race and class:** a folder lists the guides for your character. Guides for other races or classes (another race's starting zone) sit together under **Other races and classes** at the end.
-- **Start here:** a levelling route's folder starts with the guide to play now: the last one for your race and class that starts at or below your level and isn't done yet.
+- **Start here:** a levelling route's folder starts with the guide to play now: of the guides for your race and class that aren't done, the first of those that start closest to your level, at or below it.
 - **Level ranges:** a folder with more than 14 guides lists them by level range ("Levels 20-28").
 - A panel taller than your screen scrolls with the mouse wheel.
 

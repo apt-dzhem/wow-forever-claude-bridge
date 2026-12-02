@@ -76,6 +76,7 @@ local function routeFolder()
     add("tr-6-orc", "Route 6-10: Durotar", 6, { "Orc", "Troll" })
     add("tr-6-tauren", "Route 6-12: Mulgore", 6, { "Tauren" })
     add("tr-10-orc", "Route 10-12: Durotar", 10, { "Orc", "Troll" })
+    add("tr-10-orc2", "Route 10-12: Tirisfal", 10, { "Orc", "Troll" })     -- after it, same level
     for lvl = 12, 56, 4 do add(`tr-{lvl}`, `Route {lvl}-{lvl + 4}: Zone {lvl}`, lvl) end
     mock.fake("UnitRace", function() return "Orc", "Orc", 2 end)
     mock.fake("UnitLevel", function() return 11 end)
@@ -87,7 +88,7 @@ local function routeFolder()
     local p = menu.panels[2]
     expect(p.rows[1].label:GetText()).toContain("Start here:")
     expect(p.rows[1].label:GetText()).toContain("Route 10-12: Durotar")
-    -- 17 guides for an orc: level ranges instead, then the other races' guides in one entry
+    -- 18 guides for an orc: level ranges instead, then the other races' guides in one entry
     expect(row("Levels 1-6")).never.toBeNil()
     expect(row("Levels 10-16")).never.toBeNil()
     expect(row("Levels 52-56")).never.toBeNil()
