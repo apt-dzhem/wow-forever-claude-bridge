@@ -208,7 +208,7 @@ Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in fo
 - A new guide opens by itself after an update when it fits your level. Others are announced in chat. An update with many new guides at once (a whole route) is announced in one line, and none of them opens by itself.
 - At level 55 a Horde character with a guide open (not a dungeon checklist) gets one reminder to pick up Blood and Thunder from Warlord Goretooth in Kargath. The note he gives starts Warlord's Command, a Lower Blackrock Spire quest.
 
-Most of the guides that ship with ClaudeGuide follow Horde routes: dungeon quest runs (Blackrock Depths, Lower Blackrock Spire, Dire Maul East, Maraudon, Sunken Temple, Blackmaw Hold), a 1-35 Orc Hunter speed route, attunements and endgame errands. You can [write your own](docs/writing-guides.md).
+Most of the guides that ship with ClaudeGuide follow Horde routes: dungeon quest runs (Blackrock Depths, Lower Blackrock Spire, Dire Maul East, Maraudon, Sunken Temple, Blackmaw Hold), attunements and endgame errands. You can [write your own](docs/writing-guides.md).
 
 ## Dungeon checklists
 

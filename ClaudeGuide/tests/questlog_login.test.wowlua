@@ -32,7 +32,7 @@ local function atLogin()
         expect(checked()).toBe(false)
         local wf = welcome.frame() :: any
         if wf and wf:IsShown() then mock.click(wf.gotIt) end
-        char().current = "speed-1-20"
+        char().current = "st-prep"
         mock.reloadUI()
     end
     fakeLog()

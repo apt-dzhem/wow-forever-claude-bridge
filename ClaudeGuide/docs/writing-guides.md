@@ -416,7 +416,7 @@ Include the quests that start inside, and only one faction's versions of a quest
 
 ## Folders, Next guide and one-time guides
 
-Give every guide a `folder` ("Dungeons/Blackrock Depths", "Levelling/Orc Hunter speedrun", "Quests", "Professions", "Reputation", "Endgame/Attunements"). The Guides menu nests folders by `/`. Inside a folder a finished steps guide goes straight on to the next unfinished steps guide in list order (checklists are passed over: they open in their dungeon), and the header's Next guide button jumps there any time. So list a folder's guides in play order in `index.wowlua`. A finished guide in a folder stays listed with a tick.
+Give every guide a `folder` ("Dungeons/Blackrock Depths", "Levelling/Horde 1-60", "Quests", "Professions", "Reputation", "Endgame/Attunements"). The Guides menu nests folders by `/`. Inside a folder a finished steps guide goes straight on to the next unfinished steps guide in list order (checklists are passed over: they open in their dungeon), and the header's Next guide button jumps there any time. So list a folder's guides in play order in `index.wowlua`. A finished guide in a folder stays listed with a tick.
 
 `oneTime = true` suits one-off errands ("go get quest X"): once every step is done, the guide closes and drops out of the lists (in a folder it stays with a tick).
 

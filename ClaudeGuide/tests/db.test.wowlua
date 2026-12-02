@@ -31,13 +31,13 @@ end
 @test("shared progress goes to the first character that has been through its open guide, with its place kept")
 local function perCharacter()
     local function shared(): any
-        return { current = "speed-20-35", progress = {
-            ["speed-20-35"] = { cur = 9, done = { true, true }, via = {},
+        return { current = "brd-prep", progress = {
+            ["brd-prep"] = { cur = 9, done = { true, true }, via = {},
                                 log = { { how = "done", t = 1, lvl = 20, xp = 0 }, { how = "passed", t = 1, lvl = 20, xp = 0 } } },
-            ["speed-1-20"] = { cur = 40, done = {}, via = {} },
+            ["st-prep"] = { cur = 40, done = {}, via = {} },
         } }
     end
-    local g = findGuide("speed-20-35") :: any
+    local g = findGuide("brd-prep") :: any
     local q = 0
     for _, s in ipairs(g.steps) do
         if s.quest then q = s.quest break end
@@ -55,9 +55,9 @@ local function perCharacter()
     through = true
     claim()
     expect(db.legacy).toBeNil()
-    expect(char().current).toBe("speed-20-35")
-    expect(char().progress["speed-1-20"].cur).toBe(40)
-    local p = char().progress["speed-20-35"]
+    expect(char().current).toBe("brd-prep")
+    expect(char().progress["st-prep"].cur).toBe(40)
+    local p = char().progress["brd-prep"]
     expect(p.cur).toBe(9)                    -- its place kept
     expect(p.done[1]).toBe(true)
     expect(p.done[2]).toBeNil()              -- passed, maybe for another character: looked at again
@@ -71,16 +71,16 @@ end
 local function twoCharacters()
     db.pos, db.arrowPos = nil, nil            -- the first test's old-format positions, in this pass
     mock.setPlayer({ name = "Main", level = 25 })
-    app.select("speed-20-35", true)
+    app.select("brd-prep", true)
     local g = app.current() :: any
     progress(g).cur = 7
     mock.setPlayer({ name = "Alt", level = 5 })
     expect(char().current).toBeNil()          -- the alt hasn't opened a guide
     expect(app.current()).toBeNil()
-    app.select("speed-20-35", true)
+    app.select("brd-prep", true)
     expect(progress(g).cur).never.toBe(7)     -- its own place
     mock.setPlayer({ name = "Main", level = 25 })
-    expect(char().current).toBe("speed-20-35")
+    expect(char().current).toBe("brd-prep")
     expect(progress(g).cur).toBe(7)
     expect(db.chars["Main-" .. GetRealmName()]).never.toBeNil()
 end
@@ -90,8 +90,8 @@ local function foreverKey()
     mock.setPlayer({ name = "Twin", level = 30 })
     mock.fake("GetRealmName", function() return "" end)
     mock.fake("UnitFullName", function() return "Twin", "Oakenfold" end)
-    db.chars["Twin-"] = { current = "speed-20-35", progress = {} }
-    expect(char().current).toBe("speed-20-35")
+    db.chars["Twin-"] = { current = "brd-prep", progress = {} }
+    expect(char().current).toBe("brd-prep")
     expect(db.chars["Twin-Oakenfold"]).never.toBeNil()
     expect(db.chars["Twin-"]).toBeNil()
     mock.fake("UnitFullName", function() return "Twin", "Brightwater" end)

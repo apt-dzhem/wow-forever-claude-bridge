@@ -11,13 +11,13 @@ local w: FakeWorld
 local function setup()
     w = fakeWorld()
     db.reminded = nil
-    char().current = "speed-20-35"               -- a steps guide in use
+    char().current = "brd-prep"               -- a steps guide in use
 end
 
 @test("the Warlord's Command reminder fires once from level 55 until the quest is picked up")
 local function warlord()
     mock.setPlayer({ factionGroup = "Horde" })
-    char().current = "speed-20-35"           -- (setPlayer can make it another character)
+    char().current = "brd-prep"           -- (setPlayer can make it another character)
     mock.fake("UnitLevel", function() return 54 end)
     expect(#due()).toBe(0)
     mock.fake("UnitLevel", function() return 55 end)

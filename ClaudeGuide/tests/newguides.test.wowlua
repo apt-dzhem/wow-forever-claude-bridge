@@ -13,15 +13,15 @@ local function newGuides()
     if mock.reloads() == 0 then
         -- the fresh install's login marked every guide seen: two of them are new to the next one
         expect(char().current).toBeNil()
-        db.seen["speed-1-20"] = nil        -- levels 1-20: opens on this level 1 character
+        db.seen["rot-and-regret"] = nil    -- no level range: opens on this character
         db.seen["brd-prep"] = nil          -- levels 52-60: only announced
         mock.click((welcome.frame() :: any).gotIt)
         mock.reloadUI()
     end
     local said = table.concat(mock.printed(), "\n")
-    expect(said).toContain("new guide: |cffffd100Speed 1-20: Orc Hunter|r.")
+    expect(said).toContain("new guide: |cffffd100Rot and Regret|r.")
     expect(said).toContain("(levels 52-60): /cg brd-prep")
-    expect(char().current).toBe("speed-1-20")
+    expect(char().current).toBe("rot-and-regret")
     expect(window.isShown()).toBe(true)
     expect(db.seen["brd-prep"]).toBe(true)
     expect(welcome.isShown()).toBe(false)
@@ -30,7 +30,7 @@ end
 @test("many new guides at once (an update with whole routes): one line, and none takes over the window")
 local function bulk()
     if mock.reloads() == 0 then
-        for _, id in ipairs({ "speed-1-20", "brd-prep", "lbrs-prep", "dme-prep", "st-prep", "scholo-prep" }) do
+        for _, id in ipairs({ "rot-and-regret", "brd-prep", "lbrs-prep", "dme-prep", "st-prep", "scholo-prep" }) do
             db.seen[id] = nil
         end
         char().current = nil
@@ -41,7 +41,7 @@ local function bulk()
     local said = table.concat(mock.printed(), "\n")
     expect(said).toContain("6 new guides (")
     expect(said).toContain("open the Guides menu to pick one.")
-    expect(char().current).toBeNil()          -- Speed 1-20 is in range, but it came with five others
+    expect(char().current).toBeNil()          -- Rot and Regret has no level range, but it came with five others
 end
 
 @test("a character whose open guide was taken over (Guide.replaces) gets the new one")
