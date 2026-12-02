@@ -4,7 +4,7 @@ import findGuide, guides from "/guides/index"
 import nextInFolder from "/folders"
 import type Guide from "/types"
 import type Progress from "/db"
-import progress, stepDone, skipped, listed, groupSpan, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone from "/progress"
+import progress, stepDone, skipped, listed, groupSpan, isChecklist, isTravel, tripStillNeeded, retired, finish, unfinish, tracked, partDone, pairBack from "/progress"
 import applies from "/conditions"
 import target, pin, effective from "/nav"
 import routeCurrent as routeCurrentStep, autoRoute from "/route"
@@ -19,7 +19,17 @@ import after from "wowlua:timer"
 export function current(): Guide?
     local c = char()
     local g = findGuide(c.current)
-    if g and g.id ~= c.current then c.current = g.id end   -- the guide it had open was taken over
+    if g and c.current and g.id ~= c.current then          -- the guide it had open was taken over
+        local old = c.current :: string
+        if not c.progress[g.id] and c.progress[old] then c.progress[g.id] = c.progress[old] end
+        local pace = c.pace
+        if pace and not pace[g.id] and pace[old] then
+            pace[g.id] = pace[old]
+            pace[old] = nil
+        end
+        c.progress[old] = nil
+        c.current = g.id
+    end
     if g and retired(g) then return nil end
     return g
 end
@@ -110,6 +120,11 @@ export function advance()
     if isChecklist(g) then return render() end
     local p = progress(g)
     local steps = g.steps ?? {}
+    local back = pairBack(g, p.cur)       -- a trip offered both ways turned to its other step
+    if back then
+        unfinish(g, back)
+        p.cur = back
+    end
     local start = p.cur
     local stop = jumpTarget(g, p.cur)
     if stop then
@@ -121,6 +136,7 @@ export function advance()
     passForward(g, p, true)
     if p.cur ~= start then
         if p.cur > #steps then
+            lockPace(g)                   -- finished: its pace is final (before it hands over below)
             print(`finished |cffffd100{g.title}|r.`)
             -- in a folder: straight on to the next guide in line
             local nxt = nextInFolder(guides, g)
@@ -283,6 +299,8 @@ export function reset()
     local g = current()
     if not g or isChecklist(g) then return end
     char().progress[g.id] = nil
+    local pace = char().pace
+    if pace and pace[g.id] and pace[g.id].done then pace[g.id] = nil end   -- a new run gets a new pace
     print(`reset |cffffd100{g.title}|r.`)
     advance()
     enterStep(g)

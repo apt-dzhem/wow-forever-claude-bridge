@@ -42,10 +42,11 @@ local function start()
     -- (an update that brings whole routes) are one line, and none of them takes over the window
     local added: Guide[] = {}
     for _, g in ipairs(guides) do
-        if not db.seen[g.id] then
+        -- another race's starting zone or class branch: nothing to say, and it stays unseen for
+        -- the character it's for
+        if not db.seen[g.id] and guideFits(g) then
             db.seen[g.id] = true
-            -- another race's starting zone or class branch: nothing to say
-            if guideFits(g) then added[#added + 1] = g end
+            added[#added + 1] = g
         end
     end
     if #added > BULK then

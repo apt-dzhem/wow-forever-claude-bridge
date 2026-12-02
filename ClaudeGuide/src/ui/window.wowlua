@@ -246,25 +246,16 @@ class GuideWindow extends Frame
         end
         local active: { [number]: boolean } = {}
         local y = 50
-        -- the HUB or CITY the main step is at: its banner first; Buyables opens once per city visit
-        local info = visitInfo(g, ei)
-        if info then
-            local bh = self.placeBanner:show(g, info)
-            self.placeBanner:ClearAllPoints()
-            self.placeBanner:SetPoint("TOPLEFT", PAD, -y)
-            self.placeBanner:SetPoint("TOPRIGHT", -PAD, -y)
-            y += bh + 6
-            local key = `{g.id}:{info.visit.first}`
-            if info.visit.place.kind == "city" and self.cityVisit ~= key then
-                self.cityVisit = key
-                if not self.buy:IsShown() and self.buy:fill(g, self:ahead()) > 0 then self.buy:Show() end
-            end
-        else
-            self.placeBanner:Hide()
+        -- The main card always comes first, right under the header, then the other current steps in
+        -- guide order: in combat the secure use-item button and the name links can't move with
+        -- their card, so the main card mustn't move when a small card or the banner comes or goes.
+        local cards: number[] = { ei }
+        for _, i in ipairs(order) do
+            if i ~= ei then cards[#cards + 1] = i end
         end
         local last: Frame = self.card
         local minis = 0
-        for _, i in ipairs(order) do
+        for _, i in ipairs(cards) do
             active[i] = true
             local f: Frame
             local h: number
@@ -283,6 +274,24 @@ class GuideWindow extends Frame
             y += h + 6
             last = f
         end
+        -- the HUB or CITY the main step is at: its banner under the cards; Buyables opens once per
+        -- city visit
+        local info = visitInfo(g, ei)
+        if info then
+            local bh = self.placeBanner:show(g, info)
+            self.placeBanner:ClearAllPoints()
+            self.placeBanner:SetPoint("TOPLEFT", PAD, -y)
+            self.placeBanner:SetPoint("TOPRIGHT", -PAD, -y)
+            y += bh + 6
+            last = self.placeBanner
+            local key = `{g.id}:{info.visit.first}`
+            if info.visit.place.kind == "city" and self.cityVisit ~= key then
+                self.cityVisit = key
+                if not self.buy:IsShown() and self.buy:fill(g, self:ahead()) > 0 then self.buy:Show() end
+            end
+        else
+            self.placeBanner:Hide()
+        end
         self:hideMinis(minis)
         local height = y - 6 + PAD
         if db.compact then
@@ -292,7 +301,9 @@ class GuideWindow extends Frame
             self.scroll:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -8)
             self.scroll:SetPoint("RIGHT", self, "RIGHT", -PAD - 22, 0)
             self.scroll:Show()
-            height += 8 + self.scroll:show(g, shown, ei, curSlot, active)
+            local top = self:GetTop()             -- room left under the cards before the screen's bottom
+            local room = top and (top - height - 8 - 10) or nil
+            height += 8 + self.scroll:show(g, shown, ei, curSlot, active, room)
         end
         self:SetHeight(height)
     end

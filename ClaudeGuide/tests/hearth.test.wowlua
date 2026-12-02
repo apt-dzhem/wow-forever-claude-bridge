@@ -7,6 +7,7 @@ import char from "/db"
 import * as app from "/app"
 import applies from "/conditions"
 import takeHearth, left, bindSpot, reset as resetHearth, waitText from "/hearth"
+import progress from "/progress"
 import record, minutes from "/pace"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
@@ -29,9 +30,9 @@ local function cooldown(secs: number)
 end
 
 local HEARTH: Step = { kind = "go", useItem = 6948, map = 1446, x = 52.5, y = 27.9, text = "Hearth to Gadgetzan",
-                       onlyIf = { hearth = true, boundAt = "Gadgetzan" } }
+                       onlyIf = { hearth = "Gadgetzan" } }
 local FLY: Step = { kind = "fly", map = 1445, x = 35.6, y = 31.9, text = "Fly to Gadgetzan",
-                    onlyIf = { hearth = false } }
+                    onlyIf = { notHearth = "Gadgetzan" } }
 
 @beforeEach
 local function setup()
@@ -82,7 +83,9 @@ local function bindConditions()
     local setHome: Step = { kind = "talk", text = "Set your hearthstone at Gadgetzan", onlyIf = { notBoundAt = "Gadgetzan" } }
     expect(applies(setHome)).toBe(false)
     bind = "Orgrimmar"
+    resetHearth()
     expect(applies(HEARTH)).toBe(false)                -- it would take you to Orgrimmar
+    expect(applies(FLY)).toBe(true)                    -- so the other way it is
     expect(applies(setHome)).toBe(true)
     expect(applies({ kind = "do", text = "x", onlyIf = { boundAt = "orgrimmar" } } :: Step)).toBe(true)
 end
@@ -151,8 +154,37 @@ local function cardAndPace()
     expect(G.ClaudeGuidePacePanel.hearth:GetText()).toContain("Hearthstone back in")
     expect(G.ClaudeGuidePacePanel.hearth:GetText()).toContain("bound at Gadgetzan")
     mock.slash("/cg pace")
+    cooldown(1800)                                     -- 30 minutes against a 10-minute trip: travel
+    mock.waitSeconds(2)
+    expect(card.hearthLine:GetText()).toContain("travelling there is quicker")
     cooldown(0)                                        -- back: the line goes
     mock.waitSeconds(2)
     expect(card.hearthLine).never.toBeShown()
+    table.remove(guides)
+end
+
+@test("a pair turns to its other step when the answer flips: the hearthstone came back on the way to the flight master")
+local function pairFlips()
+    table.insert(guides, { id = "test-hearth-pair", title = "Test hearth pair", steps = {
+        { kind = "accept", quest = 9701, text = "Accept A" },
+        HEARTH,
+        FLY,
+        { kind = "turnin", quest = 9701, map = 1446, x = 52.4, y = 28.0, text = "Turn in A" },
+    } })
+    w.onQuest[9701] = true
+    cooldown(1800)
+    app.select("test-hearth-pair", true)
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    mock.waitSeconds(3)
+    app.advance()
+    local g = app.current() :: any
+    expect(progress(g).cur).toBe(3)                    -- Fly to Gadgetzan
+    cooldown(240)                                      -- 4 minutes left now: waiting beats the flight
+    app.advance()
+    expect(progress(g).cur).toBe(2)                    -- back to the hearth, not on to the turn-in
+    expect(G.ClaudeGuideFrame.card.hearthLine:GetText()).toContain("back in 4:00")
+    cooldown(1800)
+    app.advance()
+    expect(progress(g).cur).toBe(3)
     table.remove(guides)
 end

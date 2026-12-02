@@ -7,7 +7,7 @@ import type Guide, Step, Place, Consumable from "/types"
 import places from "/places"
 import consumables from "/consumables"
 import guidesAfter, eachAhead from "/guidegroup"
-import stepDone from "/progress"
+import stepDone, partDone from "/progress"
 import applies from "/conditions"
 import itemCount from "/quest"
 import boundHere from "/hearth"
@@ -94,7 +94,7 @@ local function countVisit(g: Guide, v: Visit): (number, number)
             local parts = s.parts
             if parts then
                 for _, p in ipairs(parts) do
-                    if applies(p) then
+                    if applies(p) and not partDone(p) then
                         if p.kind == "accept" then accepts += 1 else turnins += 1 end
                     end
                 end
