@@ -1,6 +1,7 @@
 -- PACE: how fast each character levels through each guide. Every minute played is recorded on the
 -- guide that's open ("-" with none): the XP it brought, split into kills, quests and other
--- (exploration), and what you mostly did in it: fighting, moving, a flight, eating or drinking, a
+-- (exploration), and what you mostly did in it: fighting, moving, a flight, waiting for the
+-- hearthstone (the guide's hearth step while it cools down: fighting meanwhile counts as fighting), eating or drinking, a
 -- vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. A
 -- minute without XP is downtime, marked by that activity. A guide's record locks when the guide is
 -- finished (lock). ui/pacepanel shows every character's history; minutesLeft estimates the rest of
@@ -10,15 +11,17 @@ import type GuidePace from "/db"
 import type Guide from "/types"
 import progress, stepDone from "/progress"
 import applies from "/conditions"
+import findGuide from "/guides/index"
+import waitText from "/hearth"
 import event from "wowlua:events"
 import every from "wowlua:timer"
 
 local G: any = _G
 
 -- activity codes, in the order the panel's legend lists them
-export const ACTIVITY_ORDER: string[] = { "C", "M", "F", "E", "V", "B", "R", "N", "D", "A", "I", "L" }
+export const ACTIVITY_ORDER: string[] = { "C", "M", "F", "H", "E", "V", "B", "R", "N", "D", "A", "I", "L" }
 export const ACTIVITIES: { [string]: string } = {
-    C = "fighting", M = "moving", F = "flight", E = "eating / drinking", V = "vendor",
+    C = "fighting", M = "moving", F = "flight", H = "waiting for the hearthstone", E = "eating / drinking", V = "vendor",
     B = "bank / AH / mail", R = "trainer", N = "talking to NPCs", D = "dead", A = "AFK", I = "idle",
     L = "loading screen",
 }
@@ -79,6 +82,14 @@ local function eating(): boolean
     return false
 end
 
+-- the open guide's current step is a hearth the hearthstone isn't back for yet
+local function waitingForHearth(): boolean
+    local g = findGuide(char().current)
+    if not g or not g.steps then return false end
+    local s = g.steps[progress(g).cur]
+    return s ~= nil and waitText(s) ~= nil
+end
+
 -- what you're doing this second
 local function activity(): string
     if loading then return "L" end
@@ -89,6 +100,7 @@ local function activity(): string
     if open.bank or open.auction or open.mail then return "B" end
     if open.trainer then return "R" end
     if open.npc then return "N" end
+    if waitingForHearth() then return "H" end
     if UnitIsAFK("player") then return "A" end
     local speed = GetUnitSpeed("player")
     if canaccessvalue(speed) and speed > 0 then return "M" end      -- (eating stops when you move)

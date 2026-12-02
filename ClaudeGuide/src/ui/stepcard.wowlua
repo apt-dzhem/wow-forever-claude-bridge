@@ -22,6 +22,10 @@ import LineList from "./linelist"
 import type LineRow from "./linelist"
 import CardFooter from "./cardfooter"
 import NotePanel from "./notepanel"
+import waitText from "/hearth"
+import every from "wowlua:timer"
+
+local cards: StepCard[] = {}
 
 export class StepCard extends Frame
     accent: Texture
@@ -35,6 +39,8 @@ export class StepCard extends Frame
     flow: Flow                  -- the step's text when names in it are target links
     effort: FontString
     sync: FontString
+    hearthLine: FontString      -- the hearthstone's wait on a hearth step (hearth.waitText)
+    hearthStep: Step? = nil     -- the step it's shown for: the line counts down every second
     lineList: LineList          -- objectives, names as links
     lineRows: LineRow[]         -- its rows
     spots: ChipSpot[] = {}      -- where this card's target links go
@@ -75,6 +81,9 @@ export class StepCard extends Frame
         self.effort:SetTextColor(0.69, 0.72, 0.78)
         self.sync = self:wrapped("GameFontNormalSmall")
         self.sync:SetTextColor(1, 0.6, 0.2)
+        self.hearthLine = self:wrapped("GameFontNormalSmall")
+        self.hearthLine:SetTextColor(0.55, 0.8, 1)
+        cards[#cards + 1] = self
         self.loc = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         self.loc:SetJustifyH("LEFT")
         self.loc:SetWordWrap(false)
@@ -122,6 +131,9 @@ export class StepCard extends Frame
             local killed = counting(s) and (s.kills ~= nil or n > 0) and n or nil
             y = self:placeLine(self.effort, stepEffort(s, killed), y)
             y = self:placeLine(self.sync, stepSync(g, s) and SYNC_TEXT or nil, y)
+            local wait = waitText(s)
+            self.hearthStep = wait and s or nil
+            y = self:placeLine(self.hearthLine, wait, y)
             y = self.lineList:draw(lines.specs, y, self.spots)
             y = self:restChip(lines, inText, y)
             y = self:location(g, ei, s, y) + 6
@@ -129,6 +141,8 @@ export class StepCard extends Frame
             -- Skip on a step that finishes by itself, Done on one only you can tick (progress.tracked)
             self.nextButton.label:SetText(tracked(s) and "Skip >" or "Done >")
         else
+            self.hearthStep = nil
+            self.hearthLine:Hide()
             y = self:finished()
         end
         self.nextButton:SetShown(s ~= nil)
@@ -276,3 +290,15 @@ export class StepCard extends Frame
         return y + 6
     end
 end
+
+-- The hearthstone's wait counts down on the card; once it's back the card is drawn again (the line
+-- goes).
+every(1, function()
+    for _, card in ipairs(cards) do
+        local s = card.hearthStep
+        if s and card:IsVisible() then
+            local text = waitText(s)
+            if text then card.hearthLine:SetText(text) else app.render() end
+        end
+    end
+end)

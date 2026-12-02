@@ -9,6 +9,7 @@ import findGuide from "/guides/index"
 import summary, minutes, minutesLeft, ACTIVITIES, ACTIVITY_ORDER from "/pace"
 import type PaceMinute from "/pace"
 import Flat, FlatButton from "./style"
+import status as hearthStatus, HEARTHSTONE from "/hearth"
 
 const W = 720
 const H = 470
@@ -23,7 +24,7 @@ const HOURS = 6
 type RGB = { number }
 export const XP_COLORS: { [string]: RGB } = { kill = { 0.86, 0.33, 0.27 }, quest = { 1, 0.82, 0.1 }, other = { 0.4, 0.7, 1 } }
 export const ACTIVITY_COLORS: { [string]: RGB } = {
-    C = { 0.86, 0.33, 0.27 }, M = { 0.55, 0.6, 0.7 }, F = { 0.35, 0.65, 1 }, E = { 0.4, 0.85, 0.4 },
+    C = { 0.86, 0.33, 0.27 }, M = { 0.55, 0.6, 0.7 }, F = { 0.35, 0.65, 1 }, H = { 0.3, 0.85, 0.85 }, E = { 0.4, 0.85, 0.4 },
     V = { 0.95, 0.65, 0.2 }, B = { 0.85, 0.55, 0.95 }, R = { 0.6, 0.45, 0.95 }, N = { 1, 0.9, 0.5 },
     D = { 0.6, 0.6, 0.6 }, A = { 0.9, 0.3, 0.6 }, I = { 0.75, 0.75, 0.75 }, L = { 0.35, 0.35, 0.4 },
 }
@@ -179,6 +180,8 @@ end
 
 export class PacePanel extends Frame
     title: FontString
+    hearth: FontString          -- "Hearthstone back in 23:10 · bound at Gadgetzan"
+    hearthTick: number = 0
     list: Frame
     rowFrames: ListRow[] = {}
     rows: Row[] = {}
@@ -210,6 +213,11 @@ export class PacePanel extends Frame
         self.title:SetText("Pace")
         local close = FlatButton.new(self, "x", 20, 18)
         close:SetPoint("TOPRIGHT", -6, -6)
+        -- the hearthstone's cooldown, ticking while the panel is open
+        self.hearth = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.hearth:SetPoint("RIGHT", close, "LEFT", -10, 0)
+        self.hearth:SetJustifyH("RIGHT")
+        self.hearth:SetTextColor(0.55, 0.8, 1)
         close:SetScript("OnClick", function() self:Hide() end)
         self.list = CreateFrame("Frame", nil, self)
         self.list:SetPoint("TOPLEFT", 8, -32)
@@ -234,6 +242,14 @@ export class PacePanel extends Frame
         end)
         self:Hide()
         table.insert(UISpecialFrames, "ClaudeGuidePacePanel")
+    end
+
+    @script("OnUpdate")
+    function tick(elapsed: number)
+        self.hearthTick -= elapsed
+        if self.hearthTick > 0 then return end
+        self.hearthTick = 1
+        self.hearth:SetText(`|T{C_Item.GetItemIconByID(HEARTHSTONE) ?? 134414}:12:12|t Hearthstone {hearthStatus()}`)
     end
 
     @script("OnDragStart")

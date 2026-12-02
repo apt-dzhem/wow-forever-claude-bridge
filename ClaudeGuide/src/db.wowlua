@@ -50,6 +50,15 @@ export interface GuidePace
     done?: number
 end
 
+-- Where the character set its hearthstone: the spot it stood on at the inn and the bind's name
+-- (GetBindLocation) then, so a later change of bind is noticed.
+export interface BindSpot
+    map: number
+    x: number
+    y: number
+    name: string
+end
+
 -- One character's place in the guides (Settings.chars, by "Name-Realm"): the guide it has open,
 -- its progress through each guide, and the guide an autoZone checklist took over from.
 export interface CharState
@@ -58,6 +67,7 @@ export interface CharState
     pace?: { [string]: GuidePace } -- by guide id ("-": no guide open)
     zonePrev?: string           -- guide to return to after an autoZone checklist
     zoneGuide?: string
+    bind?: BindSpot             -- where the hearthstone was set (hearth.wowlua)
 end
 
 export interface Settings
