@@ -77,9 +77,10 @@ The bottom row of the card shows only what the step needs:
 When the step on the card is at a HUB (a place the route keeps coming back to for pickups and hand-ins, like the Crossroads) or a CITY (a bank and an Auction House), a banner shows over the cards:
 
 - The badge (HUB or CITY), the place's name, and icons for what's there: innkeeper, flight master, food and drink, repair, bank, Auction House, mailbox. Hover an icon for the NPC.
-- Which visit this is ("Visit 2 of 4 in this guide"), how often the route comes back (this guide and the next two of its folder), and the pickups and hand-ins of this visit.
-- Advice: bind your hearthstone here when the route comes back at least twice more and it isn't bound here yet; sell your junk when your bags are nearly full; repair when your gear is below 40%; the food and drink for your level to top up at the place's vendor.
-- **Buyables**: in a city it opens by itself at the start of each visit when there's something to buy, and it also lists what the next two guides can use from the Auction House.
+- Which visit this is ("Visit 2 of 4 in this guide"), how often the route comes back (in this guide and in the later guides of its folder, which are one route), and the pickups and hand-ins of this visit.
+- Advice: bind your hearthstone here when the route comes back at least twice more soon (the rest of this guide and the next one) and it isn't bound here yet; sell your junk when your bags are nearly full; repair when your gear is below 40%; top up the vendor food for your level (and drink, for a class with mana) when you have fewer than 10.
+- In a city with a bank: which items in your bags the route still needs, split into what to keep in your bags (needed before your next bank) and what to bank (only needed after it).
+- **Buyables**: in a city it opens by itself once per visit when there's something to buy. It covers the route up to the next place with an Auction House, across guides, since that's what you have to carry until then.
 
 ### Pace
 
@@ -91,7 +92,7 @@ The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On th
 
 The coin in the window's header (or `/cg buy`) opens **Buyables** beside the window: what the open guide's quests still need that you can buy at the Auction House instead of farming. Per step it lists each item, how many you still need, and what that costs at [Auctionator](#companion-addons)'s last scan prices, with the total on top. An item counts when Auctionator has a price for it, so quest items and soulbound drops are left out. A quest you don't have yet shows `?` for the count, from its item objectives in QuestieDB, and stays out of the total.
 
-It opens by itself when you open the Auction House and the guide has something to buy, and closes with it. At the Auction House, click an item to search it, or **Search all on the AH** to search every item at once.
+It opens by itself when you open the Auction House and the guide has something to buy, and closes with it. Under the items, **Speed-ups** (optional, not in the total) lists what makes the levelling faster that you don't carry yet: Well Fed food with +5% XP from kills for your level, a Camp Tent for rested XP, and wood and tinder for a campfire. At the Auction House, click an item to search it, or **Search all on the AH** to search every item at once.
 | Share icon | Shares the step's quest with your party when someone is missing it, else opens it in your quest log. |
 | Spawn icon | On a step to kill one unique enemy (a named or rare mob): marks its spawn points on the map and lets MobSpawns' arrow lead you through them. Right-click clears the marks. Needs [MobSpawns](../MobSpawns/README.md), and Questie or RestedXP for the marks. Without one of them it only says so in chat. |
 | Chat icon | Posts the step to party chat: the quest, what to do with its live count, and a map pin. |
@@ -137,15 +138,17 @@ Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in fo
 
 - `/cg <id>` opens a guide by its id. `/cg list` shows each guide as "Title (id), 3/12".
 - In a folder, a finished guide goes straight on to the next guide in that folder. The **Next guide >** button jumps there any time.
+- A folder's guides, in order, are one route: hubs count your returns over all of it, and a city's Buyables and bank advice look ahead across its guides. Guides for another race (a starting zone) or class (a class branch) are left out of your route.
+- A new guide that took over an older one (renamed or merged) keeps you on it: you move to the new guide.
 - A finished guide in a folder stays in the list with a tick. A one-time guide outside a folder disappears once it's done.
-- A new guide opens by itself after an update when it fits your level. Others are announced in chat.
+- A new guide opens by itself after an update when it fits your level. Others are announced in chat. An update with many new guides at once (a whole route) is announced in one line, and none of them opens by itself.
 - At level 55 a Horde character with a guide open (not a dungeon checklist) gets one reminder to pick up Blood and Thunder from Warlord Goretooth in Kargath. The note he gives starts Warlord's Command, a Lower Blackrock Spire quest.
 
 Most of the guides that ship with ClaudeGuide follow Horde routes: dungeon quest runs (Blackrock Depths, Lower Blackrock Spire, Dire Maul East, Maraudon, Sunken Temple, Blackmaw Hold), a 1-35 Orc Hunter speed route, attunements and endgame errands. You can [write your own](docs/writing-guides.md).
 
 ## Dungeon checklists
 
-A checklist shows every quest of a dungeon at once instead of one step at a time. It opens by itself when you enter the dungeon (or its zone), and the guide you had open comes back when you leave.
+A checklist shows every quest of a dungeon at once instead of one step at a time. It opens by itself when you enter the dungeon (or its zone), and the guide you had open comes back when you leave. When a dungeon has checklists in several folders, you get the one in the folder of the guide you had open.
 
 - Each quest is a card: **PICK UP**, **IN PROGRESS**, **TURN IN** or **DONE**, with its live objectives, the items it needs from your bags, where to pick it up or hand it in, and a tip.
 - The quests of the room you're in come first, then the rest still open, then what's done.

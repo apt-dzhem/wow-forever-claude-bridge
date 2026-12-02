@@ -9,7 +9,7 @@ A guide is a typed table in `ClaudeGuide/src/guides/`. The compiler checks every
 - [Text, notes and links](#text-notes-and-links)
 - [Places: map, checkpoints, caves and spots](#places-map-checkpoints-caves-and-spots)
 - [One step per NPC: parts](#one-step-per-npc-parts)
-- [Conditions: classes, onlyIf and optional](#conditions-classes-onlyif-and-optional)
+- [Conditions: classes, races, onlyIf and optional](#conditions-classes-races-onlyif-and-optional)
 - [Any-order groups](#any-order-groups)
 - [Buttons: targets, useItem and buy](#buttons-targets-useitem-and-buy)
 - [Effort hints](#effort-hints)
@@ -68,6 +68,7 @@ Map constants (uiMapIDs) live in [`src/maps.wowlua`](../src/maps.wowlua). Add th
 | `steps` | Step[] | The steps of a steps guide. |
 | `goals` | Goal[] | The quests of a checklist. |
 | `folder` | string | `"Endgame/Attunements"`: the folder in the Guides menu, nested by `/`. A folder's steps guides, in the order of `index.wowlua`, are one route (a guide group): see [Guide groups](#guide-groups). |
+| `races`, `classes` | string[] | A guide for these races (a starting zone) or classes (a class branch of a route) only: other characters never get it as their folder's next guide, and it doesn't open by itself for them. |
 | `replaces` | string[] | Ids of guides this one took over (renamed or merged): a character who had one of them open gets this one. |
 | `oneTime` | boolean | The guide closes and drops out of the lists once every step is done. In a folder it stays listed with a tick. |
 | `minLevel`, `maxLevel` | number | A new guide only opens by itself on a character in this range. Others are announced in chat. |
@@ -110,6 +111,7 @@ Every step has a `kind` and a `text`. The other fields are optional.
 | `useItem` | number | A button that uses this item. |
 | `buy` | boolean | An Auction House purchase of `item`. |
 | `classes` | string[] | Only for these classes. |
+| `races` | string[] | Only for these races: race tokens, `UnitRace`'s second value (`"Tauren"`, `"Orc"`, `"Troll"`, `"Scourge"`; `"Undead"` counts as `"Scourge"`). |
 | `onlyIf` | Cond | Only while this holds. |
 | `optional` | boolean | Low value: skipped in lean mode. |
 | `xp`, `kills`, `drop` | number | Effort hints on the card. |
@@ -199,17 +201,17 @@ Several hand-ins and accepts at one NPC are one step with `parts`. Use kind `acc
 | `quest` | The quest ID. |
 | `text` | The part's line on the card. |
 | `note`, `xp` | As on a step. |
-| `classes`, `onlyIf`, `optional`, `sync` | As on a step, for this part only. |
+| `classes`, `races`, `onlyIf`, `optional`, `sync` | As on a step, for this part only. |
 
 The step is done when every part that applies is. It applies while any part does. The card lists each part with a tick, or the reason it can't be done yet ("not finished: 3/8", "after First Quest"). Auto quest takes each part.
 
 Counts in a parts step's text follow what's still to do there: "Talk to X: turn in 2, accept 1", "Turn in 3 quests to X" and "Accept 2 quests from X" drop to the hand-ins and accepts not done yet, and a clause with none left goes. A quest handed in on an earlier visit doesn't read as one to accept. The step's XP on the card is the sum of the open parts' `xp`.
 
-## Conditions: classes, onlyIf and optional
+## Conditions: classes, races, onlyIf and optional
 
 A step (or part, or goal) that doesn't apply is skipped everywhere: it's never the current step, the arrow and routes never lead to it, it's left out of the list and the counts, and auto quest leaves its quest alone (unless another step that applies names the same quest). Conditions are checked again whenever the guide moves on: quest log, zone and bag changes, turn-ins, level-ups and lean mode. Once the guide has passed a skipped step it stays passed, even if it applies later.
 
-`classes = { "DRUID", "PRIEST" }` takes the game's class tokens.
+`classes = { "DRUID", "PRIEST" }` takes the game's class tokens. `races = { "Tauren", "Troll" }` takes the race tokens (`UnitRace`'s second value), for start-zone and racial steps.
 
 `onlyIf` is a `Cond`. Every field you give must hold, and a list holds when it holds for every quest in it:
 
@@ -286,7 +288,7 @@ export const guide: Guide = {
 | `items` | Bag checks: `{ id, name, count }`. |
 | `targets`, `useItem` | Target and use-item buttons while the quest is in progress. |
 | `rooms` | Dungeon rooms (subzone names) where it happens: sorted first while you're in one. |
-| `classes`, `onlyIf`, `optional`, `sync`, `xp`, `kills`, `drop` | As on a step. |
+| `classes`, `races`, `onlyIf`, `optional`, `sync`, `xp`, `kills`, `drop` | As on a step. |
 
 **Spots** on a goal: `{ x, y, map, text, obj, item, count, needs, radius }`. Give every goal spot a `map`: unlike a step's spots, there's no map to fall back on, and a spot without one is never pointed at. The arrow points at the nearest unfinished spot of any quest in progress. A spot is done when its objective `obj` or its `item` is, and `needs = itemID` holds it back until you have that item. The game gives no position inside instances, so spots only help in the open world and outer areas.
 
