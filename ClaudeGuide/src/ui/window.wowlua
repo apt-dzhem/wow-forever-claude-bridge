@@ -17,7 +17,7 @@ import PlaceBanner from "./placebanner"
 import visitInfo, untilNext from "/hub"
 import type Span from "/hub"
 import toggle as togglePace, duration from "./pacepanel"
-import minutesLeft from "/pace"
+import minutesLeft, projectedLevel from "/pace"
 import status as hearthStatus from "/hearth"
 import * as ah from "/ah"
 import StepList from "./steplist"
@@ -30,6 +30,21 @@ import * as welcome from "./welcome"
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
 
+-- "ends ~48.6": the level the rest of the guide gets you to (pace.projectedLevel), green when the
+-- next guide of its folder starts at or below it, orange with that guide's level when it starts
+-- higher (keep the optional steps, or expect to grind); "" without XP hints left or in a checklist.
+-- `nxt`: the next guide of its folder.
+local function endsText(g: Guide, nxt: Guide?): string
+    if isChecklist(g) then return "" end
+    local lvl = projectedLevel(g)
+    if not lvl then return "" end
+    local text = `ends ~{string.format("%.1f", math.floor(lvl * 10) / 10)}`
+    local need = nxt and nxt.minLevel
+    if not need then return text end
+    if lvl < need then return `|cffff9933{text}, next guide {need}|r` end
+    return `|cff7fd17f{text}|r`
+end
+
 const NEXT_W = 76   -- the header's Next guide button
 
 class GuideWindow extends Frame
@@ -40,6 +55,7 @@ class GuideWindow extends Frame
     menu: GuideMenu
     barBg: Texture
     bar: Texture
+    ends: FontString            -- the level checkpoint at the end of the progress bar (endsText)
     card: StepCard
     minis: MiniCard[] = {}      -- the other current steps, a small card each around the main one
     buy: BuyPanel               -- what the guide's quests need that the Auction House sells
@@ -145,6 +161,9 @@ class GuideWindow extends Frame
         self.bar:SetPoint("TOPLEFT", self.barBg, "TOPLEFT")
         self.bar:SetHeight(3)
         self.bar:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+        self.ends = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.ends:SetJustifyH("RIGHT")
+        self.ends:SetWordWrap(false)
 
         self.card = StepCard.new(self)
         self.card:SetPoint("TOPLEFT", PAD, -50)
@@ -337,11 +356,19 @@ class GuideWindow extends Frame
         local g = app.current()
         if self.buy:IsShown() then self.buy:fill(g, self:ahead()) end
         self.fold.label:SetText(db.compact and "+" or "-")
-        local hasNext = g ~= nil and app.nextGuide() ~= nil
+        local nxt = g and app.nextGuide()
+        local hasNext = nxt ~= nil
         self.nextGuideButton:SetShown(hasNext)
-        -- the progress bar stops before Next guide
-        local barW = W - 2 * PAD - (hasNext and NEXT_W + 4 or 0)
-        self.barBg:SetPoint("TOPRIGHT", -PAD - (hasNext and NEXT_W + 4 or 0), -40)
+        -- the progress bar stops before Next guide, and before the level checkpoint left of it
+        local right = PAD + (hasNext and NEXT_W + 4 or 0)
+        local ends = g and endsText(g :: Guide, nxt) or ""
+        self.ends:SetText(ends)
+        self.ends:SetShown(ends ~= "")
+        self.ends:ClearAllPoints()
+        self.ends:SetPoint("RIGHT", self, "TOPRIGHT", -right, -41)
+        if ends ~= "" then right += math.ceil(self.ends:GetStringWidth()) + 6 end
+        local barW = W - PAD - right
+        self.barBg:SetPoint("TOPRIGHT", -right, -40)
         if not g then
             self.title:SetText("ClaudeGuide")
             self.sub:SetText("No guide selected. Click Guides.")

@@ -5,16 +5,22 @@
 -- Party progress: for each party member, whether they have the current step's quest
 -- (C_QuestLog.IsUnitOnQuest), and for members who run ClaudeGuide too, how far they are: each
 -- copy sends its quest progress to the group in a small addon message when the quest log changes,
--- at most every PROGRESS_GAP seconds.
-import char from "/db"
+-- at most every PROGRESS_GAP seconds, and with it where it is: its guide, step and level (the
+-- card's partner line: "step 41 (you 44) · 50.3").
+-- Auto share: a guide quest you accept that a member running ClaudeGuide doesn't have is pushed to
+-- the party (the game's quest sharing), once per quest, never a sync quest (db.autoShare,
+-- /cg autoshare).
+import db, char, isLoaded from "/db"
 import findGuide from "/guides/index"
 import type Guide, Step, Target from "/types"
-import isChecklist, stepText from "/progress"
+import isChecklist, stepText, listed from "/progress"
 import effective, target, pinLink, caveTarget from "/nav"
-import onQuest, objectives, itemCount, itemName, questDone, questComplete from "/quest"
+import onQuest, objectives, itemCount, itemName, questDone, questComplete, questTitle from "/quest"
+import isSync from "/sync"
+import stepHash from "/killtime"
 import render from "/ui/window"
 import event from "wowlua:events"
-import after from "wowlua:timer"
+import after, every from "wowlua:timer"
 import print from "wowlua:log"
 import mapGoldQuests, stepQuest, chatQuestLink, chatItemLink, plainText as plain from "/questinfo"
 
@@ -181,6 +187,32 @@ end
 
 local peers: { [string]: { [number]: PeerQuest } } = {}
 
+-- where a member's copy of ClaudeGuide is: its guide, the step's key hash (killtime.stepHash) and
+-- index there, and its level with tenths (50.3)
+interface PeerWhere
+    guide: string
+    hash: string
+    index: number
+    level: number
+end
+
+local wheres: { [string]: PeerWhere } = {}
+
+-- your level with tenths of the way to the next (50.3)
+local function levelTenths(): number
+    local max = UnitXPMax("player")
+    local tenth = max > 0 and math.min(9, math.floor(UnitXP("player") * 10 / max)) or 0
+    return UnitLevel("player") + tenth / 10
+end
+
+-- "S<guide id>:<step hash>:<step index>:<level>.<tenth>" for a steps guide
+local function whereEntry(g: Guide): string?
+    if isChecklist(g) then return nil end
+    local i = effective(g)
+    local s = (g.steps ?? {})[i]
+    return `S{g.id}:{s and stepHash(s) or ""}:{i}:{string.format("%.1f", levelTenths())}`
+end
+
 local function entry(q: number): string
     local state = "m"
     if questDone(q) then
@@ -197,10 +229,12 @@ local function entry(q: number): string
     return `{q}:{state}:{table.concat(counts, ",")}`
 end
 
--- "P1;811:a:3/8,0/1;812:r:": the current step's quest first, then the guide's other quests in the log
+-- "P1;S<where>;811:a:3/8,0/1;812:r:": where you are (whereEntry), then the current step's quest,
+-- then the guide's other quests in the log. A copy from before the S entry skips it.
 local function progressMessage(): string?
     local g = findGuide(char().current)
     if not g then return nil end
+    local where = whereEntry(g)
     local order: number[] = {}
     local seen: { [number]: boolean } = {}
     local function add(q: number?)
@@ -219,8 +253,8 @@ local function progressMessage(): string?
     for _, goal in ipairs(g.goals ?? {}) do
         if onQuest(goal.quest) then add(goal.quest) end
     end
-    if #order == 0 then return nil end
-    local msg = "P1"
+    if #order == 0 and not where then return nil end
+    local msg = where and `P1;{where}` or "P1"
     for _, q in ipairs(order) do
         local e = entry(q)
         if #msg + 1 + #e > MAX_MESSAGE then break end
@@ -229,20 +263,26 @@ local function progressMessage(): string?
     return msg
 end
 
-local function parse(text: string): { [number]: PeerQuest }?
+local function parse(text: string): ({ [number]: PeerQuest }?, PeerWhere?)
     local body = string.match(text, "^P1;(.*)$")
-    if not body then return nil end
+    if not body then return nil, nil end
     local quests: { [number]: PeerQuest } = {}
+    local where: PeerWhere? = nil
     for e in string.gmatch(body, "[^;]+") do
-        local id, state, rest = string.match(e, "^(%d+):(%a):(.*)$")
-        local q = tonumber(id)
-        if q and state and rest then
-            local counts: string[] = {}
-            for c in string.gmatch(rest, "%d+/%d+") do counts[#counts + 1] = c end
-            quests[q] = { state = state, counts = counts }
+        local gid, hash, index, level = string.match(e, "^S([^:]+):(%x*):(%d+):(%d+%.?%d*)$")
+        if gid then
+            where = { guide = gid, hash = hash ?? "", index = tonumber(index) ?? 1, level = tonumber(level) ?? 0 }
+        else
+            local id, state, rest = string.match(e, "^(%d+):(%a):(.*)$")
+            local q = tonumber(id)
+            if q and state and rest then
+                local counts: string[] = {}
+                for c in string.gmatch(rest, "%d+/%d+") do counts[#counts + 1] = c end
+                quests[q] = { state = state, counts = counts }
+            end
         end
     end
-    return quests
+    return quests, where
 end
 
 local lastSent = ""
@@ -277,6 +317,12 @@ local function questLog(_e: "QUEST_LOG_UPDATE" | "QUEST_TURNED_IN", ...: any)
     sendProgress()
 end
 
+-- the step and the level move on between quest log changes: looked at every few seconds (sent
+-- only when it changed)
+every(5, function()
+    if isLoaded() and IsInGroup() then sendProgress() end
+end)
+
 @event("CHAT_MSG_ADDON")
 local function heard(prefix: string, text: string, _channel: string, sender: string)
     if issecretvalue(prefix) or issecretvalue(text) or issecretvalue(sender) then return end
@@ -284,16 +330,63 @@ local function heard(prefix: string, text: string, _channel: string, sender: str
     local name = Ambiguate(sender, "short")
     local me = UnitName("player")
     if issecretvalue(me) or name == me then return end    -- our own message, echoed back
-    local quests = parse(text)
+    local quests, where = parse(text)
     if not quests then return end
     peers[name] = quests
+    wheres[name] = where
     render()
 end
 
-interface MemberStatus
+-- step `i` of `g` as the step list numbers it
+local function listNumber(g: Guide, i: number): number
+    local n = 0
+    for j = 1, math.min(i, #(g.steps ?? {})) do
+        if listed(g, j) then n += 1 end
+    end
+    return math.max(n, 1)
+end
+
+-- the step a member is on in your copy of the guide: the one with its key nearest its index (a guide
+-- edit can move it), else its index
+local function locate(g: Guide, w: PeerWhere): number
+    local steps = g.steps ?? {}
+    if w.hash == "" then return w.index end
+    for d = 0, #steps do
+        for _, j in ipairs({ w.index - d, w.index + d }) do
+            if steps[j] and stepHash(steps[j]) == w.hash then return j end
+        end
+        if w.index - d < 1 and w.index + d > #steps then break end
+    end
+    return w.index
+end
+
+-- Where member `name` (running ClaudeGuide) is, next to you: "step 41 (you 44) · 50.3" in the same
+-- guide, "Duo 46-48 · 50.3" in another; and whether that has drifted: more than DRIFT_STEPS steps
+-- or half a level apart, or another guide.
+const DRIFT_STEPS = 5
+export function alongOf(name: string): (string?, boolean)
+    local w = wheres[name]
+    if not w then return nil, false end
+    local lvl = string.format("%.1f", w.level)
+    local drift = math.abs(w.level - levelTenths()) > 0.5 + 1e-6
+    local g = findGuide(char().current)
+    if not g or isChecklist(g) then return lvl, drift end
+    if w.guide ~= g.id then
+        local other = findGuide(w.guide)
+        local title = other and (string.match(other.title, "^(.-):") ?? other.title) or w.guide
+        return `{title} · {lvl}`, true
+    end
+    local theirs, mine = listNumber(g, locate(g, w)), listNumber(g, effective(g))
+    return `step {theirs} (you {mine}) · {lvl}`, drift or math.abs(theirs - mine) > DRIFT_STEPS
+end
+
+export interface MemberStatus
     name: string
-    text: string        -- "3/8", "ready", "turned in", "has quest", "missing quest"
+    text?: string       -- "3/8", "ready", "turned in", "has quest", "missing quest"; nil on a step
+                        -- without a quest
     missing: boolean
+    along?: string      -- where a member running ClaudeGuide is (alongOf)
+    drift: boolean      -- and that it has drifted from you
 end
 
 local function peerText(p: PeerQuest, obj: number?): (string?, boolean)
@@ -305,24 +398,29 @@ local function peerText(p: PeerQuest, obj: number?): (string?, boolean)
     return "has quest", false
 end
 
--- each party member and where they are with the step's quest
+-- each party member: where they are with the step's quest, and (running ClaudeGuide) in the guide;
+-- on a step without a quest only the members running ClaudeGuide
 export function partyStatus(s: Step): MemberStatus[]
     local out: MemberStatus[] = {}
     local q = s.quest
-    if not q then return out end
     for i = 1, GetNumSubgroupMembers() do
         local unit: UnitToken = `party{i}` :: UnitToken
         local name = UnitName(unit)
         if type(name) == "string" and not issecretvalue(name) then
-            local p = peers[name] and peers[name][q]
             local text: string? = nil
             local missing = false
-            if p then text, missing = peerText(p, s.obj) end
-            if not text then
-                missing = not C_QuestLog.IsUnitOnQuest(unit, q)
-                text = missing and "missing quest" or "has quest"
+            if q then
+                local p = peers[name] and peers[name][q]
+                if p then text, missing = peerText(p, s.obj) end
+                if not text then
+                    missing = not C_QuestLog.IsUnitOnQuest(unit, q)
+                    text = missing and "missing quest" or "has quest"
+                end
             end
-            out[#out + 1] = { name = name, text = text, missing = missing }
+            local along, drift = alongOf(name)
+            if text or along then
+                out[#out + 1] = { name = name, text = text, missing = missing, along = along, drift = drift }
+            end
         end
     end
     return out
@@ -340,6 +438,9 @@ local function roster()
     for name in pairs(peers) do
         if not here[name] then peers[name] = nil end
     end
+    for name in pairs(wheres) do
+        if not here[name] then wheres[name] = nil end
+    end
     render()
     sendProgress(true)
 end
@@ -348,4 +449,76 @@ end
 @event("UNIT_QUEST_LOG_CHANGED")
 local function memberQuests(unit: UnitToken)
     if string.find(unit, "^party") then render() end
+end
+
+-- ---------------------------------------------------------------------------
+-- Auto share
+-- ---------------------------------------------------------------------------
+
+const SHARE_WAIT = 2            -- seconds after accepting: the party may take it from the NPC too
+const PUSH_GAP = 2              -- seconds between two pushes (several quests from one NPC)
+local autoShared: { [number]: boolean } = {}
+local queue: number[] = {}
+local pushing = false
+
+-- the open guide names quest `q` (a step, a part or a goal)
+local function guideQuest(g: Guide, q: number): boolean
+    for _, s in ipairs(g.steps ?? {}) do
+        if s.quest == q then return true end
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.quest == q then return true end
+        end
+    end
+    for _, goal in ipairs(g.goals ?? {}) do
+        if goal.quest == q then return true end
+    end
+    return false
+end
+
+-- members running ClaudeGuide who don't have quest `q`: not in their log, not ready, not handed in
+export function lacking(q: number): number
+    local n = 0
+    for i = 1, GetNumSubgroupMembers() do
+        local unit: UnitToken = `party{i}` :: UnitToken
+        local name = UnitName(unit)
+        if type(name) == "string" and not issecretvalue(name) and (peers[name] or wheres[name]) then
+            local p = peers[name] and peers[name][q]
+            local on = C_QuestLog.IsUnitOnQuest(unit, q)
+            local has = (p ~= nil and p.state ~= "m") or issecretvalue(on) or on == true
+            if not has then n += 1 end
+        end
+    end
+    return n
+end
+
+local function pushNext()
+    local q = table.remove(queue, 1)
+    if not q then
+        pushing = false
+        return
+    end
+    local g = findGuide(char().current)
+    if canPush(q) and not isSync(g, q) and lacking(q) > 0 then
+        QuestUtil.ShareQuest(q)
+        print(`shared {questTitle(q)} with the party.`)
+        after(PUSH_GAP, pushNext)
+    else
+        pushNext()
+    end
+end
+
+-- a guide quest you accepted goes to the party members running ClaudeGuide who lack it, once
+@event("QUEST_ACCEPTED")
+local function accepted(questID: number)
+    if db.autoShare == false or autoShared[questID] or not IsInGroup() then return end
+    local g = findGuide(char().current)
+    if not g or not guideQuest(g, questID) or isSync(g, questID) then return end
+    autoShared[questID] = true
+    after(SHARE_WAIT, function()
+        queue[#queue + 1] = questID
+        if not pushing then
+            pushing = true
+            pushNext()
+        end
+    end)
 end

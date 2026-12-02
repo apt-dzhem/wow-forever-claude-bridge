@@ -103,12 +103,16 @@ export function run(msg: string)
         print(db.lean and "lean mode on: optional steps are skipped." or "lean mode off: optional steps are shown.")
         return app.advance()   -- the current step may be one of them
     end
+    if cmd == "autoshare" then
+        db.autoShare = db.autoShare == false
+        return print(`auto share {db.autoShare and "on: guide quests you accept go to party members running ClaudeGuide who lack them" or "off"}.`)
+    end
     if cmd == "auto" then
         db.autoQuest = NEXT_MODE[db.autoQuest] ?? "guide"
         return print(`auto quest {MODE_TEXT[db.autoQuest]}: accepts, hand-ins, and the guide's flights, hearthstone and NPC options. Hold Shift while talking to skip it.`)
     end
     if cmd == "help" then
-        return print("/cg toggles. /cg list, /cg <id>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg share (to party chat), /cg buy (what the guide needs that the Auction House sells), /cg pace (XP per hour on every guide, minute by minute), /cg arrow, /cg lock, /cg pins (map and minimap pins), /cg auto, /cg lean (skip optional steps), /cg kills (kills counted on this step; /cg kills +N or -N corrects it, /cg kills N sets it), /cg reset, /cg welcome (tips and companion addons), /cg feedback (report a bug, a problem with a guide, or an idea; /cg bug for a bug).")
+        return print("/cg toggles. /cg list, /cg <id>, /cg next, /cg back, /cg pin, /cg route (Mapzeroth), /cg share (to party chat), /cg buy (what the guide needs that the Auction House sells), /cg pace (XP per hour on every guide, minute by minute), /cg arrow, /cg lock, /cg pins (map and minimap pins), /cg auto, /cg autoshare (share guide quests you accept with the party), /cg lean (skip optional steps), /cg kills (kills counted on this step; /cg kills +N or -N corrects it, /cg kills N sets it), /cg reset, /cg welcome (tips and companion addons), /cg feedback (report a bug, a problem with a guide, or an idea; /cg bug for a bug).")
     end
     app.select(msg)
 end

@@ -1,0 +1,104 @@
+-- The XP-buff reminder: on a kill step, out of combat, eat the XP food you carry and sleep on the
+-- Cozy Sleeping Bag, at most once every 10 minutes.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db, char from "/db"
+import * as app from "/app"
+import reset as resetBuffs, note, WELL_FED_XP, SLEEPING_BAG_QUEST from "/buffs"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local G: any = _G
+local w: FakeWorld
+
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function line(): any
+    return G.ClaudeGuideFrame.card.buff
+end
+
+local function reminders(): number
+    local n = 0
+    for _, p in ipairs(mock.printed()) do
+        if string.find(p, "XP buffs:", 1, true) then n += 1 end
+    end
+    return n
+end
+
+local function raptors(id: string): Guide
+    return { id = id, title = "Raptors", steps = {
+        { kind = "complete", quest = 9601, obj = 1, kills = 10, text = "Kill raptors", targets = { "Raptor" } },
+        { kind = "accept", quest = 9602, text = "Accept the next one" },
+    } }
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    db.compact = false
+    db.lean = true
+    resetBuffs()
+    mock.setPlayer({ level = 48 })
+    w.onQuest[9601] = true
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 6) == "buffs-" then table.remove(guides, i) end
+    end
+end
+
+@test("on a kill step out of combat: eat the XP food you carry, at most every 10 minutes; it goes once you've eaten", { timeout = 600 })
+local function food()
+    open(raptors("buffs-food"))
+    mock.advanceTime(6)
+    expect(line()).never.toBeShown()              -- no XP food in the bags: nothing to say
+    w.bags[13934] = 4                             -- Mightfish Steak (45-60)
+    mock.advanceTime(6)
+    expect(line()).toBeShown()
+    expect(line():GetText()).toBe("XP buffs: eat Mightfish Steak (+5% XP from kills)")
+    expect(reminders()).toBe(1)
+    mock.screenshot("buff reminder", G.ClaudeGuideFrame)
+    local aura = mock.player:applyAura({ spellId = WELL_FED_XP, name = "Well Fed" })
+    expect(line()).never.toBeShown()              -- eaten: the line goes
+    mock.player:removeAura(aura)
+    mock.advanceTime(60)
+    expect(line()).never.toBeShown()              -- not again within 10 minutes
+    mock.player:enterCombat()
+    mock.advanceTime(600)
+    expect(line()).never.toBeShown()              -- in combat: nothing changes
+    expect(reminders()).toBe(1)
+    mock.player:leaveCombat()
+    mock.advanceTime(6)
+    expect(line()).toBeShown()                    -- out of combat, 10 minutes on
+    expect(reminders()).toBe(2)
+    mock.advanceTime(130)
+    expect(line()).never.toBeShown()              -- the card's line goes after a while
+    expect(mock.errors()).toEqual({})
+end
+
+@test("the Cozy Sleeping Bag once you have it; only on kill steps; nothing when the client keeps the aura from addons", { timeout = 600 })
+local function sleepingBag()
+    w.done[SLEEPING_BAG_QUEST] = true
+    open(raptors("buffs-bag"))
+    mock.advanceTime(6)
+    expect(note()).toBe("XP buffs: sleep on your Cozy Sleeping Bag (+3% XP)")
+    expect(line()).toBeShown()
+    resetBuffs()
+    app.step(1)                                   -- an accept step: no kills
+    mock.advanceTime(6)
+    expect(note()).toBeNil()
+    expect(line()).never.toBeShown()
+    app.step(-1)
+    mock.fake("C_UnitAuras.GetPlayerAuraBySpellID", function(_id: number): any return mock.secret({}) end)
+    mock.advanceTime(6)
+    expect(note()).toBeNil()                      -- a secret answer: say nothing
+end

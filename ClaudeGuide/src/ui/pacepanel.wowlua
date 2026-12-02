@@ -2,17 +2,21 @@
 -- guide it played, with its XP per hour, on the left; on the right the chosen guide's totals, its
 -- downtime by activity, and its timeline: a row per hour, a bar per minute (its XP, kills / quests /
 -- other) and, for a minute without XP, a block in the colour of what you did instead. Hover a minute
--- for its details. Data: pace.wowlua.
+-- for its details. Under the totals: the kills and their time (killtime.wowlua), and the levels
+-- gained on the guide with the time each took, next to an earlier run of it. Click a character's
+-- name for its levels on every guide. Data: pace.wowlua.
 import db, charKey from "/db"
-import type GuidePace from "/db"
+import type GuidePace, CharState from "/db"
 import findGuide from "/guides/index"
-import summary, minutes, minutesLeft, ACTIVITIES, ACTIVITY_ORDER from "/pace"
-import type PaceMinute from "/pace"
+import summary, minutes, minutesLeft, levelRuns, splits, ACTIVITIES, ACTIVITY_ORDER from "/pace"
+import type PaceMinute, LevelSplit from "/pace"
+import stats as killStats from "/killtime"
 import Flat, FlatButton from "./style"
 import status as hearthStatus, HEARTHSTONE from "/hearth"
 
 const W = 720
-const H = 470
+const H = 520
+const TIMELINE_Y = -196
 const LIST_W = 236
 const ROW_H = 18
 const ROWS = 23
@@ -51,6 +55,68 @@ local function guideTitle(id: string): string
     if id == "-" then return "No guide open" end
     local g = findGuide(id)
     return g and g.title or id
+end
+
+-- a character's key as the list shows it
+local function charName(key: string): string
+    return (string.gsub(key, "%-$", ""))
+end
+
+local function partyName(p: number): string
+    return p == 1 and "solo" or p == 2 and "duo" or `party of {p}`
+end
+
+-- "Kills 312 · 21 s per kill (duo, outdoors, 245 timed) · fight 12 s · rested 18% of kill XP": the
+-- kills logged between `from` and `to` (all of them without), `count` kills in all when known
+export function killsText(c: CharState, from: number?, to: number?, count: number?): string
+    local k = killStats(c.killLog, from, to)
+    local n = math.max(count ?? 0, k.kills)
+    if n == 0 then return "Kills: none counted yet." end
+    local parts: string[] = { `Kills {n}` }
+    if k.secs then
+        parts[#parts + 1] = `|cffffd100{math.floor((k.secs :: number) + 0.5)} s per kill|r ({partyName(k.p)}, outdoors, {k.n} timed)`
+    end
+    if k.fight then parts[#parts + 1] = `fight {math.floor((k.fight :: number) + 0.5)} s` end
+    if k.xp > 0 then parts[#parts + 1] = `rested {math.floor(k.rested * 100 / k.xp + 0.5)}% of kill XP` end
+    return table.concat(parts, " · ")
+end
+
+-- "+7 min" in red or "-7 min" in green: `secs` against `before`
+local function versus(secs: number, before: number): string
+    local d = (secs - before) / 60
+    if math.abs(d) < 0.5 then return "|cffb0b8c8same|r" end
+    if d > 0 then return `|cffff6060+{duration(d)}|r` end
+    return `|cff59d66b-{duration(-d)}|r`
+end
+
+const SHOW_LEVELS = 6           -- level-ups on the line
+
+-- "Levels: 47 in 58 min (-7 min) · 48 in 1h 2m (+3 min), against Name's run": the time at each level
+-- before a level-up, the latest SHOW_LEVELS, each next to the same level in `other` when it has it
+export function levelsText(mine: LevelSplit[], other: LevelSplit[]?, who: string?, guides: boolean?): string
+    if #mine == 0 then return "Levels: none gained here yet." end
+    local before: { [number]: LevelSplit } = {}
+    for _, sp in ipairs(other ?? {}) do before[sp.level] = sp end
+    local parts: string[] = {}
+    local compared = false
+    for i = math.max(1, #mine - SHOW_LEVELS + 1), #mine do
+        local sp = mine[i]
+        local text = `{sp.level} in {duration(sp.secs / 60)}`
+        if sp.partial then
+            text ..= " (part)"
+        else
+            local o = before[sp.level]
+            if o and not o.partial then
+                text ..= ` ({versus(sp.secs, o.secs)})`
+                compared = true
+            end
+        end
+        if guides then text ..= ` |cff8890a0{guideTitle(sp.guide)}|r` end
+        parts[#parts + 1] = text
+    end
+    local against = ""
+    if compared then against = who and `, against {charName(who :: string)}'s run` or ", against your earlier run" end
+    return `Levels: {table.concat(parts, " · ")}{against}`
 end
 
 interface Row
@@ -131,6 +197,7 @@ class Slot extends Button
         local xp = m.kill + m.quest + m.other
         if xp > 0 then
             GameTooltip:AddLine(`{xp} XP: kills {m.kill}, quests {m.quest}, other {m.other}`, 1, 0.82, 0)
+            if m.kills > 0 then GameTooltip:AddLine(`{m.kills} {m.kills == 1 and "kill" or "kills"}`, 0.86, 0.33, 0.27) end
         else
             GameTooltip:AddLine("No XP: downtime", 0.8, 0.8, 0.8)
         end
@@ -174,7 +241,8 @@ class ListRow extends Button
     @script("OnClick")
     function clicked()
         local r, p = self.row, self.panel
-        if r and r.guide and p then p:choose(r.char, r.guide) end
+        if not (r and p) then return end
+        if r.guide then p:choose(r.char, r.guide) else p:choose(r.char, nil) end
     end
 end
 
@@ -190,6 +258,8 @@ export class PacePanel extends Frame
     totals: FontString
     downtime: FontString
     status: FontString
+    kills: FontString
+    levels: FontString
     timeline: Frame
     hourLabels: FontString[] = {}
     slots: Slot[] = {}
@@ -232,8 +302,10 @@ export class PacePanel extends Frame
         self.totals = self:text("GameFontHighlightSmall", x, -54)
         self.downtime = self:text("GameFontHighlightSmall", x, -88)
         self.status = self:text("GameFontNormalSmall", x, -122)
+        self.kills = self:text("GameFontHighlightSmall", x, -140)
+        self.levels = self:text("GameFontHighlightSmall", x, -158)
         self.timeline = CreateFrame("Frame", nil, self)
-        self.timeline:SetPoint("TOPLEFT", x + 24, -146)
+        self.timeline:SetPoint("TOPLEFT", x + 24, TIMELINE_Y)
         self.timeline:SetSize(60 * SLOT_W, HOURS * HOUR_H)
         self.timeline:EnableMouseWheel(true)
         self.timeline:SetScript("OnMouseWheel", function(_, delta: number)
@@ -319,21 +391,41 @@ export class PacePanel extends Frame
                     f.right:SetText("")
                     f.left:SetTextColor(0.35, 0.78, 1)
                 end
-                f.hl:SetShown(r.guide ~= nil and r.char == self.chosenChar and r.guide == self.chosenGuide)
+                f.hl:SetShown(r.char == self.chosenChar and r.guide == self.chosenGuide)
                 f:Show()
             end
         end
     end
 
-    -- shows guide `id` of character `key`
-    function choose(key: string, id: string)
+    -- shows guide `id` of character `key` (nil: the character's levels on every guide)
+    function choose(key: string, id: string?)
         self.chosenChar, self.chosenGuide, self.hourOffset = key, id, 0
         self:drawList()
         self:drawGuide()
     end
 
+    -- a character's header row: its levels on every guide, its kills and its totals
+    function drawChar(key: string)
+        local c = db.chars[key]
+        local xp, played = 0, 0
+        for _, gp in pairs(c.pace ?? {}) do
+            local s = summary(gp)
+            xp += s.xp
+            played += s.played
+        end
+        self.name:SetText(`{charName(key)}  |cff8890a0every guide|r`)
+        self.totals:SetText(played > 0 and `|cffffd100{xp} XP|r in {duration(played)}: |cffffd100{perHour(xp * 60 / played)}|r overall.` or "")
+        self.downtime:SetText("")
+        self.status:SetText("Click a guide for its timeline.")
+        self.kills:SetText(killsText(c))
+        self.levels:SetText(levelsText(splits(c), nil, nil, true))
+        for _, s in ipairs(self.slots) do s:Hide() end
+        for _, l in ipairs(self.hourLabels) do l:Hide() end
+    end
+
     function drawGuide()
         local key, id = self.chosenChar, self.chosenGuide
+        if key and not id and db.chars[key] then return self:drawChar(key) end
         local all = key and db.chars[key] and db.chars[key].pace
         local gp = all and id and all[id]
         if not (gp and key and id) then
@@ -341,6 +433,8 @@ export class PacePanel extends Frame
             self.totals:SetText("")
             self.downtime:SetText("")
             self.status:SetText("")
+            self.kills:SetText("")
+            self.levels:SetText("")
             for _, s in ipairs(self.slots) do s:Hide() end
             for _, l in ipairs(self.hourLabels) do l:Hide() end
             return
@@ -370,6 +464,11 @@ export class PacePanel extends Frame
             local left = (key == charKey() and g) and minutesLeft(g) or nil
             self.status:SetText(left and `In progress: about {duration(left)} left at this pace.` or "In progress.")
         end
+        local ms = minutes(gp)
+        local from = ms[1] and ms[1].t or gp.started
+        self.kills:SetText(killsText(db.chars[key], from, gp.last + 60, s.kills))
+        local mine, other, who = levelRuns(key, id)
+        self.levels:SetText(levelsText(mine, other, who))
         self:drawTimeline()
     end
 

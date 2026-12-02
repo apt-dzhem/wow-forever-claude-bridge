@@ -2,10 +2,12 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
-import char from "/db"
+import db, char, charKey from "/db"
 import * as app from "/app"
-import record, summary, minutes, minutesLeft from "/pace"
+import record, summary, minutes, minutesLeft, splits from "/pace"
 import fakeWorld from "./helpers"
+
+local G: any = _G
 
 local xp, max, level = 1000, 3000, 30
 
@@ -18,6 +20,8 @@ local function setup()
     mock.fake("UnitLevel", function() return level end)
     char().pace = {}
     char().progress = {}
+    char().levels = nil
+    char().levelClock = nil
 end
 
 @test("a minute's XP is split into kills and quests (across a level-up), and an XP-less minute is downtime", { timeout = 600 })
@@ -103,10 +107,10 @@ local function panel()
         if i == 60 then t += 3600 end         -- logged off for an hour: a session break
     end
     app.select("test-pace-3", true)
-    if _G.ClaudeGuideWelcome then _G.ClaudeGuideWelcome:Hide() end
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
     mock.slash("/cg pace")
     mock.waitFrames(2)
-    local p = _G.ClaudeGuidePacePanel
+    local p = G.ClaudeGuidePacePanel
     expect(p).toBeShown()
     expect(p.name:GetText()).toContain("Test 51")
     expect(p.downtime:GetText()).toContain("flight 4 min")
@@ -116,5 +120,79 @@ local function panel()
     mock.screenshot("pace", p)
     mock.slash("/cg pace")
     expect(p).never.toBeShown()
+    table.remove(guides)
+end
+
+local function ding(newLevel: number)
+    level, xp = newLevel, 0
+    mock.fireEvent("PLAYER_LEVEL_UP", newLevel, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+end
+
+@test("a level-up logs the time played at the level before; the first, counted from part-way in, is marked", { timeout = 600 })
+local function levelUps()
+    table.insert(guides, { id = "test-levels", title = "Test levels", steps = {
+        { kind = "complete", quest = 9031, obj = 1, xp = 3000, text = "Kill boars" },
+        { kind = "do", text = "end" },
+    } })
+    app.select("test-levels", true)
+    mock.advanceTime(100)                       -- 1000 XP into level 30 when counting starts
+    ding(31)
+    mock.advanceTime(300)
+    ding(32)
+    local sp = splits()
+    expect(#sp).toBe(2)
+    expect(sp[1].level).toBe(31)
+    expect(sp[1].partial).toBe(true)
+    expect(math.abs(sp[1].secs - 100) <= 1).toBe(true)
+    expect(sp[1].guide).toBe("test-levels")
+    expect(sp[2].level).toBe(32)
+    expect(sp[2].partial).toBe(false)
+    expect(math.abs(sp[2].secs - 300) <= 1).toBe(true)
+    expect(string.match((char().levels ?? {})[2], "^%d+,32,%d+,test%-levels,$") ~= nil).toBe(true)
+    table.remove(guides)
+end
+
+@test("the pace panel shows the levels gained on a guide, next to an earlier run of it", { timeout = 600 })
+local function levelPanel()
+    table.insert(guides, { id = "test-levels-2", title = "Test 47-49", steps = {
+        { kind = "complete", quest = 9032, obj = 1, xp = 20000, text = "Kill raptors" },
+        { kind = "do", text = "end" },
+    } })
+    local t = 1796150000
+    local gp = record("test-levels-2")
+    gp.started, gp.last = t, t + 9000
+    for i = 1, 150 do gp.minutes[i] = `{t + i * 60},900,0,0,C,60,2` end
+    gp.kill = 150 * 900
+    char().levels = { `{t + 3600},47,3600,test-levels-2,`, `{t + 7600},48,4000,test-levels-2,`,
+                      `{t + 9000},49,1400,test-levels-2,p` }
+    -- another character of the account went through it before
+    local other = "Testalt-Second"
+    db.chars[other] = { progress = {}, levels = { `{t - 90000},47,4200,test-levels-2,`, `{t - 86000},48,3700,test-levels-2,` } }
+    app.select("test-levels-2", true)
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    mock.slash("/cg pace")
+    mock.waitFrames(2)
+    local p = G.ClaudeGuidePacePanel
+    local text = p.levels:GetText() ?? ""
+    expect(text).toContain("47 in 1h 0m (|cff59d66b-10 min|r)")
+    expect(text).toContain("48 in 1h 7m (|cffff6060+5 min|r)")
+    expect(text).toContain("49 in 23 min (part)")
+    expect(text).toContain(`against {other}'s run`)
+    mock.screenshot("pace levels", p)
+    -- this character's own earlier run (before a reset) comes first
+    gp.started = t + 5000
+    char().levels = { `{t + 3600},48,3900,test-levels-2,`, `{t + 7600},48,4000,test-levels-2,` }
+    p:drawGuide()
+    expect(p.levels:GetText()).toBe("Levels: 48 in 1h 7m (|cffff6060+2 min|r), against your earlier run")
+    -- a character's name: its levels on every guide
+    for _, row in ipairs(p.rowFrames) do
+        if row.row and row.row.char == charKey() and not row.row.guide then
+            mock.click(row)
+            break
+        end
+    end
+    expect(p.levels:GetText()).toContain("48 in 1h 5m |cff8890a0Test 47-49|r")
+    mock.slash("/cg pace")
+    db.chars[other] = nil
     table.remove(guides)
 end

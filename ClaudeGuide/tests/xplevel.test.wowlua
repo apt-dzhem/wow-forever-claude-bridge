@@ -1,0 +1,189 @@
+-- XP at your level (the level penalty on quest XP hints, the learned turn-in factor) and the level
+-- checkpoint in the header (the level the rest of the guide gets you to).
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db, char from "/db"
+import * as app from "/app"
+import penalty, roundXP, realXP, xpFactor from "/questinfo"
+import xpLeft, projectedLevel, record from "/pace"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local G: any = _G
+local w: FakeWorld
+local levels: { [number]: number } = {}
+local xp, xpMax = 0, 123200
+
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function effort(): string
+    return G.ClaudeGuideFrame.card.effort:GetText() ?? ""
+end
+
+local function sub(): string
+    return G.ClaudeGuideFrame.sub:GetText() ?? ""
+end
+
+-- the level checkpoint at the end of the progress bar
+local function ends(): string
+    local fs = G.ClaudeGuideFrame.ends
+    return fs:IsShown() and (fs:GetText() ?? "") or ""
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    char().pace = {}
+    char().questXpRatios = nil
+    db.compact = false
+    db.lean = true
+    levels = {}
+    G.LibQuestieDB = { Quest = { Get = function(q: number, key: string): any
+        if key == "questLevel" then return levels[q] end
+        return nil
+    end } }
+    xp, xpMax = 0, 123200            -- level 46
+    mock.setPlayer({ level = 46 })
+    mock.fake("UnitXP", function() return xp end)
+    mock.fake("UnitXPMax", function() return xpMax end)
+end
+
+@afterEach
+local function cleanup()
+    G.LibQuestieDB = nil
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 3) == "xl-" then table.remove(guides, i) end
+    end
+end
+
+@test("a quest pays less from 6 levels above it, rounded the way the game rounds it")
+local function penalties()
+    expect(penalty(5)).toBe(1)
+    expect(penalty(6)).toBe(0.8)
+    expect(penalty(7)).toBe(0.6)
+    expect(penalty(8)).toBe(0.4)
+    expect(penalty(9)).toBe(0.2)
+    expect(penalty(14)).toBe(0.1)
+    expect(roundXP(2520)).toBe(2500)
+    expect(roundXP(97)).toBe(95)
+    expect(roundXP(432)).toBe(430)
+    expect(roundXP(612)).toBe(600)
+    levels[9501] = 40
+    expect(realXP(9501, 3150)).toBe(2500)        -- level 46 on a level 40 quest
+    expect(realXP(9599, 3150)).toBe(3150)        -- level unknown: the hint
+end
+
+@test("the card shows what a quest pays at your level when it differs from the hint")
+local function onTheCard()
+    levels[9502] = 40
+    levels[9503] = 44
+    w.onQuest[9502], w.onQuest[9503] = true, true
+    w.complete[9502], w.complete[9503] = true, true
+    open({ id = "xl-card", title = "XP card", steps = {
+        { kind = "turnin", quest = 9502, xp = 3150, text = "Turn in the old one" },
+        { kind = "turnin", quest = 9503, xp = 1450, text = "Turn in the new one" },
+    } })
+    expect(effort()).toBe("3150 XP (2500 now)")
+    app.step(1)
+    expect(effort()).toBe("1450 XP")
+end
+
+@test("a turn-in teaches the factor your turn-ins pay over the hints (Forever's Sleeping Bag: +3%)")
+local function learnsFactor()
+    levels[9504] = 40
+    levels[9505] = 40
+    levels[9506] = 45
+    w.onQuest[9504], w.onQuest[9505], w.onQuest[9506] = true, true, true
+    w.complete[9505], w.complete[9506] = true, true
+    open({ id = "xl-factor", title = "XP factor", steps = {
+        { kind = "turnin", quest = 9504, xp = 3150, text = "Turn in a grey one" },
+        { kind = "turnin", quest = 9505, xp = 3750, text = "Turn in another" },
+        { kind = "turnin", quest = 9506, xp = 1450, text = "Turn in one at your level" },
+    } })
+    expect(xpFactor()).toBe(1)
+    mock.fireEvent("QUEST_TURNED_IN", 9504, 2575, 0)
+    expect(xpFactor()).toBe(1.03)                -- 2575 for 3150 at 80%, rounded to 2500
+    w.onQuest[9504], w.done[9504] = false, true
+    app.advance()
+    mock.waitFrames(2)
+    expect(effort()).toBe("3750 XP (3090 now)")  -- 3000 x 1.03
+    expect(realXP(9506, 1450)).toBe(1494)
+    mock.fireEvent("QUEST_TURNED_IN", 9599, 5000, 0)  -- a quest whose level isn't known: not learned
+    expect(#(char().questXpRatios ?? {})).toBe(1)
+end
+
+@test("XP left counts each quest once (at its turn-in), at your level, and quests' parts at an NPC")
+local function xpLeftOnce()
+    levels[9511] = 46
+    levels[9513] = 38
+    local g = open({ id = "xl-left", title = "XP left", steps = {
+        { kind = "accept", quest = 9511, xp = 470, text = "Accept Fall From Grace" },
+        { kind = "complete", quest = 9511, obj = 1, xp = 470, text = "Listen to the hero" },
+        { kind = "turnin", quest = 9511, xp = 470, text = "Turn in Fall From Grace" },
+        { kind = "accept", quest = 9512, xp = 1000, text = "Accept one handed in later" },
+        { kind = "do", xp = 300, text = "Explore the swamp" },
+        { kind = "talk", text = "Talk to the hero: turn in 1, accept 1", parts = {
+            { kind = "turnin", quest = 9513, xp = 2000, text = "Turn in an old one" },
+            { kind = "accept", quest = 9514, xp = 900, text = "Accept the last" },
+        } },
+        { kind = "turnin", quest = 9514, xp = 900, text = "Turn in the last" },
+    } })
+    w.onQuest[9513] = true
+    -- 470 once, 1000 (no turn-in here), 300, 2000 at 40% (8 levels over), 900 once
+    expect(xpLeft(g)).toBe(470 + 1000 + 300 + 800 + 900)
+end
+
+-- a route of two guides in one folder: the first with 10,000 XP of hints, the next from `next`
+local function route(nextLevel: number): Guide
+    levels[9521], levels[9522] = 46, 46
+    local g: Guide = { id = "xl-route-1", title = "XL 1", folder = "XL Route", minLevel = 46, steps = {
+        { kind = "complete", quest = 9521, obj = 1, xp = 6000, text = "Kill the boars" },
+        { kind = "complete", quest = 9522, obj = 1, xp = 4000, text = "Kill the wolves" },
+        { kind = "do", text = "Done here" },
+    } }
+    table.insert(guides, g)
+    table.insert(guides, { id = "xl-route-2", title = "XL 2", folder = "XL Route", minLevel = nextLevel, steps = {
+        { kind = "do", text = "Later" },
+    } })
+    app.select(g.id, true)
+    return g
+end
+
+@test("the header tells the level at the end of the guide, orange when the next guide starts higher")
+local function checkpoint()
+    local g = route(48)
+    expect(projectedLevel(g)).toBeCloseTo(46 + 10000 / 123200, 4)
+    expect(ends()).toBe("|cffff9933ends ~46.0, next guide 48|r")
+    -- the kill XP that comes with the quests (this guide's pace: 1.5 kill XP per quest XP), past a level
+    local gp = record(g.id)
+    gp.kill, gp.quest = 6000, 4000
+    xp = 110000
+    app.render()
+    expect(projectedLevel(g)).toBeCloseTo(47 + (110000 + 25000 - 123200) / 129100, 4)
+    expect(ends()).toBe("|cffff9933ends ~47.0, next guide 48|r")
+    mock.screenshot("checkpoint behind", G.ClaudeGuideFrame)
+    for _, o in ipairs(guides) do
+        if o.id == "xl-route-2" then o.minLevel = 47 end
+    end
+    app.render()
+    expect(ends()).toBe("|cff7fd17fends ~47.0|r")             -- on track: green
+    expect(sub()).toBe("Step 1 of 3")
+    mock.screenshot("checkpoint", G.ClaudeGuideFrame)
+end
+
+@test("no level checkpoint without XP hints left, or at 60")
+local function noCheckpoint()
+    open({ id = "xl-none", title = "No hints", steps = { { kind = "do", text = "Train" } } })
+    expect(sub()).toBe("Step 1 of 1")
+    expect(ends()).toBe("")
+    local g = route(48)
+    mock.setPlayer({ level = 60 })
+    expect(projectedLevel(g)).toBeNil()
+end
