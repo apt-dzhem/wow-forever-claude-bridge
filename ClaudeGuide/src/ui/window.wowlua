@@ -16,7 +16,6 @@ import MiniCard from "./minicard"
 import BuyPanel from "./buypanel"
 import PlaceBanner from "./placebanner"
 import visitInfo, untilNext from "/hub"
-import npcOf from "/hubview"
 import type Span from "/hub"
 import toggle as togglePace, duration from "./pacepanel"
 import minutesLeft, projectedLevel from "/pace"
@@ -294,7 +293,9 @@ class GuideWindow extends Frame
         -- hand-ins of the visit you're at get no card of their own: the list shows them by NPC.
         local v = info and info.visit
         local function inBlock(i: number): boolean
-            return v ~= nil and not db.compact and i >= v.first and i <= v.last and npcOf(steps[i]) ~= nil
+            local k = steps[i].kind
+            return v ~= nil and not db.compact and i >= v.first and i <= v.last
+                and (k == "accept" or k == "turnin" or k == "talk")
         end
         local cards: number[] = { ei }
         for _, i in ipairs(order) do

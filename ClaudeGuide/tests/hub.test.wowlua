@@ -178,8 +178,9 @@ local function hubBlock()
     expect(lines[6]).toContain("Quest C")
     expect(lines[7]).toContain("quest||")             -- the same step: its number once
     expect(lines[7]).toContain("Return to Kargath")
-    expect(lines[8]).toContain("step|4|")             -- a poster: no NPC, a row of its own
-    expect(lines[9]).toContain("step|5|Kill raptors")  -- out in the field: after the block
+    expect(lines[8]).toContain("npc||Wanted Poster|")  -- a quest from an object: the object
+    expect(lines[9]).toContain("quest|4|")
+    expect(lines[10]).toContain("step|5|Kill raptors")  -- out in the field: after the block
     -- no cards for the visit's other pickups: only the main one
     for _, m in ipairs(win.minis) do expect(m).never.toBeVisible() end
     mock.screenshot("hub block", win)

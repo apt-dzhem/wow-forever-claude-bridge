@@ -25,8 +25,8 @@ local function plain(text: string): string
 end
 
 -- The NPC an accept, turn-in or talk step is at: its first target, else the name in
--- "Accept <quest> from X", "Turn in <quest> to X" or "Talk to X". nil for other steps, and for a
--- quest from an object (a Wanted Poster: no name in the text).
+-- "Accept <quest> from X", "Turn in <quest> to X" or "Talk to X", else the object its note says
+-- to click ("Click the Wanted Poster"). nil for other steps.
 export function npcOf(s: Step): string?
     if s.kind ~= "accept" and s.kind ~= "turnin" and s.kind ~= "talk" then return nil end
     if s.targets and s.targets[1] then return s.targets[1] end
@@ -37,6 +37,9 @@ export function npcOf(s: Step): string?
     local tail = string.match(text, ".*|r(.*)$") ?? ""
     local name = string.match(tail, "^ from (.+)$") or string.match(tail, "^ to (.+)$")
     if name then return plain(name) end
+    -- a quest from an object: "Click the Wanted Poster"
+    local obj = s.note and string.match(s.note, "^Click the ([^%.,:;]+)")
+    if obj then return (string.gsub(obj, "%s+$", "")) end
     return nil
 end
 

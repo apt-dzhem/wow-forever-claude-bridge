@@ -54,7 +54,7 @@ export class StepRow extends Button
         self.icon:SetSize(12, 12)
         self.icon:SetPoint("LEFT", self.num, "RIGHT", 6, 0)
         self.right = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
-        self.right:SetPoint("RIGHT", -4, 0)
+        self.right:SetPoint("RIGHT", -14, 0)
         self.right:SetJustifyH("RIGHT")
         self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         self.text:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
