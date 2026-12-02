@@ -28,7 +28,8 @@ import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
 import guide as skyborne1 from "./route_skyborne_1_6"
 import guide as skyborne2 from "./route_skyborne_6_10"
-import guide as skyborne3 from "./route_skyborne_10_13"
+import guide as skyborne3 from "./route_skyborne_10_12"
+import guide as skyborne4 from "./route_skyborne_12_14"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -58,6 +59,7 @@ export const guides: Guide[] = {
     skyborne1,
     skyborne2,
     skyborne3,
+    skyborne4,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).

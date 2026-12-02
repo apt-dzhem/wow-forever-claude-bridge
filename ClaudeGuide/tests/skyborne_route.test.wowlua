@@ -2,7 +2,7 @@
 -- step to the last, sees its own class steps and no other class's, and the folder chains the guides.
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
-import guides from "/guides/index"
+import guides, findGuide from "/guides/index"
 import type Guide, Step from "/types"
 import char from "/db"
 import * as app from "/app"
@@ -60,6 +60,8 @@ local function doStep(s: Step)
         end
     end
     if s.spell then spells[s.spell] = true end
+    -- Training the Beast teaches the hunter Tame Beast
+    if w.done[94050] then spells[1515] = true end
 end
 
 -- plays the guide for this class from its first step to the end: the texts of the steps it showed
@@ -90,11 +92,11 @@ local function has(list: string[], text: string): boolean
 end
 
 local CLASS_STEPS: { [string]: string[] } = {
-    HUNTER = { "The Way of the Hunter", "Track Beasts", "Serpent Sting", "Buy arrows" },
-    WARRIOR = { "The Warrior's Path", "Battle Shout", "Charge and Rend" },
+    HUNTER = { "The Way of the Hunter", "Track Beasts", "Serpent Sting", "Buy arrows", "Taming Rod", "Tame a pet" },
+    WARRIOR = { "The Warrior's Path", "Battle Shout", "Charge and Rend", "The Skybreaker Bulwark" },
     ROGUE = { "At Home in the Shadows", "Stealth", "Backstab" },
-    SHAMAN = { "Embracing the Elements", "Rockbiter Weapon", "Earth Shock" },
-    DRUID = { "A Student of Nature", "Mark of the Wild", "Moonfire" },
+    SHAMAN = { "Embracing the Elements", "Rockbiter Weapon", "Earth Shock", "Call of Earth", "Call of Fire" },
+    DRUID = { "A Student of Nature", "Mark of the Wild", "Moonfire", "Strength and Mercy" },
 }
 
 @test("the Skyborne guides are one route in Levelling/Horde 1-60, for Skyborne only, by level")
@@ -149,4 +151,19 @@ local function chain()
     for _, g in ipairs(r) do
         expect(guideFits(g)).toBe(false)
     end
+end
+
+@test("a character who had the old Valanaar guide (10-13) open is moved to the new 10-12 guide")
+local function replacedValanaar()
+    player("HUNTER", 11)
+    expect((findGuide("route-skyborne-10-13") :: Guide).id).toBe("route-skyborne-10-12")
+    char().current = "route-skyborne-10-13"
+    local saved = { cur = 5, done = { true, true, true, true }, via = {} }
+    char().progress["route-skyborne-10-13"] = saved :: any
+    local g = app.current()
+    expect(char().progress["route-skyborne-10-12"]).toBe(saved :: any)     -- its place goes with it
+    expect(char().progress["route-skyborne-10-13"]).toBeNil()
+    expect(g and g.id).toBe("route-skyborne-10-12")
+    expect(char().current).toBe("route-skyborne-10-12")
+    expect(mock.errors()).toEqual({})
 end
