@@ -1,6 +1,7 @@
 -- Accept and hand in quests when you talk to NPCs, like RXP.
 -- db.autoQuest: "guide" (only the current guide's quests), "all", or "off".
--- Hold Shift while talking to skip it. Reward choices are always left to you.
+-- Hold Shift while talking to skip it. A reward choice is left to you, unless the guide names the
+-- reward to take (Step.reward, StepPart.reward: interact.rewardOf).
 -- In "guide" mode a quest only counts while a step (or goal) naming it applies to the character
 -- (classes, onlyIf, lean mode): the quest of a skipped step is left alone. A quest the party has
 -- to start together (Step.sync, or an escort the client recognises) is never touched, in any mode.
@@ -15,6 +16,7 @@ import applies from "/conditions"
 import type Gated from "/conditions"
 import isSync from "/sync"
 import inInstance from "/rooms"
+import pickGossip, rewardOf, rewardChoice from "/interact"
 import event from "wowlua:events"
 import print from "wowlua:log"
 
@@ -66,6 +68,7 @@ export function wanted(questID: number?, accepting: boolean): boolean
     return g ~= nil and inGuide(g, questID, not accepting)
 end
 
+-- the quests first; with none to take here, the NPC's options the current steps want (interact)
 @event("GOSSIP_SHOW")
 local function onGossip()
     for _, q in ipairs(C_GossipInfo.GetActiveQuests()) do
@@ -80,6 +83,7 @@ local function onGossip()
             return
         end
     end
+    pickGossip()
 end
 
 @event("QUEST_GREETING")
@@ -110,12 +114,21 @@ local function onProgress()
     if wanted(GetQuestID(), false) and IsQuestCompletable() then CompleteQuest() end
 end
 
+-- the hand-in: the only reward, or the one the guide names (by its place or its item); else the
+-- choice is yours
 @event("QUEST_COMPLETE")
 local function onComplete()
-    if not wanted(GetQuestID(), false) then return end
+    local questID = GetQuestID()
+    if not wanted(questID, false) then return end
     local choices = GetNumQuestChoices()
     if choices <= 1 then
         GetQuestReward(choices)
+        return
+    end
+    local reward = rewardOf(app.current(), questID)
+    local pick = reward and rewardChoice(reward, choices)
+    if pick then
+        GetQuestReward(pick)
     else
         print("pick your reward.")
     end

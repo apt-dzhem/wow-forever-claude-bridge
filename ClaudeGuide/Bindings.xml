@@ -1,0 +1,6 @@
+<!-- Keys for ClaudeGuide's secure buttons (Key Bindings > AddOns). The names are set in src/ui/targetbtn.wowlua. -->
+<Bindings>
+    <Binding name="CLICK ClaudeGuideUseItem:LeftButton" header="CLAUDEGUIDE" category="ADDONS"/>
+    <Binding name="CLICK ClaudeGuideUseSpell:LeftButton" category="ADDONS"/>
+    <Binding name="CLICK ClaudeGuideTargetKey:LeftButton" category="ADDONS"/>
+</Bindings>

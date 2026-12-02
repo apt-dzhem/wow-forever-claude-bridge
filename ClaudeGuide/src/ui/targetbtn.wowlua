@@ -34,6 +34,31 @@ export function targetMacro(names: string[]): string
     return table.concat(lines, "\n")
 end
 
+-- The "Target the step's mob" key (Bindings.xml: CLICK ClaudeGuideTargetKey): a hidden secure button
+-- with the same macro for the main card's mobs, or the checklist's target button's. Without mobs it
+-- has no macro and the key does nothing.
+local keyButton = CreateFrame("Button", "ClaudeGuideTargetKey", UIParent, "SecureActionButtonTemplate")
+keyButton:RegisterForClicks("AnyUp", "AnyDown")
+keyButton:SetAttribute("type", "macro")
+keyButton:Hide()
+
+@outOfCombat
+local function applyKeyTargets(names: string[]?)
+    keyButton:SetAttribute("macrotext", (names and #names > 0) and targetMacro(names) or nil)
+end
+
+-- The mobs the target key targets now (nil: none). Set in combat, it changes once the fight is over.
+export function keyTargets(names: string[]?)
+    applyKeyTargets(names)
+end
+
+-- Names in the game's Key Bindings, under AddOns (the keys of Bindings.xml)
+local G: any = _G
+G.BINDING_HEADER_CLAUDEGUIDE = "ClaudeGuide"
+G["BINDING_NAME_CLICK ClaudeGuideUseItem:LeftButton"] = "Use the step's item"
+G["BINDING_NAME_CLICK ClaudeGuideUseSpell:LeftButton"] = "Cast the step's spell"
+G["BINDING_NAME_CLICK ClaudeGuideTargetKey:LeftButton"] = "Target the step's mob"
+
 class TargetButton extends SecureOverlay
     names: string[]? = nil
     icon: Texture
@@ -75,6 +100,7 @@ class TargetButton extends SecureOverlay
         local now = (names and #names > 0) and targetMacro(names) or nil
         self:fadeIfStale(now ~= was or anchor ~= self.anchor or shift ~= self.shift or inside ~= self.inside)
         self:applyTargets(names, anchor, shift, inside)
+        keyTargets(names)
     end
 
     @outOfCombat
