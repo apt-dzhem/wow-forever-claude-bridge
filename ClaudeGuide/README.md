@@ -19,7 +19,7 @@ Step-by-step guides for **World of Warcraft: Forever**. A small window shows the
 ## Install
 
 1. Download `ClaudeGuide-<version>.zip` from the [latest release](https://github.com/apt-dzhem/wow-forever-claude-bridge/releases/latest).
-2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/`. You get two folders, `ClaudeGuide` and `MobSpawns`. Check that the file `AddOns/ClaudeGuide/ClaudeGuide.toc` exists (not `AddOns/ClaudeGuide-0.3.0/ClaudeGuide/...`).
+2. Extract it into `World of Warcraft/_forever_/Interface/AddOns/`. You get two folders, `ClaudeGuide` and `MobSpawns`. Check that the file `AddOns/ClaudeGuide/ClaudeGuide.toc` exists (not `AddOns/ClaudeGuide-0.4.0/ClaudeGuide/...`).
 3. Fully restart the game. A `/reload` does not pick up new addon folders.
 
 To update, delete the two old folders and extract the new zip. Your progress and settings stay.

@@ -2,9 +2,11 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
-## Unreleased
+## 0.4.0
 
-### ClaudeGuide
+ClaudeGuide 0.4.0 and MobSpawns 0.4.0 (unchanged). Several current steps at once, Buyables, Pace, hubs and cities, the hearthstone, and progress per character.
+
+### ClaudeGuide 0.4.0
 
 - A step with several hand-ins and accepts at one NPC counts only what's left there, in its text and XP: a quest you handed in on an earlier visit no longer reads as one to accept.
 - Several current steps at once, the way RestedXP shows them: every unfinished step of an any-order group and every other step you can work on here gets its own card, in guide order, and all of them are highlighted in the step list. The main card keeps the arrow, name links and use-item button. The others are small cards: click one to make it the main card, or use its Skip/Done button. They replace the "At the same time" lines and the "Also active" rows.
@@ -24,6 +26,10 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 - Upgrading keeps your place: the character that takes the progress saved before 0.4 (the first one that has been through the guide it had open) keeps its step, its Done and Skip marks and its log. A guide taken over by another (`replaces`) keeps your progress and pace too.
 - On Forever a character is keyed by its full name (first name and surname), not the first name alone.
 - Races on steps, parts, goals and guides; classes on guides (a class branch of a route is only the next guide for those classes); entering a dungeon opens the checklist in the open guide's folder.
+
+### MobSpawns 0.4.0
+
+- No changes: same version as ClaudeGuide, since one zip ships both.
 
 ### wow-mcp
 
