@@ -16,15 +16,19 @@ local function setup()
     db.openFolders = {}
 end
 
--- the menu's visible row whose label contains `text`
+-- the shown row whose label contains `text`, in any open panel of the menu
 local function row(text: string): any
-    for _, it in ipairs(G.ClaudeGuideFrame.menu.items) do
-        if it:IsShown() and string.find(it.label:GetText() ?? "", text, 1, true) then return it end
+    for _, p in ipairs(G.ClaudeGuideFrame.menu.panels) do
+        if p:IsShown() then
+            for _, it in ipairs(p.rows) do
+                if it:IsShown() and string.find(it.label:GetText() ?? "", text, 1, true) then return it end
+            end
+        end
     end
     return nil
 end
 
-@test("the Guides menu opens a guide, and a folder opens in place and stays open")
+@test("the Guides menu: a folder opens its own panel beside its row, a guide opens and closes the menu, the branch comes back")
 local function guidesMenu()
     app.select("lbrs", true)
     local menu = G.ClaudeGuideFrame.menu
@@ -32,24 +36,75 @@ local function guidesMenu()
     expect(menu).toBeShown()
     local root = tree(guides)
     local folder = root.folders[1]
+    local sub = folder.guides[1] == nil and folder.folders[1] or nil
     local inside = folder.guides[1] ?? folder.folders[1].guides[1]
-    -- a folder row opens in place: the menu stays, its guides show, and it's remembered
     expect(row(inside.title)).toBeNil()
+    -- a folder row opens a panel beside the menu, not under it: the menu stays as it was
+    local height = menu.panels[1]:GetHeight()
     mock.click(row(folder.name))
     expect(menu).toBeShown()
+    expect(menu.panels[2]).toBeShown()
+    expect(menu.panels[1]:GetHeight()).toBe(height)
+    expect(menu.panels[2]:GetRight() <= menu.panels[1]:GetLeft()).toBe(true)
     expect(db.openFolders[folder.path]).toBe(true)
-    if not folder.guides[1] then mock.click(row(folder.folders[1].name)) end
+    if sub then mock.click(row(sub.name)) end
     -- a guide row opens the guide and closes the menu
     mock.click(row(inside.title))
     expect(char().current).toBe(inside.id)
     expect(menu).never.toBeShown()
-    -- a steps guide gets Reset, and the folder is still open next time
+    -- a steps guide gets Reset, and the open branch comes back with the menu
     menu:toggle()
     expect(row("Reset this guide's progress")).never.toBeNil()
     expect(row(inside.title)).never.toBeNil()
+    -- the folder's row again closes its panel (and the ones after it)
     mock.click(row(folder.name))
+    expect(menu.panels[2]).never.toBeShown()
     expect(db.openFolders[folder.path]).toBeNil()
     menu:Hide()
+end
+
+@test("a route folder: only your race's guides, the one to start with first, level ranges when it's long, the rest under Other races and classes")
+local function routeFolder()
+    local added = 0
+    local function add(id: string, title: string, minLevel: number, races: { string }?)
+        table.insert(guides, { id = id, title = title, folder = "Test Route", minLevel = minLevel, races = races,
+                               steps = { { kind = "do", text = "x" } } })
+        added += 1
+    end
+    add("tr-1-orc", "Route 1-6: Durotar", 1, { "Orc", "Troll" })
+    add("tr-1-tauren", "Route 1-6: Mulgore", 1, { "Tauren" })
+    add("tr-6-orc", "Route 6-10: Durotar", 6, { "Orc", "Troll" })
+    add("tr-6-tauren", "Route 6-12: Mulgore", 6, { "Tauren" })
+    add("tr-10-orc", "Route 10-12: Durotar", 10, { "Orc", "Troll" })
+    for lvl = 12, 56, 4 do add(`tr-{lvl}`, `Route {lvl}-{lvl + 4}: Zone {lvl}`, lvl) end
+    mock.fake("UnitRace", function() return "Orc", "Orc", 2 end)
+    mock.fake("UnitLevel", function() return 11 end)
+    app.select("lbrs", true)
+    local menu = G.ClaudeGuideFrame.menu
+    menu:toggle()
+    mock.click(row("Test Route"))
+    -- first: the guide for an orc at level 11
+    local p = menu.panels[2]
+    expect(p.rows[1].label:GetText()).toContain("Start here:")
+    expect(p.rows[1].label:GetText()).toContain("Route 10-12: Durotar")
+    -- 17 guides for an orc: level ranges instead, then the other races' guides in one entry
+    expect(row("Levels 1-6")).never.toBeNil()
+    expect(row("Levels 10-16")).never.toBeNil()
+    expect(row("Levels 52-56")).never.toBeNil()
+    expect(row("Mulgore")).toBeNil()
+    expect(row("Other races and classes")).never.toBeNil()
+    mock.click(row("Levels 1-6"))
+    expect(row("Route 1-6: Durotar")).never.toBeNil()
+    expect(row("Route 6-10: Durotar")).never.toBeNil()
+    mock.click(row("Other races and classes"))
+    expect(menu.panels[3]).toBeShown()
+    expect(row("Route 1-6: Durotar")).toBeNil()                 -- the levels panel closed
+    expect(row("Route 1-6: Mulgore")).never.toBeNil()
+    mock.screenshot("guides menu", UIParent)
+    mock.click(row("Start here:"))
+    expect(char().current).toBe("tr-10-orc")
+    expect(menu).never.toBeShown()
+    for _ = 1, added do table.remove(guides) end
 end
 
 @test("the arrow can be dragged and keeps its place, unless /cg lock locks it")

@@ -124,7 +124,7 @@ local function fromMenu()
     local menu = G.ClaudeGuideFrame.menu
     menu:toggle()
     local welcomeAt, item, at = 0, nil :: any, 0
-    for i, it in ipairs(menu.items) do
+    for i, it in ipairs(menu.panels[1].rows) do
         local label = it:IsShown() and it.label:GetText() or ""
         if string.find(label, "Welcome & addons", 1, true) then welcomeAt = i end
         if string.find(label, "Send feedback", 1, true) then item, at = it, i end

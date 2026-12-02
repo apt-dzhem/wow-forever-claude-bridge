@@ -42,7 +42,7 @@ The welcome screen opens on your first login with ClaudeGuide. It lists the [com
 | Part | What it does |
 |------|--------------|
 | Title and "Step 12 of 80" | The open guide and where you are in it (a checklist counts its quests instead). The thin bar under it is your progress. |
-| **Guides** | The guide menu: every guide, in folders, with how far you are in each. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last lines, **Welcome & addons** and **Send feedback**, open the welcome screen and the [feedback dialog](#feedback). |
+| **Guides** | The guide menu: your guides, in folders, with how far you are in each. A folder opens beside the menu, one level at a time. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last lines, **Welcome & addons** and **Send feedback**, open the welcome screen and the [feedback dialog](#feedback). |
 | **-** / **+** | Folds the window down to the step card, or opens it again. |
 | **x** | Closes the window. |
 | **Next guide >** | Shows when the guide is in a folder with an unfinished guide after it. Jumps to that guide. |
@@ -198,7 +198,12 @@ Some steps watch for a unit: a rare, a named mob, or an NPC that walks around. W
 
 ## Guides and folders
 
-Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder in the menu to open it. Each guide shows how many of its steps are done (a checklist: its quests).
+Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder to open it beside the menu, and click it again to close it: only one branch is open at a time, and it's open again the next time. Each guide shows how many of its steps are done (a checklist: its quests).
+
+- **Your race and class:** a folder lists the guides for your character. Guides for other races or classes (another race's starting zone) sit together under **Other races and classes** at the end.
+- **Start here:** a levelling route's folder starts with the guide to play now: the last one for your race and class that starts at or below your level and isn't done yet.
+- **Level ranges:** a folder with more than 14 guides lists them by level range ("Levels 20-28").
+- A panel taller than your screen scrolls with the mouse wheel.
 
 - `/cg <id>` opens a guide by its id. `/cg list` shows each guide as "Title (id), 3/12".
 - In a folder, a finished guide goes straight on to the next guide in that folder. The **Next guide >** button jumps there any time.

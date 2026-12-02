@@ -2,6 +2,13 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+### ClaudeGuide
+
+- Guides menu: a folder opens in its own panel beside the menu, one level at a time, instead of growing the menu down the screen. The open branch is remembered. Names that don't fit are cut short, never wrapped over the next row.
+- A folder lists the guides for your race and class; other races' starting zones and other classes' guides sit under "Other races and classes". A levelling route's folder starts with "Start here:", the guide to play now for your level. A folder with more than 14 guides is split into level ranges, and a panel taller than the screen scrolls.
+
 ## 0.5.0
 
 ClaudeGuide 0.5.0 and MobSpawns 0.5.0 (unchanged). RestedXP parity: steps that finish themselves, NPC automation, map pins, loops, unit alerts, nameplate marks, the route in the quest log and RestedXP's conditions; measured kill time, XP at your level and level splits.
