@@ -161,20 +161,32 @@ export local db = saved.bind("ClaudeGuideDB", {
     migrate = { [2] = upgrade, [3] = welcomeOnce, [4] = perCharacter },
 })
 
--- "Name-Realm" of the character being played
+-- "Name-Realm" of the character being played. Forever's client gives no realm (GetRealmName() is "")
+-- but a surname, as UnitFullName's second value: there the key is "Name-Surname" (as ClaudeBridge
+-- keys it), so two characters with the same first name don't share a key.
 export function charKey(): string
-    return `{UnitName("player") ?? "?"}-{GetRealmName() ?? "?"}`
+    local name, second = UnitFullName("player")
+    local realm = GetRealmName() ?? ""
+    if realm == "" and type(second) == "string" and not issecretvalue(second) then realm = second :: string end
+    return `{name ?? "?"}-{realm}`
 end
 
--- This character's guide and progress (db.chars), made on first use.
+-- This character's guide and progress (db.chars), made on first use. A Forever character saved
+-- under its first name alone ("Name-", before the surname was in the key) moves to its full key.
 export function char(): CharState
     local k = charKey()
     local c = db.chars[k]
     if not c then
-        c = { progress = {} }
+        local old = `{UnitName("player") ?? "?"}-{GetRealmName() ?? ""}`
+        if old ~= k and db.chars[old] then
+            c = db.chars[old]
+            db.chars[old] = nil
+        else
+            c = { progress = {} }
+        end
         db.chars[k] = c
     end
-    return c
+    return c :: CharState
 end
 
 export function isLoaded(): boolean
