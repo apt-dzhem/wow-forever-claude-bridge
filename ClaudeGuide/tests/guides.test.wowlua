@@ -34,10 +34,10 @@ end
 @test("/cg toggles the window and /cg <id> opens a guide")
 local function slashCommands()
     mock.slash("/cg rot-and-regret")
-    expect(ClaudeGuideFrame).toBeShown()
+    expect((_G :: any).ClaudeGuideFrame).toBeShown()
     expect(char().current).toBe("rot-and-regret")
     mock.slash("/cg")
-    expect(ClaudeGuideFrame).never.toBeShown()
+    expect((_G :: any).ClaudeGuideFrame).never.toBeShown()
 end
 
 @test("accepting and finishing objectives moves the guide on")
