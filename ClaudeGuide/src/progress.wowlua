@@ -380,7 +380,7 @@ export function stepDone(g: Guide, i: number): boolean
     if s.item and itemCount(s.item) >= (s.count ?? 1) then return true end
     if s.level and levelReached(s.level, s.levelXP) then return true end
     if s.spell and knowsSpell(s.spell) then return true end
-    if s.equip and not s.quest and equipped(s.equip) then return true end
+    if s.equip and not byState(s) and equipped(s.equip) then return true end   -- its quest, item, level or spell decide
     local q = s.quest
     if not q then return false end
     if s.kind == "accept" then return onQuest(q) or questDone(q) end

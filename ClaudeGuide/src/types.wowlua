@@ -194,7 +194,8 @@ export interface Step
     optional?: boolean  -- a low-value step: skipped while lean mode is on (/cg lean)
     sync?: boolean      -- the party accepts/starts it together: never auto accepted or handed in
     -- Steps that finish by themselves (interact.wowlua), all while the step is one of the current ones,
-    -- and only on a step without a quest, parts, an item or a level (those decide on a step that has them):
+    -- and only on a step without a quest, parts, an item, a level or a spell (those decide on a step that
+    -- has them):
     at?: NpcWindow      -- done when you close this NPC's window ("merchant": a vendor, ...)
     equip?: number      -- done once this item is equipped (also when it already is)
     cast?: number       -- done when you cast this spell

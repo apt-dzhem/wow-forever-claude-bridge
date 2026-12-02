@@ -296,7 +296,7 @@ Give a step a place only when it happens there. A step done anywhere, such as op
 
 ## NPCs and actions: windows, gear, spells, death, flights, the hearthstone and gossip
 
-These fields make a step finish by itself, instead of waiting for **Done**. Each counts only while the step is on a card (the main card, the rest of its any-order group, or another current step), and only on a step without a `quest`, `parts`, an `item` or a `level`: on a step with those, they decide. Give a vendor visit after the hand-ins its own step.
+These fields make a step finish by itself, instead of waiting for **Done**. Each counts only while the step is on a card (the main card, the rest of its any-order group, or another current step), and only on a step without a `quest`, `parts`, an `item`, a `level` or a `spell`: on a step with those, they decide. Give a vendor visit after the hand-ins its own step.
 
 | Field | Done when |
 |-------|-----------|
