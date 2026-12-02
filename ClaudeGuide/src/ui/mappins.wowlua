@@ -169,7 +169,9 @@ local function dot(s: Step, num: number, t: Target, what: string, edge: boolean)
 end
 
 -- The main step: its place or its spots (a checked spot dimmed), its checkpoints still to walk
--- and its cave's entrance until you're in. `t` is what the arrow points at.
+-- and its cave's entrance until you're in. `t` is what the arrow points at; while it searches the
+-- step's mobs (MobSpawns' points, no pin of their own) the step's own pin stays on the minimap's edge.
+-- The main step's pins are bigger than the next steps' (20).
 local function mainPins(g: Guide, ei: number, num: number, t: Target?, out: PinSpec[])
     local s = (g.steps ?? {})[ei]
     local p = progress(g)
@@ -178,7 +180,7 @@ local function mainPins(g: Guide, ei: number, num: number, t: Target?, out: PinS
         for k = 1, #s.spots do
             local st = stepSpotTarget(s, k)
             if st then
-                local pin = spec(s, num, st, 20, st == t)
+                local pin = spec(s, num, st, 24, st == t)
                 if seen[k] then pin.alpha = 0.45 end
                 pin.title = `{pin.title}  ·  Spot {k}/{#s.spots}`
                 if st.label then pin.text = `{plain(st.label)}: {pin.text}` end
@@ -187,7 +189,7 @@ local function mainPins(g: Guide, ei: number, num: number, t: Target?, out: PinS
         end
     elseif located(s) then
         out[#out + 1] = spec(s, num, { map = s.map, x = s.x, y = s.y, text = s.text, kind = s.kind, radius = 0 },
-            26, t ~= nil and t.step == s)
+            26, t ~= nil and (t.step == s or t.isMob == true))
     end
     local total = #(s.via ?? {})
     for k = (p.via[ei] ?? 0) + 1, total do

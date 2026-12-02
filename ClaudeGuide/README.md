@@ -181,7 +181,7 @@ ClaudeGuide puts pins on the world map and the minimap:
 - The step on the main card and the next four steps with a place. Each pin has the step's number from the step list and the colour of its kind. The main step's pin is the biggest and lies on top.
 - The main step's checkpoints still to walk and its cave entrance, as small blue dots.
 - A step with several spots gets a pin on each. Spots you've checked are faded.
-- The minimap pin the arrow points at stays on the minimap's edge when it's out of range.
+- The minimap pin the arrow points at stays on the minimap's edge when it's out of range. While the arrow searches a kill step's mobs, that's the step's own pin.
 
 Hover a pin to see its step. `/cg pins` turns the pins off and on. They need Questie or RestedXP, which bring the map library ClaudeGuide uses. Without one of them there are no pins.
 
