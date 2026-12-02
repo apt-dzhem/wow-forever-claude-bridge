@@ -32,3 +32,6 @@ export const MOUNT_HYJAL = 2482  -- Forever Mount Hyjal (zone 616)
 export const WETLANDS = 1437
 export const HILLSBRAD = 1424
 export const ZEPHRAS = 2521     -- Zephras Isle (WoW Forever: the Skyborne start)
+export const THOUSAND_NEEDLES = 1441
+export const RIVERGLADES = 2548  -- Riverglades (WoW Forever): Rog'mar, Powderfuse Port
+export const ASHENVALE = 1440

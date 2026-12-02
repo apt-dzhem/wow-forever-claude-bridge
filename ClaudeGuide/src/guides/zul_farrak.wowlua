@@ -1,0 +1,45 @@
+import TANARIS, THOUSAND_NEEDLES from "/maps"
+import type Guide from "/types"
+
+-- The Horde Zul'Farrak quests the levelling route picks up in Gadgetzan, Steamwheedle Port and the
+-- Shimmering Flats. Opens by itself in Zul'Farrak.
+export const guide: Guide = {
+    id = "zul-farrak",
+    title = "Zul'Farrak quests", folder = "Dungeons/Zul'Farrak",
+    mode = "checklist",
+    autoZone = "Zul'Farrak",
+    instanceID = 209,
+    goals = {
+        { quest = 3042, title = "Troll Temper",
+          tip = "Sandfury trolls drop the Troll Temper all through the instance: 20 of them.",
+          pickup = "Trenton Lighthammer, Gadgetzan", turnin = "Trenton Lighthammer, Gadgetzan",
+          map = TANARIS, x = 51.4, y = 28.8, tmap = TANARIS, tx = 51.4, ty = 28.8,
+          targets = { "Sandfury Shadowcaster", "Sandfury Blood Drinker", "Sandfury Witch Doctor", "Sandfury Shadowhunter" },
+          items = { { id = 9523, name = "Troll Temper", count = 20 } } },
+        { quest = 2865, title = "Scarab Shells",
+          tip = "The scarabs that swarm out of the graveyard and around the pyramid drop Uncracked Scarab Shells.",
+          pickup = "Tran'rek, Gadgetzan", turnin = "Tran'rek, Gadgetzan",
+          map = TANARIS, x = 51.6, y = 26.8, tmap = TANARIS, tx = 51.6, ty = 26.8,
+          targets = { "Scarab" }, items = { { id = 9238, name = "Uncracked Scarab Shell", count = 5 } } },
+        { quest = 2768, title = "Divino-matic Rod",
+          tip = "Sergeant Bly carries the rod: he is one of the prisoners on the pyramid top. Kill him after the stairs event.",
+          pickup = "Chief Engineer Bilgewhizzle, Gadgetzan", turnin = "Chief Engineer Bilgewhizzle, Gadgetzan",
+          map = TANARIS, x = 52.5, y = 28.5, tmap = TANARIS, tx = 52.5, ty = 28.5,
+          items = { { id = 8548, name = "Divino-matic Rod", count = 1 } },
+          reminders = { { on = "kill", name = "Sergeant Bly", text = "Loot the Divino-matic Rod", item = 8548 } } },
+        { quest = 2770, title = "Gahz'rilla",
+          tip = "Gahz'rilla is summoned at the pool with the Mallet of Zul'Farrak; loot her Electrified Scale.",
+          pickup = "Wizzle Brassbolts, Shimmering Flats", turnin = "Wizzle Brassbolts, Shimmering Flats",
+          map = THOUSAND_NEEDLES, x = 78.1, y = 77.1, tmap = THOUSAND_NEEDLES, tx = 78.1, ty = 77.1,
+          items = { { id = 8707, name = "Gahz'rilla's Electrified Scale", count = 1 } },
+          reminders = { { on = "kill", name = "Gahz'rilla", text = "Loot Gahz'rilla's Electrified Scale", item = 8707 } } },
+        { quest = 3527, title = "The Prophecy of Mosh'aru",
+          tip = "The first tablet drops from Theka the Martyr, the second from Hydromancer Velratha at the pool.",
+          pickup = "Yeh'kinya, Steamwheedle Port", turnin = "Yeh'kinya, Steamwheedle Port",
+          map = TANARIS, x = 67.0, y = 22.4, tmap = TANARIS, tx = 67.0, ty = 22.4,
+          items = { { id = 10660, name = "First Mosh'aru Tablet", count = 1 },
+                    { id = 10661, name = "Second Mosh'aru Tablet", count = 1 } },
+          reminders = { { on = "kill", name = "Theka the Martyr", text = "Loot the First Mosh'aru Tablet", item = 10660 },
+                        { on = "kill", name = "Hydromancer Velratha", text = "Loot the Second Mosh'aru Tablet", item = 10661 } } },
+    },
+}

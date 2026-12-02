@@ -39,6 +39,17 @@ import guide as durotar3 from "./route_durotar_9_12"
 import guide as mulgore1 from "./route_mulgore_1_6"
 import guide as mulgore2 from "./route_mulgore_6_10"
 import guide as mulgore3 from "./route_mulgore_10_12"
+import guide as routeB54344Tanaris from "./route_b5_43_44_tanaris"
+import guide as routeB54445Feralas from "./route_b5_44_45_feralas"
+import guide as routeB54546DustwallowAzshara from "./route_b5_45_46_dustwallow_azshara"
+import guide as routeB546Hinterlands from "./route_b5_46_hinterlands"
+import guide as routeB54647Tanaris from "./route_b5_46_47_tanaris"
+import guide as routeDB54344Tanaris from "./route_d_b5_43_44_tanaris"
+import guide as routeDB54445Feralas from "./route_d_b5_44_45_feralas"
+import guide as routeDB54546DustwallowMaraudon from "./route_d_b5_45_46_dustwallow_maraudon"
+import guide as routeDB54647Hinterlands from "./route_d_b5_46_47_hinterlands"
+import guide as routeDB54748TanarisZulfarrak from "./route_d_b5_47_48_tanaris_zulfarrak"
+import guide as zulFarrak from "./zul_farrak"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -78,6 +89,17 @@ export const guides: Guide[] = {
     mulgore1,
     mulgore2,
     mulgore3,
+    routeB54344Tanaris,
+    routeB54445Feralas,
+    routeB54546DustwallowAzshara,
+    routeB546Hinterlands,
+    routeB54647Tanaris,
+    routeDB54344Tanaris,
+    routeDB54445Feralas,
+    routeDB54546DustwallowMaraudon,
+    routeDB54647Hinterlands,
+    routeDB54748TanarisZulfarrak,
+    zulFarrak,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).
