@@ -96,7 +96,7 @@ export const guide: Guide = {
         { kind = "complete", quest = 1526, map = DUROTAR, x = 38.7, y = 58.3,
           targets = { "Minor Manifestation of Fire" }, classes = { "SHAMAN" }, races = { "Orc", "Troll", "Tauren" },
           kills = 1, text = "|cffffd100Call of Fire|r: kill the Minor Manifestation of Fire for a Glowing Ember",
-          note = "Use the Fire Sapta Telf gave you, then talk to the manifestation by the brazier." },
+          note = "It stands by the Brazier of the Dormant Flame, a few steps from Telf." },
         { kind = "talk", map = DUROTAR, x = 38.96, y = 58.22, classes = { "SHAMAN" },
           races = { "Orc", "Troll", "Tauren" }, text = "Hand in and pick up at the Brazier of the Dormant Flame",
           parts = {

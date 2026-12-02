@@ -65,9 +65,9 @@ export const guide: Guide = {
               { kind = "accept", quest = 894, text = "Accept |cffffd100Samophlange|r" },
           } },
         { kind = "accept", map = BARRENS, x = 62.37, y = 37.62, targets = { "Mebok Mizzyrix" },
-          text = "Accept quests from Mebok Mizzyrix",
+          races = { "Orc", "Troll", "Tauren", "Scourge" }, text = "Accept quests from Mebok Mizzyrix",
           parts = {
-              { kind = "accept", quest = 865, text = "Accept |cffffd100Raptor Horns|r" },
+              { kind = "accept", quest = 865, races = { "Orc", "Troll", "Tauren", "Scourge" }, text = "Accept |cffffd100Raptor Horns|r" },
           } },
         { kind = "talk", map = BARRENS, x = 61.92, y = 38.8, targets = { "Jazzik" }, at = "merchant",
           classes = { "HUNTER" }, text = "Restock arrows (or shot) at Jazzik" },
@@ -97,12 +97,6 @@ export const guide: Guide = {
           parts = {
               { kind = "turnin", quest = 97253, xp = 1050, text = "Turn in |cffffd100Parts and Pieces|r" },
           } },
-        { kind = "turnin", map = BARRENS, x = 62.34, y = 20.07, targets = { "Ak'Zeloth" },
-          races = { "Orc", "Troll" }, onlyIf = { onQuest = { 924 } }, text = "Turn in quests to Ak'Zeloth",
-          note = "North from Ratchet along the coast road to Far Watch: Ak'Zeloth sits by the camp.",
-          parts = {
-              { kind = "turnin", quest = 924, xp = 1250, text = "Turn in |cffffd100The Demon Seed|r" },
-          } },
         { kind = "complete", quest = 881, useItem = 10327, map = BARRENS, x = 55.86, y = 17.19,
           targets = { "Echeyakee" }, onlyIf = { onQuest = { 881 } }, kills = 1,
           text = "|cffffd100Echeyakee|r: blow the Horn of Echeyakee at his lair and kill him",
@@ -128,6 +122,7 @@ export const guide: Guide = {
               { kind = "accept", quest = 902, text = "Accept |cffffd100Samophlange|r" },
           } },
         { kind = "accept", quest = 858, map = BARRENS, x = 56.52, y = 7.45, targets = { "Wizzlecrank's Shredder" },
+          races = { "Orc", "Troll", "Tauren", "Scourge" },
           text = "Accept |cffffd100Ignition|r from Wizzlecrank's Shredder",
           note = "Wizzlecrank's broken shredder stands at the east end of the Sludge Fen." },
         { kind = "complete", quest = 858, map = BARRENS, x = 56.3, y = 8.6, targets = { "Supervisor Lugwizzle" },
@@ -200,11 +195,10 @@ export const guide: Guide = {
           parts = {
               { kind = "turnin", quest = 872, onlyIf = { onQuest = { 872 } }, xp = 1050, text = "Turn in |cffffd100The Disruption Ends|r" },
           } },
-        { kind = "talk", map = BARRENS, x = 51.93, y = 30.32, targets = { "Gazrog" },
-          text = "Hand in and pick up at Gazrog",
+        { kind = "turnin", map = BARRENS, x = 51.93, y = 30.32, targets = { "Gazrog" },
+          text = "Turn in quests to Gazrog",
           parts = {
               { kind = "turnin", quest = 869, xp = 910, text = "Turn in |cffffd100Raptor Thieves|r" },
-              { kind = "accept", quest = 3281, onlyIf = { done = { 869 } }, text = "Accept |cffffd100Stolen Silver|r" },
           } },
         { kind = "accept", map = BARRENS, x = 51.95, y = 31.58, targets = { "Mankrik" },
           text = "Accept quests from Mankrik",
