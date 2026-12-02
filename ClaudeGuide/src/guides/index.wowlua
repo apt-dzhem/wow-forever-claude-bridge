@@ -26,6 +26,7 @@ import guide as onyxiaAttune from "./onyxia_attune"
 import guide as retBis from "./ret_bis"
 import guide as palaCharger from "./pala_charger"
 import guide as durotar1 from "./route_durotar_1_5"
+import guide as durotar2 from "./route_durotar_5_9"
 
 export const guides: Guide[] = {
     rotAndRegret,
@@ -53,6 +54,7 @@ export const guides: Guide[] = {
     scholoChains,
     palaCharger,
     durotar1,
+    durotar2,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).
