@@ -12,7 +12,7 @@ import stepSync, SYNC_TEXT from "/sync"
 import stepQuest, isDungeon from "/questinfo"
 import KINDS, DONE_ICON, FlatButton, IconButton, setTex, setStepIcon, cardChrome, TEXT_W from "./style"
 import useButton from "./useitem"
-import targetButton, placeChips, chipWidth, measurer, commonPrefix, CHIP_HEIGHT from "./targetbtn"
+import targetButton, placeChips, chipWidth, measurer, commonPrefix, keyTargets, CHIP_HEIGHT from "./targetbtn"
 import type ChipSpot from "./targetbtn"
 import Flow from "./flow"
 import linkQuests, enable as enableLinks from "./questlinks"
@@ -120,9 +120,11 @@ export class StepCard extends Frame
         self.spots = {}
         self.flow:hide()
         local y: number
+        local mobs: string[]? = nil
         if s then
             self:header(g, ei, s, num)
             local lines = cardLines(g, ei)
+            mobs = lines.mobs
             local inText: { [string]: boolean }
             y, inText = self:textBlock(g, s, lines)
             -- "0/64 kills" from the start on a kill step; a talk or use-item step with targets
@@ -146,9 +148,10 @@ export class StepCard extends Frame
             y = self:finished()
         end
         self.nextButton:SetShown(s ~= nil)
-        useButton():setItem(use, self.useAnchor)
+        useButton():setItem(use, self.useAnchor, nil, s and s.useSpell)
         placeChips(#self.spots > 0 and self.spots or nil)
         targetButton():setTargets(nil, nil, 0)     -- the card's targets are the names on it
+        keyTargets(mobs)                           -- and the target key's
         local h = y + 8
         self:SetHeight(h)
         return h

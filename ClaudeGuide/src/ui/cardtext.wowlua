@@ -4,7 +4,8 @@
 import db from "/db"
 import type Guide, Step, StepPart from "/types"
 import stepDone, skipped, partDone, partShown, waitsFor, partsLeft, objectiveLines, bagLine, groupSpan, CHECK, WAIT from "/progress"
-import onQuest, objectives, itemCount, questTitle, questComplete, countText from "/quest"
+import onQuest, objectives, itemCount, questTitle, questComplete, questDone, countText from "/quest"
+import rewardText from "/interact"
 import scan from "./flow"
 
 interface Effort
@@ -122,8 +123,9 @@ local function partLine(s: Step, part: StepPart): string
     if why then
         return `{WAIT}|cffb0b8c8{part.text}|r  |cff8890a0({opt and opt .. ", " or ""}{why})|r`
     end
+    local take = part.reward and `  {rewardText(part.reward)}` or ""     -- the reward to take (StepPart.reward)
     local xp = part.xp and `  |cff8890a0{part.xp} XP|r` or ""
-    return `{WAIT}{part.text}{xp}{opt and `  |cff8890a0({opt})|r` or ""}`
+    return `{WAIT}{part.text}{xp}{opt and `  |cff8890a0({opt})|r` or ""}{take}`
 end
 
 -- the step's quest objectives (the step's own highlighted; with `own`, only that one, and none for a
@@ -142,6 +144,8 @@ export function objectiveSpecs(s: Step, own: boolean?): LineSpec[]
         end
     end
     if s.item then out[#out + 1] = { text = bagLine(s.item, s.count ?? 1, s.itemName) } end
+    -- the reward the guide takes at this hand-in (Step.reward)
+    if s.reward and s.quest and not questDone(s.quest) then out[#out + 1] = { text = rewardText(s.reward) } end
     return out
 end
 

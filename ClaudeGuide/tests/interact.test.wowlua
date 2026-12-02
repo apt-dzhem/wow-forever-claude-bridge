@@ -1,0 +1,554 @@
+-- Steps that finish by themselves at an NPC or on an action, NPC automation (flights, the
+-- hearthstone, gossip), reward choice, the spell button and keys, and the corpse arrow.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import db, char from "/db"
+import * as app from "/app"
+import guides from "/guides/index"
+import progress from "/progress"
+import tick from "/tick"
+import targetMacro from "/ui/targetbtn"
+import type Guide, Step from "/types"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+const ID = "test-interact"
+local G: any = _G
+local w: FakeWorld
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    db.autoQuest = "guide"
+    db.compact = false
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if guides[i].id == ID then table.remove(guides, i) end
+    end
+end
+
+-- opens a guide of `steps` and a last plain step after them
+local function open(steps: Step[]): Guide
+    local list: Step[] = {}
+    for _, s in ipairs(steps) do list[#list + 1] = s end
+    list[#list + 1] = { kind = "do", text = "Last step" }
+    local g: Guide = { id = ID, title = "Test interact", steps = list }
+    table.insert(guides, g)
+    app.select(ID, true)
+    mock.waitFrames(2)
+    return g
+end
+
+local function cur(g: Guide): number
+    return progress(g).cur
+end
+
+local function how(g: Guide, i: number): string?
+    local entry = (progress(g).log ?? {})[i]
+    return entry and entry.how
+end
+
+local function button(): string
+    return G.ClaudeGuideFrame.card.nextButton.label:GetText()
+end
+
+-- an NPC next to you with a talk window
+local function npc(name: string, options: { name: string, icon: number, gossipOptionID: number, opens?: string }[]): any
+    local unit = mock.spawnUnit({ name = name, reaction = "friendly", distance = 3 })
+    mock.defineGossip(unit, { text = "Well met.", options = options })
+    return unit
+end
+
+local function talkTo(unit: any)
+    mock.player:target(unit)
+    mock.player:interact(unit)
+    mock.waitSeconds(0.5)
+end
+
+-- a flight master in the Crossroads with a flight to Orgrimmar
+local function flightMaster(): any
+    local fm = npc("Devrak", { { name = "Show me where I can fly.", icon = 132057, gossipOptionID = 1234, opens = "taxi" } })
+    mock.defineTaxi(fm, { mapID = 1411, nodes = {
+        { name = "Crossroads, The Barrens", nodeID = 25, x = 0.5, y = 0.5, state = 0 },
+        { name = "Orgrimmar, Durotar", nodeID = 23, x = 0.6, y = 0.4, state = 1, cost = 100 },
+    } })
+    return fm
+end
+
+-- ---------------------------------------------------------------------------
+-- Steps that finish by themselves
+-- ---------------------------------------------------------------------------
+
+@test("a vendor step is done when you close the vendor's window, and its button skips")
+local function merchantClosed()
+    local g = open({ { kind = "do", at = "merchant", text = "Sell your junk at Grub" } })
+    expect(button()).toBe("Skip >")
+    mock.openMerchant({ name = "Grub" })
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(1)                   -- open: not yet
+    mock.closeMerchant()
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(2)
+    expect(how(g, 1)).toBe("done")
+end
+
+@test("a window closed while another step is current doesn't finish a later one")
+local function notCurrent()
+    local g = open({ { kind = "do", text = "Talk to someone first" }, { kind = "do", at = "trainer", text = "Train" } })
+    mock.fireEvent("TRAINER_SHOW")
+    mock.fireEvent("TRAINER_CLOSED")
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(1)
+    app.step(1)
+    expect(cur(g)).toBe(2)
+    mock.fireEvent("TRAINER_SHOW")
+    mock.fireEvent("TRAINER_CLOSED")
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(3)
+end
+
+@test("on a step with hand-ins of its own, the hand-ins decide, not the vendor's window")
+local function partsDecide()
+    local g = open({ { kind = "talk", at = "merchant", text = "Hand in and sell at Grub", parts = {
+        { kind = "turnin", quest = 9961, text = "Turn in |cffffd100Errand|r" } } } })
+    w.onQuest[9961], w.complete[9961] = true, true
+    app.advance()
+    mock.openMerchant({ name = "Grub" })
+    mock.closeMerchant()
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(1)
+    w.onQuest[9961], w.done[9961] = nil, true
+    app.advance()
+    expect(cur(g)).toBe(2)
+end
+
+@test("the innkeeper's window: its vendor window opened from it is still the visit")
+local function innkeeper()
+    local g = open({ { kind = "do", at = "innkeeper", text = "Buy food from the innkeeper" } })
+    mock.fake("C_GossipInfo.GetOptions", function()
+        return { { name = "Make this inn your home.", icon = 132052, gossipOptionID = 2001, rewards = {}, status = 0,
+                   flags = 0, selectOptionWhenOnlyOption = false, orderIndex = 0 } }
+    end)
+    mock.fireEvent("GOSSIP_SHOW", "")
+    mock.fireEvent("GOSSIP_CLOSED", false)
+    mock.waitSeconds(0.1)
+    mock.fireEvent("MERCHANT_SHOW")          -- "Let me browse your goods."
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(1)
+    mock.fireEvent("MERCHANT_CLOSED")
+    mock.waitSeconds(0.6)
+    expect(cur(g)).toBe(2)
+end
+
+@test("an equip step is done once the item is worn, also when it already is")
+local function equip()
+    mock.defineItem(4794, { name = "Wolf Bracers" })
+    local g = open({ { kind = "do", equip = 4794, useItem = 4794, text = "Equip the Wolf Bracers" } })
+    expect(cur(g)).toBe(1)
+    expect(button()).toBe("Skip >")
+    mock.player:equip(9, 4794)
+    mock.waitSeconds(0.5)
+    expect(cur(g)).toBe(2)
+    expect(how(g, 1)).toBe("done")
+    cleanup()
+    char().progress = {}
+    local again = open({ { kind = "do", equip = 4794, text = "Equip the Wolf Bracers" } })
+    expect(cur(again)).toBe(2)               -- worn already: nothing to do
+end
+
+@test("a cast step is done when you cast its spell, not another one")
+local function cast()
+    mock.defineSpell(3567, { name = "Teleport: Orgrimmar", castTime = 0.1 })
+    mock.defineSpell(133, { name = "Fireball", castTime = 0.1 })
+    local g = open({ { kind = "do", cast = 3567, text = "Cast Teleport: Orgrimmar" } })
+    expect(button()).toBe("Skip >")
+    mock.player:castSpell(133)
+    mock.waitSeconds(0.5)
+    expect(cur(g)).toBe(1)
+    mock.player:castSpell(3567)
+    mock.waitSeconds(0.5)
+    expect(cur(g)).toBe(2)
+end
+
+@test("a resurrect step is done when you're alive again, not when you release")
+local function resurrect()
+    local g = open({ { kind = "do", resurrect = true, text = "Die and respawn at the Spirit Healer" } })
+    expect(button()).toBe("Skip >")
+    mock.player:die()
+    RepopMe()
+    mock.waitSeconds(0.5)
+    expect(UnitIsGhost("player")).toBe(true)
+    expect(cur(g)).toBe(1)                   -- a ghost isn't alive yet
+    mock.nearCorpse(true)
+    RetrieveCorpse()
+    mock.waitSeconds(0.5)
+    expect(UnitIsDeadOrGhost("player")).toBe(false)
+    expect(cur(g)).toBe(2)
+end
+
+@test("a resurrect step isn't done by a stray PLAYER_ALIVE while you never died")
+local function resurrectStray()
+    local g = open({ { kind = "do", resurrect = true, text = "Die and respawn at the Spirit Healer" } })
+    mock.fireEvent("PLAYER_ALIVE")
+    expect(cur(g)).toBe(1)
+end
+
+@test("a flight path step is done when you discover it, or the flight map shows you know it")
+local function learnFlight()
+    local g = open({
+        { kind = "do", learnFlight = "Crossroads", text = "Get the Crossroads flight path" },
+        { kind = "do", learnFlight = "orgrimmar", text = "Get the Orgrimmar flight path" },
+    })
+    expect(button()).toBe("Skip >")
+    mock.fireEvent("UI_INFO_MESSAGE", 0, ERR_NEWTAXIPATH)
+    expect(cur(g)).toBe(2)
+    db.autoQuest = "off"                     -- no automation: you open the map yourself
+    local fm = flightMaster()
+    talkTo(fm)
+    C_GossipInfo.SelectOption(1234)
+    mock.waitSeconds(0.5)
+    expect(NumTaxiNodes()).toBe(2)
+    expect(cur(g)).toBe(3)                   -- Orgrimmar is on the map: known
+end
+
+@test("a trip with a flight path to learn on the way isn't skipped as pointless travel")
+local function notTravel()
+    local function trip(learn: string?): Step[]
+        return {
+            { kind = "go", learnFlight = learn, map = 2652, x = 80, y = 80, text = "Ride to the Crossroads" },
+            { kind = "do", level = 1, text = "Done already" },
+            { kind = "go", map = 1454, x = 50, y = 50, text = "On to Orgrimmar" },
+        }
+    end
+    local g = open(trip(nil))
+    expect(cur(g) > 1).toBe(true)            -- nothing left at the Crossroads: the ride is pointless
+    cleanup()
+    char().progress = {}
+    local again = open(trip("Crossroads"))
+    expect(cur(again)).toBe(1)               -- its flight path is still to learn
+end
+
+-- ---------------------------------------------------------------------------
+-- NPC automation
+-- ---------------------------------------------------------------------------
+
+-- (taking the flight: interact_flight.test.wowlua, since the flight lasts the rest of the file)
+
+@test("no flight is taken with Shift held, with auto quest off, or inside a dungeon")
+local function flyToNot()
+    open({ { kind = "fly", flyTo = "Orgrimmar", text = "Fly to Orgrimmar" } })
+    local fm = flightMaster()
+    mock.fake("IsShiftKeyDown", function() return true end)
+    talkTo(fm)
+    expect(NumTaxiNodes()).toBe(0)           -- the map didn't even open
+    C_GossipInfo.CloseGossip()
+    mock.fake("IsShiftKeyDown", function() return false end)
+    db.autoQuest = "off"
+    talkTo(fm)
+    expect(NumTaxiNodes()).toBe(0)
+    C_GossipInfo.CloseGossip()
+    db.autoQuest = "guide"
+    mock.fake("IsInInstance", function() return true, "party" end)
+    talkTo(fm)
+    expect(NumTaxiNodes()).toBe(0)
+    expect(UnitOnTaxi("player")).toBe(false)
+end
+
+@test("a flight the map can't reach from here is left to you, with a word in chat")
+local function flyToUnknown()
+    open({ { kind = "fly", flyTo = "Thunder Bluff", text = "Fly to Thunder Bluff" } })
+    local fm = flightMaster()
+    talkTo(fm)
+    mock.waitSeconds(0.5)
+    expect(UnitOnTaxi("player")).toBe(false)
+    expect(table.concat(mock.printed(), "\n")).toContain("no flight to Thunder Bluff from here")
+end
+
+local function innOptions(): { name: string, icon: number, gossipOptionID: number, opens?: string }[]
+    return {
+        { name = "Let me browse your goods.", icon = 132060, gossipOptionID = 2002, opens = "merchant" },
+        { name = "Make this inn your home.", icon = 132052, gossipOptionID = 2001 },
+    }
+end
+
+@test("a bind step picks the innkeeper's bind and confirms it; done once the hearthstone is set")
+local function bind()
+    local g = open({ { kind = "do", bind = true, targets = { "Innkeeper Grosk" }, text = "Set your hearthstone" } })
+    expect(button()).toBe("Skip >")
+    local inn = npc("Innkeeper Grosk", innOptions())
+    local select = mock.fake("C_GossipInfo.SelectOption", function() end)
+    local confirm = mock.fake("C_PlayerInteractionManager.ConfirmationInteraction", function() end)
+    local clear = mock.fake("C_PlayerInteractionManager.ClearInteraction", function() end)
+    talkTo(inn)
+    expect(select).toHaveBeenCalledWith(2001, "", true)
+    mock.fireEvent("CONFIRM_BINDER", "Camp Mojache")
+    mock.waitFrames(2)
+    expect(confirm).toHaveBeenCalledWith(Enum.PlayerInteractionType.Binder)
+    expect(clear).toHaveBeenCalledWith(Enum.PlayerInteractionType.Binder)
+    expect(cur(g)).toBe(1)
+    mock.fireEvent("HEARTHSTONE_BOUND")
+    expect(cur(g)).toBe(2)
+end
+
+@test("a bind you start yourself is left for you to confirm")
+local function bindManual()
+    open({ { kind = "do", bind = true, text = "Set your hearthstone" } })
+    local inn = npc("Innkeeper Grosk", innOptions())
+    local select = mock.fake("C_GossipInfo.SelectOption", function() end)
+    local confirm = mock.fake("C_PlayerInteractionManager.ConfirmationInteraction", function() end)
+    mock.fake("IsShiftKeyDown", function() return true end)
+    talkTo(inn)
+    expect(select).never.toHaveBeenCalled()
+    mock.fireEvent("CONFIRM_BINDER", "Camp Mojache")
+    mock.waitFrames(2)
+    expect(confirm).never.toHaveBeenCalled()
+end
+
+local function storyOptions(): { name: string, icon: number, gossipOptionID: number, opens?: string }[]
+    return {
+        { name = "What happened here?", icon = 132053, gossipOptionID = 3001 },
+        { name = "Tell me the rest of the story.", icon = 132053, gossipOptionID = 3002 },
+    }
+end
+
+@test("a gossip step picks its option by ID, or by text at its NPC only")
+local function gossipPick()
+    local select = mock.fake("C_GossipInfo.SelectOption", function() end)
+    open({ { kind = "do", gossip = { 3002 }, text = "Talk to Sovik" } })
+    talkTo(npc("Sovik", storyOptions()))
+    expect(select).toHaveBeenCalledWith(3002, "", true)
+    cleanup()
+    char().progress = {}
+    mock.resetSpies()
+    C_GossipInfo.CloseGossip()
+    mock.waitSeconds(0.2)
+    open({ { kind = "do", gossip = { "rest of the story" }, targets = { "Sovik" }, text = "Talk to Sovik" } })
+    talkTo(npc("Someone Else", storyOptions()))
+    expect(select).never.toHaveBeenCalled()  -- not the step's NPC
+    C_GossipInfo.CloseGossip()
+    mock.waitSeconds(0.2)
+    talkTo(npc("Sovik", storyOptions()))
+    expect(select).toHaveBeenCalledWith(3002, "", true)
+end
+
+@test("a step that only finishes by its gossip is done when the NPC's window closes after the pick")
+local function gossipDone()
+    local g = open({
+        { kind = "do", gossip = { "" }, targets = { "Sovik" }, text = "Talk to Sovik" },
+        { kind = "complete", quest = 9931, obj = 1, gossip = { 3001 }, text = "Ask Sovik" },
+    })
+    expect(button()).toBe("Skip >")
+    talkTo(npc("Sovik", storyOptions()))     -- picks the first option: the window closes
+    mock.waitSeconds(1.5)
+    expect(cur(g)).toBe(2)
+    expect(how(g, 1)).toBe("done")
+    -- a step with an objective of its own waits for it
+    w.onQuest[9931] = true
+    w.objectives[9931] = { { text = "Ask Sovik 0/1", finished = false, numFulfilled = 0, numRequired = 1 } }
+    app.advance()
+    talkTo(npc("Sovik", storyOptions()))
+    mock.waitSeconds(1.5)
+    expect(cur(g)).toBe(2)
+end
+
+@test("an option you pick yourself counts too, and a sync step's options are left to you")
+local function gossipManual()
+    local g = open({ { kind = "do", gossip = { 3001 }, sync = true, text = "Start the event with Sovik" } })
+    local unit = npc("Sovik", storyOptions())
+    talkTo(unit)
+    expect(C_GossipInfo.GetOptions()[1] ~= nil).toBe(true)   -- still talking: nothing picked
+    C_GossipInfo.SelectOption(3001)
+    mock.waitSeconds(1.5)
+    expect(cur(g)).toBe(2)
+end
+
+-- ---------------------------------------------------------------------------
+-- Rewards
+-- ---------------------------------------------------------------------------
+
+local function questWindow(questID: number, items: number[])
+    mock.fake("GetQuestID", function() return questID end)
+    mock.fake("GetNumQuestChoices", function() return #items end)
+    mock.fake("GetQuestItemLink", function(_kind: string, i: number)
+        return `|cff1eff00|Hitem:{items[i]}::::::::40:::::|h[Item {items[i]}]|h|r`
+    end)
+end
+
+@test("auto quest takes the reward the guide names, by item or by place")
+local function rewardPicked()
+    local reward = mock.fake("GetQuestReward", function() end)
+    open({
+        { kind = "turnin", quest = 9941, reward = 7001, text = "Turn in |cffffd100First|r" },
+        { kind = "talk", text = "Hand in at Sovik", parts = {
+            { kind = "turnin", quest = 9942, reward = 3, text = "Turn in |cffffd100Second|r" },
+        } },
+    })
+    w.onQuest[9941], w.complete[9941] = true, true
+    w.onQuest[9942], w.complete[9942] = true, true
+    questWindow(9941, { 7000, 7001, 7002 })
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(reward).toHaveBeenCalledWith(2)
+    questWindow(9942, { 7010, 7011, 7012 })
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(reward).toHaveBeenCalledWith(3)
+end
+
+@test("a reward the quest doesn't offer, or none named, is left to you")
+local function rewardLeft()
+    local reward = mock.fake("GetQuestReward", function() end)
+    open({ { kind = "turnin", quest = 9941, reward = 7005, text = "Turn in |cffffd100First|r" } })
+    w.onQuest[9941], w.complete[9941] = true, true
+    questWindow(9941, { 7000, 7001, 7002 })
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(reward).never.toHaveBeenCalled()
+    expect(table.concat(mock.printed(), "\n")).toContain("pick your reward")
+    mock.fake("IsShiftKeyDown", function() return true end)
+    questWindow(9941, { 7000, 7005 })
+    mock.fireEvent("QUEST_COMPLETE")
+    expect(reward).never.toHaveBeenCalled()  -- Shift: yours to pick
+end
+
+@test("the card says which reward to take")
+local function rewardCard()
+    mock.defineItem(7001, { name = "Shiny Blade" })
+    open({ { kind = "turnin", quest = 9941, reward = 7001, text = "Turn in |cffffd100First|r" },
+           { kind = "talk", text = "Hand in at Sovik", parts = {
+               { kind = "turnin", quest = 9942, reward = 2, text = "Turn in |cffffd100Second|r" } } } })
+    w.onQuest[9941], w.complete[9941] = true, true
+    w.onQuest[9942], w.complete[9942] = true, true
+    app.render()
+    mock.waitFrames(1)
+    local function lines(): string
+        local texts: string[] = {}
+        for _, r in ipairs(G.ClaudeGuideFrame.card.lineRows) do
+            if r.frame:IsShown() then texts[#texts + 1] = r.a:GetText() end
+        end
+        return table.concat(texts, "\n")
+    end
+    expect(lines()).toContain("Take:")
+    expect(lines()).toContain("[Shiny Blade]")
+    w.onQuest[9941], w.done[9941] = nil, true
+    app.advance()
+    mock.waitFrames(1)
+    expect(lines()).toContain("Second|h|r  |cff8890a0Take:|r reward 2")
+end
+
+-- ---------------------------------------------------------------------------
+-- The spell button and the keys
+-- ---------------------------------------------------------------------------
+
+@test("a useSpell step shows a spell button next to the use-item button; a cast finishes its cast step")
+local function spellButton()
+    mock.defineSpell(1259416, { name = "Walk on Air", castTime = 0.1 })
+    mock.player:learn(1259416)
+    w.bags[9911] = 1
+    local g = open({
+        { kind = "do", useSpell = 1259416, cast = 1259416, text = "Jump off and use Walk on Air" },
+        { kind = "do", useSpell = 1259416, useItem = 9911, text = "Use the horn, then Walk on Air" },
+    })
+    local spell, item = G.ClaudeGuideUseSpell, G.ClaudeGuideUseItem
+    expect(spell).toBeVisible()
+    expect(spell:GetAttribute("type")).toBe("spell")
+    expect(spell:GetAttribute("spell")).toBe(1259416)
+    expect(item).never.toBeVisible()
+    mock.click(spell)
+    expect(mock.errors()).toEqual({})
+    expect(#mock.refusals()).toBe(0)
+    mock.player:castSpell(1259416)
+    mock.waitSeconds(0.5)
+    expect(cur(g)).toBe(2)
+    mock.waitFrames(2)
+    expect(item).toBeVisible()
+    expect(spell).toBeVisible()
+    expect(spell:GetLeft() > item:GetLeft() + 20).toBe(true)   -- right of the item
+    app.step(1)
+    mock.waitFrames(2)
+    expect(spell).never.toBeVisible()
+    expect(spell:GetAttribute("spell")).toBe(nil)                -- its key does nothing now
+    expect(item:GetAttribute("item")).toBe(nil)
+end
+
+@test("in combat the spell button keeps its spell until the fight is over")
+local function spellCombat()
+    mock.defineSpell(1259416, { name = "Walk on Air" })
+    mock.defineSpell(1259705, { name = "Read Ley Line" })
+    open({ { kind = "do", useSpell = 1259416, text = "Walk on Air" }, { kind = "do", useSpell = 1259705, text = "Read Ley Line" } })
+    local spell = G.ClaudeGuideUseSpell
+    mock.player:enterCombat()
+    app.step(1)
+    mock.waitFrames(2)
+    expect(spell:GetAttribute("spell")).toBe(1259416)
+    expect(spell:GetAlpha()).toBe(0)
+    mock.player:leaveCombat()
+    mock.waitFrames(3)
+    expect(spell:GetAttribute("spell")).toBe(1259705)
+    expect(spell:GetAlpha()).toBe(1)
+    expect(#mock.refusals()).toBe(0)
+end
+
+@test("the keys: use the item, cast the spell, target the step's mob")
+local function keys()
+    local found: { [string]: string } = {}
+    for i = 1, GetNumBindings() do
+        local action, category = GetBinding(i)
+        if action and string.find(action, "ClaudeGuide", 1, true) then found[action] = category end
+    end
+    for _, action in ipairs({ "CLICK ClaudeGuideUseItem:LeftButton", "CLICK ClaudeGuideUseSpell:LeftButton",
+                              "CLICK ClaudeGuideTargetKey:LeftButton" }) do
+        expect(found[action]).toBe("ADDONS")
+        expect(type(G["BINDING_NAME_" .. action])).toBe("string")
+    end
+    expect(G.BINDING_HEADER_CLAUDEGUIDE).toBe("ClaudeGuide")
+    local g = open({
+        { kind = "complete", quest = 9951, obj = 1, kills = 5, targets = { "Bandit", "Thief" }, text = "Kill Bandits" },
+    })
+    w.onQuest[9951] = true
+    app.render()
+    mock.waitFrames(2)
+    local key = G.ClaudeGuideTargetKey
+    expect(key:GetAttribute("type")).toBe("macro")
+    expect(key:GetAttribute("macrotext")).toBe(targetMacro({ "Bandit", "Thief" }))
+    mock.pressBinding("CLICK ClaudeGuideTargetKey:LeftButton")
+    expect(mock.errors()).toEqual({})
+    app.step(1)
+    mock.waitFrames(2)
+    expect(cur(g)).toBe(2)
+    expect(key:GetAttribute("macrotext")).toBe(nil)
+end
+
+-- ---------------------------------------------------------------------------
+-- The corpse arrow
+-- ---------------------------------------------------------------------------
+
+@test("as a ghost the arrow points at your corpse; on a resurrect step at its spirit healer")
+local function corpseArrow()
+    open({
+        { kind = "go", map = 2652, x = 80, y = 80, text = "Go somewhere" },
+        { kind = "do", resurrect = true, map = 2652, x = 20, y = 30, text = "Respawn at the Spirit Healer" },
+    })
+    mock.fake("C_DeathInfo.GetCorpseMapPosition", function(map: number)
+        if map == 2652 then return CreateVector2D(0.4, 0.6) end
+        return nil
+    end)
+    local arrow = G.ClaudeGuideArrow
+    tick()
+    expect(arrow.label:GetText()).toBe("Go somewhere")
+    mock.player:die()
+    RepopMe()
+    mock.waitSeconds(0.5)
+    tick()
+    expect(arrow.label:GetText()).toBe("Your corpse")
+    expect(arrow.dist:GetText()).toContain("yd")
+    app.step(1)                              -- the resurrect step: its spirit healer, not the corpse
+    tick()
+    expect(arrow.label:GetText()).toBe("Respawn at the Spirit Healer")
+    mock.nearCorpse(true)
+    RetrieveCorpse()
+    mock.waitSeconds(0.5)
+    tick()
+    expect(arrow.label:GetText()).toBe("Last step")
+end
