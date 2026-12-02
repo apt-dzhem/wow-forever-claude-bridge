@@ -413,6 +413,8 @@ end
 local shownInGroup: { [Guide]: number } = setmetatable({}, { __mode = "k" })
 const SWITCH = 10
 
+local handinNear: (g: Guide, i: number) -> boolean
+
 -- The step to show and point at: the current one, the nearest of its any-order group, never one
 -- that doesn't apply to this character (classes, onlyIf, lean mode), even before the guide has
 -- moved past it.
@@ -420,11 +422,12 @@ export function effective(g: Guide): number
     local steps = g.steps ?? {}
     local p = progress(g)
     local cur = placeStep(g)
-    -- an active step you clicked is the main one until it's done (or the guide is past it)
+    -- an active step you clicked is the main one until it's done (or the guide is past it); a
+    -- hand-in close by that the guide passed earlier, while it's still close by and to do
     local f = p.focus
     if f then
         local fs = steps[f]
-        if fs and f >= cur and applies(fs) and not stepDone(g, f) then return f end
+        if fs and ((f >= cur and applies(fs) and not stepDone(g, f)) or handinNear(g, f)) then return f end
         p.focus = nil
     end
     local first = steps[cur]
@@ -544,25 +547,31 @@ end
 -- were off: a finished quest is worth handing in.
 const HANDIN_NEAR = 150
 
+-- step `i` is such a hand-in
+function handinNear(g: Guide, i: number): boolean
+    local s = (g.steps ?? {})[i]
+    if not s or IsInInstance() then return false end
+    local entry = (progress(g).log ?? {})[i]
+    local how = entry and entry.how
+    if how == "skip" or how == "manual" then return false end   -- passed by the guide is fine, skipped by you isn't
+    local q: number? = nil
+    if s.kind == "turnin" and s.quest then
+        q = s.quest
+    else
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.kind == "turnin" and onQuest(part.quest) and questComplete(part.quest) then q = part.quest end
+        end
+    end
+    if not (q and s.map and onQuest(q) and questComplete(q) and applies(s, true)) then return false end
+    local d = heading(s)
+    return d ~= nil and d <= HANDIN_NEAR
+end
+
 export function handinsNearby(g: Guide): number[]
     local out: number[] = {}
     if IsInInstance() then return out end
-    local log = progress(g).log ?? {}
-    for i, s in ipairs(g.steps ?? {}) do
-        local how = log[i] and log[i].how
-        local skippedByYou = how == "skip" or how == "manual"   -- passed by the guide is fine, skipped by you isn't
-        local q: number? = nil
-        if s.kind == "turnin" and s.quest then
-            q = s.quest
-        else
-            for _, part in ipairs(s.parts ?? {}) do
-                if part.kind == "turnin" and onQuest(part.quest) and questComplete(part.quest) then q = part.quest end
-            end
-        end
-        if q and s.map and not skippedByYou and onQuest(q) and questComplete(q) and applies(s, true) then
-            local d = heading(s)
-            if d and d <= HANDIN_NEAR then out[#out + 1] = i end
-        end
+    for i in ipairs(g.steps ?? {}) do
+        if handinNear(g, i) then out[#out + 1] = i end
     end
     return out
 end

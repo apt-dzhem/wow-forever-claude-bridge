@@ -57,6 +57,21 @@ local function guideTitle(id: string): string
     return g and g.title or id
 end
 
+-- A kill at time `t` was in one of a guide's minutes `ms` (oldest first, as pace records them): a
+-- kill logged while another guide was open between two of them (a dungeon checklist) isn't the
+-- guide's.
+local function inMinutes(ms: PaceMinute[]): (t: number) -> boolean
+    return function(t: number): boolean
+        local lo, hi = 1, #ms
+        while lo <= hi do                        -- hi ends on the last minute that starts by `t`
+            local mid = math.floor((lo + hi) / 2)
+            if ms[mid].t <= t then lo = mid + 1 else hi = mid - 1 end
+        end
+        local m = ms[hi]
+        return m ~= nil and t <= m.t + m.secs
+    end
+end
+
 -- a character's key as the list shows it
 local function charName(key: string): string
     return (string.gsub(key, "%-$", ""))
@@ -67,9 +82,9 @@ local function partyName(p: number): string
 end
 
 -- "Kills 312 · 21 s per kill (duo, outdoors, 245 timed) · fight 12 s · rested 18% of kill XP": the
--- kills logged between `from` and `to` (all of them without), `count` kills in all when known
-export function killsText(c: CharState, from: number?, to: number?, count: number?): string
-    local k = killStats(c.killLog, from, to)
+-- kills logged in the minutes `ms` (all of them without), `count` kills in all when known
+export function killsText(c: CharState, ms: PaceMinute[]?, count: number?): string
+    local k = killStats(c.killLog, ms and inMinutes(ms :: PaceMinute[]) or nil)
     local n = math.max(count ?? 0, k.kills)
     if n == 0 then return "Kills: none counted yet." end
     local parts: string[] = { `Kills {n}` }
@@ -464,9 +479,7 @@ export class PacePanel extends Frame
             local left = (key == charKey() and g) and minutesLeft(g) or nil
             self.status:SetText(left and `In progress: about {duration(left)} left at this pace.` or "In progress.")
         end
-        local ms = minutes(gp)
-        local from = ms[1] and ms[1].t or gp.started
-        self.kills:SetText(killsText(db.chars[key], from, gp.last + 60, s.kills))
+        self.kills:SetText(killsText(db.chars[key], minutes(gp), s.kills))
         local mine, other, who = levelRuns(key, id)
         self.levels:SetText(levelsText(mine, other, who))
         self:drawTimeline()

@@ -197,6 +197,8 @@ export function step(delta: number)
             -- other spots in the group go with it (Tooga at one of three spawns: not there, skip them all),
             -- but not the group's other items for that quest (four colours of crystal)
             local ei = effective(g)
+            -- a hand-in close by the guide passed earlier, clicked to be the main card: as its small card
+            if p.focus == ei and p.done[ei] then return finishStep(ei) end
             local s = steps[ei]
             local how = stepDone(g, ei) and "done" or (tracked(s) and "skip" or "manual")
             finish(g, ei, how)
