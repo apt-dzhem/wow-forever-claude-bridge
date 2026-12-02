@@ -19,6 +19,7 @@ One release ships ClaudeGuide and MobSpawns together in one zip, both at the ver
 - A small card of a collect step shows its bag count instead of every objective of its quest.
 - A guide can name the guides it replaces (`replaces`): a character who had one of them open gets the new one.
 - Many new guides at once (an update with whole routes) are announced in one line and none opens by itself.
+- The hearthstone as a condition: a trip offered both ways (`onlyIf.hearth = true` / `false`) shows only the quicker one. When the hearthstone is back sooner than the other way would get you there, the guide waits for it and the card counts down. The other way is priced by Mapzeroth when it's installed, else as a straight ride. Astral Recall counts as a hearthstone. Once you've hearthed, the other way's step never comes up after you land. `boundAt` and `notBoundAt` gate hearth and bind steps on where it's bound. The pace timeline marks the minutes spent waiting for it, and the pace panel shows its cooldown.
 - Races on steps, parts, goals and guides; classes on guides (a class branch of a route is only the next guide for those classes); entering a dungeon opens the checklist in the open guide's folder.
 
 ### wow-mcp
