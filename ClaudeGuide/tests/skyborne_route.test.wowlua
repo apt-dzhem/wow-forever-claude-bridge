@@ -1,0 +1,152 @@
+-- The Skyborne start (Zephras Isle): every Skyborne class plays the route's guides from the first
+-- step to the last, sees its own class steps and no other class's, and the folder chains the guides.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide, Step from "/types"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import applies, guideFits from "/conditions"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: boolean } = {}
+
+-- the Skyborne guides, in list order
+local function route(): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        if string.sub(g.id, 1, 15) == "route-skyborne-" then table.insert(out, g) end
+    end
+    return out
+end
+
+local function player(class: string, level: number, race: string?)
+    mock.setPlayer({ class = class, level = level, race = race ?? "Skyborne" })
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells = {}
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
+end
+
+-- what doing a step changes in the world: quests taken, finished and handed in, spells learned
+local function doStep(s: Step)
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            if p.kind == "accept" then
+                if not w.done[p.quest] then w.onQuest[p.quest] = true end
+            else
+                w.done[p.quest], w.onQuest[p.quest] = true, nil
+            end
+        end
+    end
+    local q = s.quest
+    if q then
+        if s.kind == "accept" then
+            if not w.done[q] then w.onQuest[q] = true end
+        elseif s.kind == "turnin" then
+            w.done[q], w.onQuest[q] = true, nil
+        elseif s.kind == "complete" then
+            w.complete[q] = true
+            if s.item then w.bags[s.item] = s.count ?? 1 end
+        end
+    end
+    if s.spell then spells[s.spell] = true end
+end
+
+-- plays the guide for this class from its first step to the end: the texts of the steps it showed
+local function play(g: Guide): string[]
+    app.select(g.id, true)
+    local seen: string[] = {}
+    local steps = g.steps ?? {}
+    local guard = 0
+    while progress(g).cur <= #steps and guard < 500 do
+        guard += 1
+        local i = progress(g).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(g).cur > i).toBe(true)
+    end
+    expect(progress(g).cur).toBe(#steps + 1)
+    return seen
+end
+
+local function has(list: string[], text: string): boolean
+    for _, t in ipairs(list) do
+        if string.find(t, text, 1, true) then return true end
+    end
+    return false
+end
+
+local CLASS_STEPS: { [string]: string[] } = {
+    HUNTER = { "The Way of the Hunter", "Track Beasts", "Serpent Sting", "Buy arrows" },
+    WARRIOR = { "The Warrior's Path", "Battle Shout", "Charge and Rend" },
+    ROGUE = { "At Home in the Shadows", "Stealth", "Backstab" },
+    SHAMAN = { "Embracing the Elements", "Rockbiter Weapon", "Earth Shock" },
+    DRUID = { "A Student of Nature", "Mark of the Wild", "Moonfire" },
+}
+
+@test("the Skyborne guides are one route in Levelling/Horde 1-60, for Skyborne only, by level")
+local function shape()
+    local r = route()
+    expect(#r >= 1).toBe(true)
+    expect(r[1].id).toBe("route-skyborne-1-6")
+    for k, g in ipairs(r) do
+        expect(g.folder).toBe("Levelling/Horde 1-60")
+        expect(g.races).toEqual({ "Skyborne" })
+        expect(g.minLevel ~= nil and g.maxLevel ~= nil).toBe(true)
+        if k > 1 then expect(g.minLevel).toBe(r[k - 1].maxLevel) end
+    end
+    player("HUNTER", 1)
+    expect(guideFits(r[1])).toBe(true)
+    player("HUNTER", 1, "Orc")
+    expect(guideFits(r[1])).toBe(false)
+end
+
+@test("every Skyborne class plays the route start to end with its own class steps only")
+local function everyClass()
+    for class, own in pairs(CLASS_STEPS) do
+        char().progress = {}
+        w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
+        spells = {}
+        local r = route()
+        local all: string[] = {}
+        for _, g in ipairs(r) do
+            player(class, g.maxLevel ?? 60)
+            for _, t in ipairs(play(g)) do table.insert(all, t) end
+        end
+        for _, t in ipairs(own) do
+            expect(has(all, t)).toBe(true)
+        end
+        for other, theirs in pairs(CLASS_STEPS) do
+            if other ~= class then
+                expect(has(all, theirs[1])).toBe(false)
+            end
+        end
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("the folder chains the Skyborne guides for a Skyborne, and never hands them to another race")
+local function chain()
+    local r = route()
+    player("HUNTER", 6)
+    for k = 1, #r - 1 do
+        expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+    end
+    player("HUNTER", 6, "Tauren")
+    for _, g in ipairs(r) do
+        expect(guideFits(g)).toBe(false)
+    end
+end

@@ -31,3 +31,4 @@ export const ARATHI = 1417
 export const MOUNT_HYJAL = 2482  -- Forever Mount Hyjal (zone 616)
 export const WETLANDS = 1437
 export const HILLSBRAD = 1424
+export const ZEPHRAS = 2521     -- Zephras Isle (WoW Forever: the Skyborne start)
