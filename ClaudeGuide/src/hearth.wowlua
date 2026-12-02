@@ -128,6 +128,8 @@ end
 -- The place a hearth takes you: where you stood when you set it (saved), or else the inn of the
 -- route place it's bound at. Nil when neither is known.
 local spotOf: { [string]: BindSpot | false } = {}   -- a place's inn by bind name (false: none)
+local memo: { [string]: boolean } = {}              -- hearthWay's answers this second, by town
+local memoAt = -1
 
 export function bindSpot(): BindSpot?
     local name = GetBindLocation()
@@ -214,9 +216,6 @@ export function otherWay(): number?
     end
     return tripSecs
 end
-
-local memo: { [string]: boolean } = {}
-local memoAt = -1
 
 -- forget everything worked out (tests)
 export function reset()
