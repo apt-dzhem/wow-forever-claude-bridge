@@ -106,7 +106,7 @@ export interface Settings
     blocked: BlockedAction[]    -- actions the game blocked and blamed on ClaudeGuide
     roomsSeen?: { [string]: string[] } -- instance name -> room (subzone) names in the order first seen
     reminderLog?: string[]      -- the last reminders that fired (newest last), to look back at a run
-    openFolders?: { [string]: boolean } -- Guides menu folders the player expanded (by path)
+    openFolders?: { [string]: boolean } -- the Guides menu's open branch (folder paths), opened again next time
     welcomed: number            -- the edition of the welcome screen (ui/welcome) closed; 0: never
     reminded?: { [string]: boolean } -- "<character GUID>:<quest>": level reminders already given
     feedback?: FeedbackReport[] -- the last reports made with /cg feedback (report.KEEP), newest last

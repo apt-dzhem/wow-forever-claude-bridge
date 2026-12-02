@@ -127,7 +127,7 @@ local function fromMenu()
     local win = (_G :: any).ClaudeGuideFrame
     win.menu:toggle()
     local item: any = nil
-    for _, it in ipairs(win.menu.items) do
+    for _, it in ipairs(win.menu.panels[1].rows) do
         if it:IsShown() and string.find(it.label:GetText() ?? "", "Welcome & addons", 1, true) then item = it end
     end
     expect(item).toBeTruthy()

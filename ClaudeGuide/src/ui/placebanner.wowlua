@@ -1,8 +1,9 @@
--- The HUB / CITY banner over the step cards while the main step is at a place (hub.wowlua): its kind
--- and name, the services there (icons with the NPC in the tooltip), which visit this is and how often
--- the route comes back, the pickups and hand-ins of this visit, and its advice: bind the hearthstone
--- here, sell or repair, the food and drink to top up. Buyables opens the panel with the place's
--- supplies (and, in a city, what the next guides can use from the Auction House).
+-- The HUB / CITY banner at the top of the window while the main step is at a place (hub.wowlua): its
+-- kind and name, the services there (icons with the NPC in the tooltip), one line with which visit
+-- this is, how often the route comes back and the pickups and hand-ins left, then its advice: bind
+-- the hearthstone here, sell or repair, the food and drink to top up. The step list under the cards
+-- shows the visit's quests by NPC. Buyables opens the panel with the place's supplies (and, in a
+-- city, what the next guides can use from the Auction House).
 import type Guide, Place, Service from "/types"
 import type VisitInfo from "/hub"
 import hearthAdvice, vendorAdvice, supplies, bankAdvice from "/hub"
@@ -82,13 +83,13 @@ export class PlaceBanner extends Frame
         self.name:SetTextColor(1, 1, 1)
         self.name:SetJustifyH("LEFT")
         self.name:SetWordWrap(false)
+        self.buyButton = FlatButton.new(self, "Buyables", 64, 16)
+        self.buyButton:SetPoint("TOPRIGHT", -8, -28)
+        self.buyButton:SetScript("OnClick", function() self.onBuy() end)
         self.visitLine = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         self.visitLine:SetPoint("TOPLEFT", 12, -30)
-        self.visitLine:SetWidth(TEXT_W)
         self.visitLine:SetJustifyH("LEFT")
         self.visitLine:SetTextColor(0.75, 0.8, 0.88)
-        self.buyButton = FlatButton.new(self, "Buyables", 70, 16)
-        self.buyButton:SetScript("OnClick", function() self.onBuy() end)
         for k, svc in ipairs(SERVICES) do
             local icon = ServiceIcon.new(self)
             icon.icon:SetTexture(svc[2])
@@ -126,26 +127,29 @@ export class PlaceBanner extends Frame
         self.name:SetPoint("RIGHT", self, "RIGHT", -(12 + n * 19), 0)
         local back: string
         if info.laterInGuide + info.laterOnRoute == 0 then
-            back = " · last visit on the route"
+            back = "last visit"
         elseif info.laterOnRoute == 0 then
-            back = ` · back {info.laterInGuide}× more in it`
+            back = `back {info.laterInGuide}×`
         elseif info.laterInGuide == 0 then
-            back = ` · back {info.laterOnRoute}× in later guides`
+            back = `back {info.laterOnRoute}× in later guides`
         else
-            back = ` · back {info.laterInGuide}× more in it, {info.laterOnRoute}× in later guides`
+            back = `back {info.laterInGuide}×, +{info.laterOnRoute} later`
         end
         local work: string[] = {}
         if info.pickups > 0 then work[#work + 1] = `{info.pickups} {info.pickups == 1 and "pickup" or "pickups"}` end
         if info.handins > 0 then work[#work + 1] = `{info.handins} {info.handins == 1 and "hand-in" or "hand-ins"}` end
-        local here = #work > 0 and `\nThis visit: {table.concat(work, " · ")}` or ""
-        self.visitLine:SetText(`Visit {info.number} of {info.inGuide} in this guide{back}{here}`)
-        local y = 30 + self.visitLine:GetStringHeight()
+        local here = #work > 0 and `|cffffffff{table.concat(work, ", ")}|r · ` or ""
+        local need = supplies(p)
+        local buy = city or #need > 0
+        self.buyButton:SetShown(buy)
+        self.visitLine:SetPoint("TOPRIGHT", self, "TOPRIGHT", buy and -78 or -12, -30)
+        self.visitLine:SetText(`{here}visit {info.number}/{info.inGuide} · {back}`)
+        local y = 30 + math.max(self.visitLine:GetStringHeight(), buy and 16 or 0)
         -- advice
         local lines: string[] = {}
         local hearth = hearthAdvice(g, info)
         if hearth then lines[#lines + 1] = `|TInterface\\Icons\\INV_Misc_Rune_01:12:12|t {hearth}` end
         for _, a in ipairs(vendorAdvice(p)) do lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Repair:12:12|t {a}` end
-        local need = supplies(p)
         if #need > 0 then
             local items: string[] = {}
             for _, s in ipairs(need) do items[#items + 1] = `{s.want - s.have} {itemName(s.item.item, s.item.name)}` end
@@ -182,13 +186,6 @@ export class PlaceBanner extends Frame
             y += 4 + fs:GetStringHeight()
         end
         for k = #lines + 1, #self.advice do self.advice[k]:Hide() end
-        local buy = city or #need > 0
-        self.buyButton:SetShown(buy)
-        if buy then
-            self.buyButton:ClearAllPoints()
-            self.buyButton:SetPoint("TOPLEFT", 12, -(y + 5))
-            y += 5 + 16
-        end
         local h = y + 9
         self:SetHeight(h)
         self:Show()

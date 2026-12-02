@@ -1,0 +1,96 @@
+-- The step list's view of a hub or city visit (hub.visits): a row for the place, then the visit's
+-- steps at NPCs grouped by NPC (a run of neighbouring steps at one NPC: a row with the NPC's name,
+-- then a row per quest), so the list reads "which quests to pick up where". The visit's other steps
+-- stay rows of their own, inside the visit. A visit with fewer than two steps at NPCs isn't grouped.
+import type Guide, Step, StepPart from "/types"
+import visitAt from "/hub"
+import type Visit from "/hub"
+import applies from "/conditions"
+
+export type EntryKind = "step" | "place" | "npc" | "quest"
+
+export interface ListEntry
+    kind: EntryKind
+    step: number            -- the guide step: its own row, the NPC's first, the place's first listed
+    part?: StepPart         -- a quest row of a step with parts (one NPC, several quests)
+    name?: string           -- the place's or the NPC's name
+    visit?: Visit
+    depth: number           -- 0 outside a visit, 1 inside, 2 a quest under its NPC
+    first?: boolean         -- a quest row that's its step's first (shows the step's number)
+end
+
+-- "|cffffd100Quest|r" → "Quest"
+local function plain(text: string): string
+    return (string.gsub(string.gsub(text, "|c%x%x%x%x%x%x%x%x", ""), "|r", ""))
+end
+
+-- The NPC an accept, turn-in or talk step is at: its first target, else the name in
+-- "Accept <quest> from X", "Turn in <quest> to X" or "Talk to X", else the object its note says
+-- to click ("Click the Wanted Poster"). nil for other steps.
+export function npcOf(s: Step): string?
+    if s.kind ~= "accept" and s.kind ~= "turnin" and s.kind ~= "talk" then return nil end
+    if s.targets and s.targets[1] then return s.targets[1] end
+    local text = s.text
+    local talk = string.match(plain(text), "^Talk to ([^:]+)")
+    if talk then return (string.gsub(talk, "%s+$", "")) end
+    -- after the (coloured) quest name, so a quest called "Return to Kargath" isn't an NPC
+    local tail = string.match(text, ".*|r(.*)$") ?? ""
+    local name = string.match(tail, "^ from (.+)$") or string.match(tail, "^ to (.+)$")
+    if name then return plain(name) end
+    -- a quest from an object: "Click the Wanted Poster"
+    local obj = s.note and string.match(s.note, "^Click the ([^%.,:;]+)")
+    if obj then return (string.gsub(obj, "%s+$", "")) end
+    return nil
+end
+
+-- A quest row's text: the step's or part's text without "Accept " / "Turn in " and the NPC's name.
+export function questText(text: string): string
+    local t = string.gsub(string.gsub(text, "^Accept ", ""), "^Turn in ", "")
+    return string.match(t, "^(.*|r) from .+$") or string.match(t, "^(.*|r) to .+$") or t
+end
+
+-- The rows for the listed steps `shown` of `g` (in order).
+export function entries(g: Guide, shown: number[]): ListEntry[]
+    local steps = g.steps ?? {}
+    -- the visits worth grouping: two or more listed steps at NPCs
+    local atNpc: { [Visit]: number } = {}
+    for _, i in ipairs(shown) do
+        local v = visitAt(g, i)
+        if v and npcOf(steps[i]) then atNpc[v] = (atNpc[v] ?? 0) + 1 end
+    end
+    local out: ListEntry[] = {}
+    local open: Visit? = nil
+    local lastNpc: string? = nil
+    for _, i in ipairs(shown) do
+        local s = steps[i]
+        local found = visitAt(g, i)
+        local v = (found and (atNpc[found] ?? 0) >= 2) and found or nil
+        if v ~= open then
+            open = v
+            lastNpc = nil
+            if v then out[#out + 1] = { kind = "place", step = i, name = v.place.name, visit = v, depth = 0 } end
+        end
+        local npc = v and npcOf(s) or nil
+        if npc then
+            if npc ~= lastNpc then
+                out[#out + 1] = { kind = "npc", step = i, name = npc, visit = v, depth = 1 }
+                lastNpc = npc
+            end
+            local parts = s.parts
+            local any = false
+            if parts then
+                for _, p in ipairs(parts) do
+                    if applies(p) then
+                        out[#out + 1] = { kind = "quest", step = i, part = p, visit = v, depth = 2, first = not any }
+                        any = true
+                    end
+                end
+            end
+            if not any then out[#out + 1] = { kind = "quest", step = i, visit = v, depth = 2, first = true } end
+        else
+            lastNpc = nil
+            out[#out + 1] = { kind = "step", step = i, visit = v, depth = v and 1 or 0 }
+        end
+    end
+    return out
+end

@@ -1,6 +1,7 @@
 -- The guide window: its header (title, Guides, fold, close, Next guide) and progress bar, then
--- for a steps guide a card per current step (the main one ./stepcard, the others ./minicard) and
--- the step list (./steplist), or for a checklist its banner and quest cards (./checklistview).
+-- for a steps guide the HUB / CITY banner when the main step is at one (./placebanner), a card per
+-- current step (the main one ./stepcard, the others ./minicard) and the step list (./steplist), or
+-- for a checklist its banner and quest cards (./checklistview).
 import db from "/db"
 import type Guide from "/types"
 import * as app from "/app"
@@ -59,7 +60,8 @@ class GuideWindow extends Frame
     card: StepCard
     minis: MiniCard[] = {}      -- the other current steps, a small card each around the main one
     buy: BuyPanel               -- what the guide's quests need that the Auction House sells
-    placeBanner: PlaceBanner        -- the HUB / CITY the main step is at
+    placeBanner: PlaceBanner        -- the HUB / CITY the main step is at, over the cards
+    bannerH: number = 0         -- the room it took on the last render (0: none)
     cityVisit: string? = nil    -- the city visit Buyables last opened for by itself ("<guide>:<first step>")
     buyButton: IconButton       -- the header's coin: opens it
     paceButton: IconButton      -- the header's stopwatch: the pace panel
@@ -265,17 +267,44 @@ class GuideWindow extends Frame
         end
         local active: { [number]: boolean } = {}
         local y = 50
-        -- The main card always comes first, right under the header, then the other current steps in
-        -- guide order: in combat the secure use-item button and the name links can't move with
-        -- their card, so the main card mustn't move when a small card or the banner comes or goes.
+        -- the HUB or CITY the main step is at: its banner first, right under the header. In combat the
+        -- secure use-item button and the name links can't move with the main card, so the banner
+        -- doesn't come, go or change height then: the window catches up when combat ends.
+        local info = visitInfo(g, ei)
+        if InCombatLockdown() then
+            if self.bannerH > 0 then y += self.bannerH + 6 end
+        elseif info then
+            local bh = self.placeBanner:show(g, info)
+            self.placeBanner:ClearAllPoints()
+            self.placeBanner:SetPoint("TOPLEFT", PAD, -y)
+            self.placeBanner:SetPoint("TOPRIGHT", -PAD, -y)
+            self.bannerH = bh
+            y += bh + 6
+            local key = `{g.id}:{info.visit.first}`
+            if info.visit.place.kind == "city" and self.cityVisit ~= key then
+                self.cityVisit = key
+                if not self.buy:IsShown() and self.buy:fill(g, self:ahead()) > 0 then self.buy:Show() end
+            end
+        else
+            self.placeBanner:Hide()
+            self.bannerH = 0
+        end
+        -- The main card comes next, then the other current steps in guide order. The pickups and
+        -- hand-ins of the visit you're at get no card of their own: the list shows them by NPC.
+        local v = info and info.visit
+        local function inBlock(i: number): boolean
+            local k = steps[i].kind
+            return v ~= nil and not db.compact and i >= v.first and i <= v.last
+                and (k == "accept" or k == "turnin" or k == "talk")
+        end
         local cards: number[] = { ei }
         for _, i in ipairs(order) do
-            if i ~= ei then cards[#cards + 1] = i end
+            if i ~= ei and not inBlock(i) then cards[#cards + 1] = i end
         end
+        for _, i in ipairs(order) do active[i] = true end
         local last: Frame = self.card
         local minis = 0
         for _, i in ipairs(cards) do
-            active[i] = true
             local f: Frame
             local h: number
             if i == ei then
@@ -292,24 +321,6 @@ class GuideWindow extends Frame
             f:SetPoint("TOPRIGHT", -PAD, -y)
             y += h + 6
             last = f
-        end
-        -- the HUB or CITY the main step is at: its banner under the cards; Buyables opens once per
-        -- city visit
-        local info = visitInfo(g, ei)
-        if info then
-            local bh = self.placeBanner:show(g, info)
-            self.placeBanner:ClearAllPoints()
-            self.placeBanner:SetPoint("TOPLEFT", PAD, -y)
-            self.placeBanner:SetPoint("TOPRIGHT", -PAD, -y)
-            y += bh + 6
-            last = self.placeBanner
-            local key = `{g.id}:{info.visit.first}`
-            if info.visit.place.kind == "city" and self.cityVisit ~= key then
-                self.cityVisit = key
-                if not self.buy:IsShown() and self.buy:fill(g, self:ahead()) > 0 then self.buy:Show() end
-            end
-        else
-            self.placeBanner:Hide()
         end
         self:hideMinis(minis)
         local height = y - 6 + PAD

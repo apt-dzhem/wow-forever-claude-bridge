@@ -1,5 +1,10 @@
--- The Guides menu beside the window: every guide with its progress, folders that expand in place
--- (db.openFolders remembers which), Reset for the open guide, the welcome screen and feedback.
+-- The Guides menu beside the window. Its first panel lists the guides without a folder, the
+-- folders, Reset for the open guide, the welcome screen and feedback. A folder opens its own panel
+-- beside its row (click the row again to close it), so only one branch of the tree is on screen at
+-- a time. The open branch is remembered (db.openFolders) and opens again with the menu.
+-- In a folder's panel, guides for other races or classes sit in one "Other races and classes"
+-- entry at the end, and a folder with more than BAND guides is split into level ranges by the
+-- guides' minLevel. A panel taller than the screen scrolls with the mouse wheel.
 import db, char from "/db"
 import type Guide from "/types"
 import * as app from "/app"
@@ -7,22 +12,47 @@ import guides from "/guides/index"
 import guideProgress, isChecklist, finished, CHECK from "/progress"
 import tree, counts as folderCounts from "/folders"
 import type Folder from "/folders"
+import guideFits from "/conditions"
 import ACCENT, Flat from "./style"
 import * as welcome from "./welcome"
 import * as feedback from "./feedback"
 
+local ROW = 20
+local WIDTH = 290
+local BAND = 14                         -- a folder with more guides than this is split by level
+local CURRENT = "|cff59c7ff> |r"        -- the open guide, and the folders on the way to it
+local OTHER = "Other races and classes"
+
+-- one row of a panel: a guide, a folder, or a command
+interface Entry
+    text: string
+    count: string?          -- right-aligned, never cut off ("3/12")
+    folder: Folder?         -- opens a panel beside the row
+    action: (() -> ())?     -- runs, and the menu closes
+end
+
 class MenuItem extends Button
     label: FontString
-    action: (() -> ())?
-    keepOpen: boolean = false   -- folder rows: the menu stays open to show what they expand
+    count: FontString
+    selected: Texture
+    entry: Entry?
+    onClick: (() -> ())?
 
     constructor(parent: Frame)
         super(nil, parent)
-        self:SetSize(290, 20)
+        self:SetSize(WIDTH, ROW)
+        self.count = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.count:SetPoint("RIGHT", -6, 0)
+        self.count:SetJustifyH("RIGHT")
         self.label = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         self.label:SetPoint("LEFT", 6, 0)
-        self.label:SetPoint("RIGHT", -6, 0)
+        self.label:SetPoint("RIGHT", self.count, "LEFT", -8, 0)
         self.label:SetJustifyH("LEFT")
+        self.label:SetWordWrap(false)
+        self.selected = self:CreateTexture(nil, "BACKGROUND")
+        self.selected:SetAllPoints()
+        self.selected:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 0.22)
+        self.selected:Hide()
         local hl = self:CreateTexture(nil, "HIGHLIGHT")
         hl:SetAllPoints()
         hl:SetColorTexture(1, 1, 1, 0.08)
@@ -30,75 +60,338 @@ class MenuItem extends Button
 
     @script("OnClick")
     function clicked()
-        if not self.keepOpen then self:GetParent():Hide() end
-        if self.action then self.action() end
+        if self.onClick then self.onClick() end
     end
 end
 
+-- One level of the menu: a list of entries, scrolled when it's taller than the screen.
+class MenuPanel extends Frame
+    rows: MenuItem[] = {}
+    entries: Entry[] = {}
+    top: number = 0             -- entries scrolled past
+    openPath: string?           -- the folder whose panel is open beside this one
+    more: FontString
+    onPick: ((e: Entry, row: MenuItem) -> ())?
+    onScroll: (() -> ())?
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        local look = Flat.new(self)
+        look:color({ 0.08, 0.09, 0.12, 0.98 }, { ACCENT[1], ACCENT[2], ACCENT[3], 0.6 })
+        self:SetFrameStrata("DIALOG")
+        self:SetClampedToScreen(true)
+        self:EnableMouse(true)
+        self:EnableMouseWheel(true)
+        self.more = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.more:SetPoint("BOTTOMRIGHT", -14, 5)
+        self:Hide()
+    end
+
+    -- how many rows fit on the screen
+    function fits(): number
+        return math.max(6, math.floor((UIParent:GetHeight() * 0.9 - 30) / ROW))
+    end
+
+    function fill(entries: Entry[])
+        self.entries = entries
+        self.top = 0
+        self.openPath = nil
+        self:draw()
+    end
+
+    function draw()
+        local shown = math.min(#self.entries, self:fits())
+        self.top = math.max(0, math.min(self.top, #self.entries - shown))
+        for i = 1, shown do
+            local row = self.rows[i]
+            if not row then
+                row = MenuItem.new(self)
+                row:SetPoint("TOPLEFT", 8, -8 - (i - 1) * ROW)
+                local r = row
+                row.onClick = function()
+                    if r.entry and self.onPick then self.onPick(r.entry, r) end
+                end
+                self.rows[i] = row
+            end
+            local e = self.entries[self.top + i]
+            row.entry = e
+            row.label:SetText(e.text)
+            row.count:SetText(e.count ?? "")
+            row.selected:SetShown(e.folder ~= nil and e.folder.path == self.openPath)
+            row:Show()
+        end
+        for i = shown + 1, #self.rows do
+            self.rows[i].entry = nil
+            self.rows[i]:Hide()
+        end
+        local left = #self.entries - shown - self.top
+        if left > 0 then
+            self.more:SetText(`{left} more: scroll down`)
+        elseif self.top > 0 then
+            self.more:SetText("scroll up for more")
+        else
+            self.more:SetText("")
+        end
+        self:SetSize(WIDTH + 16, 16 + shown * ROW + (shown < #self.entries and 16 or 0))
+    end
+
+    -- the row showing entry `index`, scrolled into view
+    function rowFor(index: number): MenuItem
+        local shown = math.min(#self.entries, self:fits())
+        if index <= self.top then
+            self.top = index - 1
+        elseif index > self.top + shown then
+            self.top = index - shown
+        end
+        self:draw()
+        return self.rows[index - self.top]
+    end
+
+    @script("OnMouseWheel")
+    function wheel(delta: number)
+        local before = self.top
+        self.top -= delta * 3
+        self:draw()
+        if self.top ~= before and self.onScroll then self.onScroll() end
+    end
+end
+
+-- the folder holds the open guide, at any depth
+local function holdsCurrent(f: Folder): boolean
+    local cur = char().current
+    for _, g in ipairs(f.guides) do
+        if g.id == cur then return true end
+    end
+    for _, sub in ipairs(f.folders) do
+        if holdsCurrent(sub) then return true end
+    end
+    return false
+end
+
+-- `list` split into level ranges `width` levels wide (by minLevel), or nil when that makes fewer
+-- than two ranges. Guides without a minLevel stay loose (second result).
+local function byLevel(f: Folder, list: Guide[], width: number): (Folder[]?, Guide[])
+    local bands: { [number]: Folder } = {}
+    local order: number[] = {}
+    local loose: Guide[] = {}
+    for _, g in ipairs(list) do
+        local lvl = g.minLevel
+        if lvl then
+            local b = math.min(math.floor(lvl / width) * width, 60 - width)
+            if not bands[b] then
+                bands[b] = { name = "", path = `{f.path}#{b}`, folders = {}, guides = {} }
+                order[#order + 1] = b
+            end
+            table.insert(bands[b].guides, g)
+        else
+            loose[#loose + 1] = g
+        end
+    end
+    if #order < 2 then return nil, list end
+    table.sort(order)
+    local out: Folder[] = {}
+    for _, b in ipairs(order) do
+        local band = bands[b]
+        local lo, hi = 60, 1
+        for _, g in ipairs(band.guides) do
+            lo = math.min(lo, g.minLevel ?? lo)
+            hi = math.max(hi, g.minLevel ?? hi)
+        end
+        band.name = lo == hi and `Level {lo}` or `Levels {lo}-{hi}`
+        out[#out + 1] = band
+    end
+    return out, loose
+end
+
+-- The folder as its panel shows it: its guides for this character, then its folders, then the
+-- other races' and classes' guides in one folder. More than BAND guides: level ranges (10 levels,
+-- 5 inside a range) instead of the guides.
+local function shaped(f: Folder): Folder
+    local isOther = string.sub(f.path, -#OTHER - 1) == `#{OTHER}`
+    local mine: Guide[] = {}
+    local others: Guide[] = {}
+    for _, g in ipairs(f.guides) do
+        if isOther or guideFits(g) then mine[#mine + 1] = g else others[#others + 1] = g end
+    end
+    local out: Folder = { name = f.name, path = f.path, folders = {}, guides = mine }
+    if #mine > BAND then
+        local inRange = string.match(f.path, "#%d+$") ~= nil
+        local bands, loose = byLevel(f, mine, inRange and 5 or 10)
+        if bands then
+            out.guides = loose
+            for _, b in ipairs(bands) do out.folders[#out.folders + 1] = b end
+        end
+    end
+    for _, sub in ipairs(f.folders) do out.folders[#out.folders + 1] = sub end
+    if #others > 0 then
+        out.folders[#out.folders + 1] = { name = OTHER, path = `{f.path}#{OTHER}`, folders = {}, guides = others }
+    end
+    return out
+end
+
+local function guideEntry(g: Guide): Entry
+    local mark = char().current == g.id and CURRENT or ""
+    local open = function() app.select(g.id) end
+    if g.folder and finished(g) then
+        return { text = `{mark}{CHECK}|cff59d97f{g.title}|r`, action = open }
+    end
+    local done, total = guideProgress(g)
+    return { text = `{mark}{g.title}`, count = `|cff8890a0{done}/{total}|r`, action = open }
+end
+
+local function folderEntry(f: Folder): Entry
+    local done, total = folderCounts(f)
+    local mark = holdsCurrent(f) and CURRENT or ""
+    return { text = `{mark}|cffffd100{f.name}|r`, count = `|cff8890a0{done}/{total}|r  |cffffd100>|r`, folder = f }
+end
+
+-- A folder that's a route (two or more levelling guides): the guide to play now, for a character
+-- not in it yet. Of its unfinished steps guides for this race and class, the first one of those
+-- that start highest at or below your level (two guides that start at 10: the first), else the
+-- first. nil when the open guide is in the folder.
+local function startHere(f: Folder): Guide?
+    local cur = char().current
+    local level = UnitLevel("player")
+    local pick: Guide? = nil
+    local first: Guide? = nil
+    local levelled = 0
+    for _, g in ipairs(f.guides) do
+        if g.id == cur then return nil end
+        if g.minLevel then levelled += 1 end
+        if guideFits(g) and not isChecklist(g) and not finished(g) then
+            first = first ?? g
+            local at = g.minLevel ?? 1
+            if at <= level and (pick == nil or at > (pick.minLevel ?? 1)) then pick = g end
+        end
+    end
+    if levelled < 2 then return nil end
+    return pick ?? first
+end
+
+-- a folder's panel: the guide to start with (a route), its guides, then its folders
+local function entriesOf(f: Folder): Entry[]
+    local s = shaped(f)
+    local out: Entry[] = {}
+    local start = f.path ~= "" and not string.find(f.path, "#", 1, true) and startHere(f) or nil
+    if start then
+        local g = start
+        out[1] = { text = `|cff59c7ffStart here:|r {g.title}`, action = function() app.select(g.id) end }
+    end
+    for _, g in ipairs(s.guides) do out[#out + 1] = guideEntry(g) end
+    for _, sub in ipairs(s.folders) do out[#out + 1] = folderEntry(sub) end
+    return out
+end
+
 export class GuideMenu extends Frame
-    items: MenuItem[] = {}
+    panels: MenuPanel[] = {}
 
     constructor(owner: Frame)
         super(nil, owner)
-        local look = Flat.new(self)
-        look:color({ 0.08, 0.09, 0.12, 0.98 }, { ACCENT[1], ACCENT[2], ACCENT[3], 0.6 })
+        self:SetSize(1, 1)
         self:SetPoint("TOPRIGHT", owner, "TOPLEFT", -4, 0)
         self:SetFrameStrata("DIALOG")
         self:Hide()
     end
 
-    -- the rows: each guide (folders open or closed), then Reset, Welcome and Send feedback
-    function refresh()
-        for _, it in ipairs(self.items) do it:Hide() end
-        local n = 0
-        local function add(label: string, action: () -> (), depth: number, keepOpen: boolean?)
-            n += 1
-            local it = self.items[n]
-            if not it then
-                it = MenuItem.new(self)
-                self.items[n] = it
-            end
-            it:SetPoint("TOPLEFT", 8, -8 - (n - 1) * 20)
-            it.label:ClearAllPoints()
-            it.label:SetPoint("LEFT", 6 + depth * 14, 0)
-            it.label:SetPoint("RIGHT", -6, 0)
-            it.label:SetText(label)
-            it.action = action
-            it.keepOpen = keepOpen == true
-            it:Show()
+    -- the panel of `level` (1: the first)
+    function panel(level: number): MenuPanel
+        local p = self.panels[level]
+        if not p then
+            p = MenuPanel.new(self)
+            p.onPick = function(e: Entry, row: MenuItem) self:pick(level, e, row) end
+            p.onScroll = function() self:closeAfter(level) end
+            self.panels[level] = p
         end
-        local function addGuide(g: Guide, depth: number)
-            local done, total = guideProgress(g)
-            local mark = char().current == g.id and "|cff59c7ff> |r" or "   "
-            if g.folder and finished(g) then
-                add(`{mark}{CHECK}|cff59d97f{g.title}|r`, function() app.select(g.id) end, depth)
+        return p
+    end
+
+    -- closes the panels after `level`
+    function closeAfter(level: number)
+        for i = level + 1, #self.panels do
+            self.panels[i]:Hide()
+            self.panels[i].openPath = nil
+        end
+        local p = self.panels[level]
+        if p and p.openPath then
+            p.openPath = nil
+            p:draw()
+        end
+        self:remember()
+    end
+
+    -- opens folder `f` in the panel after `level`, beside `row` (on the side with room)
+    function open(level: number, f: Folder, row: MenuItem)
+        self:closeAfter(level)
+        local parent = self.panels[level]
+        local p = self:panel(level + 1)
+        p:fill(entriesOf(f))
+        p:ClearAllPoints()
+        if (parent:GetLeft() ?? 0) > WIDTH + 40 then
+            p:SetPoint("TOPRIGHT", row, "TOPLEFT", -12, 8)
+        else
+            p:SetPoint("TOPLEFT", row, "TOPRIGHT", 12, 8)
+        end
+        p:Show()
+        parent.openPath = f.path
+        parent:draw()
+        self:remember()
+    end
+
+    function pick(level: number, e: Entry, row: MenuItem)
+        if e.folder then
+            if self.panels[level].openPath == e.folder.path then
+                self:closeAfter(level)
             else
-                add(`{mark}{g.title}  |cff8890a0{done}/{total}|r`, function() app.select(g.id) end, depth)
+                self:open(level, e.folder, row)
             end
+            return
         end
-        local function addFolder(f: Folder, depth: number)
-            local open = (db.openFolders ?? {})[f.path] == true
-            local done, total = folderCounts(f)
-            local sign = open and "[-]" or "[+]"
-            add(`|cffffd100{sign} {f.name}|r  |cff8890a0{done}/{total} done|r`, function()
-                db.openFolders = db.openFolders ?? {}
-                db.openFolders[f.path] = not open or nil
-                self:refresh()
-            end, depth, true)
-            if not open then return end
-            for _, g in ipairs(f.guides) do addGuide(g, depth + 1) end
-            for _, sub in ipairs(f.folders) do addFolder(sub, depth + 1) end
+        self:Hide()
+        if e.action then e.action() end
+    end
+
+    -- the open branch, for next time
+    function remember()
+        local m: { [string]: boolean } = {}
+        for _, p in ipairs(self.panels) do
+            if p:IsShown() and p.openPath then m[p.openPath] = true end
         end
+        db.openFolders = m
+    end
+
+    -- the first panel, rebuilt, and the branch that was open last time
+    function refresh()
         local root = tree(guides)
-        for _, g in ipairs(root.guides) do addGuide(g, 0) end
-        for _, f in ipairs(root.folders) do addFolder(f, 0) end
+        local entries = entriesOf(root)
         local g = app.current()
         if g and not isChecklist(g) then
-            add("|cffff7070Reset this guide's progress|r", function() app.reset() end, 0)
+            entries[#entries + 1] = { text = "|cffff7070Reset this guide's progress|r", action = function() app.reset() end }
         end
-        add("|cff59c7ffWelcome & addons|r", function() welcome.show() end, 0)
-        add("|cff59c7ffSend feedback|r", function() feedback.open() end, 0)
-        self:SetSize(306, 16 + n * 20)
+        entries[#entries + 1] = { text = "|cff59c7ffWelcome & addons|r", action = function() welcome.show() end }
+        entries[#entries + 1] = { text = "|cff59c7ffSend feedback|r", action = function() feedback.open() end }
+        local wanted = db.openFolders ?? {}
+        for i = 2, #self.panels do self.panels[i]:Hide() end
+        local first = self:panel(1)
+        first:ClearAllPoints()
+        first:SetPoint("TOPRIGHT", self, "TOPRIGHT")
+        first:fill(entries)
+        first:Show()
+        local level = 1
+        while true do
+            local p = self.panels[level]
+            local found = 0
+            for i, e in ipairs(p.entries) do
+                if e.folder and wanted[e.folder.path] then
+                    found = i
+                    break
+                end
+            end
+            if found == 0 then break end
+            self:open(level, p.entries[found].folder :: Folder, p:rowFor(found))
+            level += 1
+        end
+        db.openFolders = {}
+        self:remember()
     end
 
     -- opens (refreshed) or closes the menu
@@ -106,9 +399,8 @@ export class GuideMenu extends Frame
         if self:IsShown() then
             self:Hide()
         else
-            self:refresh()
             self:Show()
+            self:refresh()
         end
     end
 end
-

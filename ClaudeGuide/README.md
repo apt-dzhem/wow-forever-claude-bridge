@@ -42,7 +42,7 @@ The welcome screen opens on your first login with ClaudeGuide. It lists the [com
 | Part | What it does |
 |------|--------------|
 | Title and "Step 12 of 80" | The open guide and where you are in it (a checklist counts its quests instead). The thin bar under it is your progress. |
-| **Guides** | The guide menu: every guide, in folders, with how far you are in each. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last lines, **Welcome & addons** and **Send feedback**, open the welcome screen and the [feedback dialog](#feedback). |
+| **Guides** | The guide menu: your guides, in folders, with how far you are in each. A folder opens beside the menu, one level at a time. Under the guides, **Reset this guide's progress** starts the open guide over (not shown for a dungeon checklist). The last lines, **Welcome & addons** and **Send feedback**, open the welcome screen and the [feedback dialog](#feedback). |
 | **-** / **+** | Folds the window down to the step card, or opens it again. |
 | **x** | Closes the window. |
 | **Next guide >** | Shows when the guide is in a folder with an unfinished guide after it. Jumps to that guide. |
@@ -98,13 +98,17 @@ Their button reads **Skip >**.
 
 ### Hubs and cities
 
-When the step on the card is at a HUB (a place the route keeps coming back to for pickups and hand-ins, like the Crossroads) or a CITY (a bank and an Auction House), a banner shows under the cards:
+When the step on the card is at a HUB (a place the route keeps coming back to for pickups and hand-ins, like the Crossroads) or a CITY (a bank and an Auction House), a banner shows at the top of the window, over the cards:
 
 - The badge (HUB or CITY), the place's name, and icons for what's there: innkeeper, flight master, food and drink, repair, bank, Auction House, mailbox. Hover an icon for the NPC.
-- Which visit this is ("Visit 2 of 4 in this guide"), how often the route comes back (in this guide and in the later guides of its folder, which are one route), and the pickups and hand-ins of this visit.
+- One line: the pickups and hand-ins left on this visit, which visit this is ("visit 2/4") and how often the route comes back ("back 2×, +4 later": in this guide, and in the later guides of its folder, which are one route).
 - Advice: bind your hearthstone here when the route comes back at least twice more soon (the rest of this guide and the next one) and it isn't bound here yet; sell your junk when your bags are nearly full; repair when your gear is below 40%; top up the vendor food for your level (and drink, for a class with mana) when you have fewer than 10.
 - In a city with a bank: which items in your bags the route still needs, split into what to keep in your bags (needed before your next bank) and what to bank (only needed after it).
 - **Buyables**: in a city it opens by itself once per visit when there's something to buy. It covers the route up to the next place with an Auction House, across guides, since that's what you have to carry until then.
+
+In the step list a visit reads as a block: the place's row (with how many of its steps are done), then each NPC with the quests to pick up and hand in there, and the visit's other steps. At the visit you're at, each NPC row shows how far that NPC is ("here" when you're next to it), and the list makes room for the whole block. The visit's pickups and hand-ins get no cards of their own: the main card shows the one to do now, and the list shows the rest by NPC. A visit with fewer than two steps at NPCs stays a plain list.
+
+In combat the banner doesn't come, go or change size (the card's buttons can't move then); it catches up when the fight ends.
 
 ### Pace
 
@@ -198,7 +202,12 @@ Some steps watch for a unit: a rare, a named mob, or an NPC that walks around. W
 
 ## Guides and folders
 
-Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder in the menu to open it. Each guide shows how many of its steps are done (a checklist: its quests).
+Open the **Guides** menu or type `/cg list` to see every guide. Guides sit in folders such as Dungeons, Levelling, Quests, Reputation, Professions and Endgame. Click a folder to open it beside the menu, and click it again to close it: only one branch is open at a time, and it's open again the next time. Each guide shows how many of its steps are done (a checklist: its quests).
+
+- **Your race and class:** a folder lists the guides for your character. Guides for other races or classes (another race's starting zone) sit together under **Other races and classes** at the end.
+- **Start here:** a levelling route's folder starts with the guide to play now: of the guides for your race and class that aren't done, the first of those that start closest to your level, at or below it.
+- **Level ranges:** a folder with more than 14 guides lists them by level range ("Levels 20-28").
+- A panel taller than your screen scrolls with the mouse wheel.
 
 - `/cg <id>` opens a guide by its id. `/cg list` shows each guide as "Title (id), 3/12".
 - In a folder, a finished guide goes straight on to the next guide in that folder. The **Next guide >** button jumps there any time.
