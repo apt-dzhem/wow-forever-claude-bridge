@@ -6,6 +6,7 @@ import type Guide from "/types"
 -- The Final Tablets needs the whole Mosh'aru chain: The Ancient Egg (Jintha'Alor),
 -- The God Hakkar (a Sunken Temple run), The Lost Tablets of Mosh'aru (Zul'Mashar, EPL).
 -- Spots: ForeverQuest's data, Forever Dungeon Journal (egg cave path, ST entrance).
+-- Coordinates on Eastern Plaguelands (1423) are Forever's own map percent (era2forever.py).
 export const guide: Guide = {
     id = "lbrs-prep",
     title = "LBRS: get every quest", folder = "Dungeons/Lower Blackrock Spire",
@@ -89,19 +90,19 @@ export const guide: Guide = {
         -- Eastern Plaguelands: Zul'Mashar
         { kind = "go", map = TANARIS, x = 51.6, y = 25.4, radius = 15,
           text = "Gadgetzan: fly to Orgrimmar, zeppelin to Undercity (Frezza's platform)" },
-        { kind = "go", map = EASTERN_PLAGUELANDS, x = 80.2, y = 57.0, radius = 20,
+        { kind = "go", map = EASTERN_PLAGUELANDS, x = 70.51, y = 47.55, radius = 20,
           text = "Undercity: fly to Light's Hope Chapel (Eastern Plaguelands)",
           note = "No flight there yet? Fly to the Bulwark and ride east through Western Plaguelands." },
         { kind = "do", quest = 5065, item = 12411, count = 1, group = "tablets",
-          map = EASTERN_PLAGUELANDS, x = 72.3, y = 12.9,
+          map = EASTERN_PLAGUELANDS, x = 63.41, y = 7.84,
           text = "Zul'Mashar: loot the |cffffd100Third Mosh'aru Tablet|r",
           note = "The troll ruins in the far north." },
         { kind = "do", quest = 5065, item = 12412, count = 1, group = "tablets",
-          map = EASTERN_PLAGUELANDS, x = 72.7, y = 15.6,
+          map = EASTERN_PLAGUELANDS, x = 63.77, y = 10.27,
           text = "Zul'Mashar: loot the |cffffd100Fourth Mosh'aru Tablet|r" },
 
         -- Tanaris: The Final Tablets
-        { kind = "go", map = EASTERN_PLAGUELANDS, x = 80.2, y = 57.0, radius = 15,
+        { kind = "go", map = EASTERN_PLAGUELANDS, x = 70.51, y = 47.55, radius = 15,
           text = "Light's Hope: fly to Undercity, zeppelin to Orgrimmar, fly to Gadgetzan",
           note = "Or hearth to Orgrimmar if it's ready." },
         { kind = "turnin", quest = 5065, map = TANARIS, x = 66.9, y = 24.0,

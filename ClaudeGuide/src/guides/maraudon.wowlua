@@ -9,7 +9,7 @@ export const guide: Guide = {
     autoZone = "Maraudon",
     instanceID = 349,
     goals = {
-        { quest = 7068, title = "Shadowshard Fragments",
+        { quest = 7068, title = "Shadowshard Fragments", onlyIf = { onQuest = { 7068 } },
           tip = "Shadowshard elementals in the outer purple-crystal caves, before the instance portal.",
           pickup = "Uthel'nay, Orgrimmar", turnin = "Uthel'nay, Orgrimmar",
           map = ORGRIMMAR, x = 39.2, y = 86.3, tmap = ORGRIMMAR, tx = 39.2, ty = 86.3,
@@ -59,7 +59,7 @@ export const guide: Guide = {
               { on = "unit", name = "Celebras the Redeemed", missing = true, text = "Accept The Scepter of Celebras together with the group, then wait out his ritual." },
               { on = "unit", name = "Celebras the Redeemed", active = true, text = "When the ritual is done, talk to him again for the Scepter." },
           } },
-        { quest = 93404, title = "Rot and Regret",
+        { quest = 93404, title = "Rot and Regret", onlyIf = { onQuest = { 93404 } },
           tip = "Vial of Earth Song Water: click the small geyser in the pools Rotgrip swims in (Earth Song Falls). Back in Shen'dralas, use it on the burning tree next to Woodwyrd, not on him.",
           pickup = "Woodwyrd, Forlorn Gardens, Shen'dralas (needs the pylon chain: /cg rot-and-regret)",
           turnin = "Woodwyrd, Forlorn Gardens, Shen'dralas",

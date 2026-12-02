@@ -7,6 +7,7 @@ import type Guide from "/types"
 -- starters: Barov Family Fortune, Doctor Theolen Krastinov (Eva), Plagued Hatchlings (Betina).
 -- The long chains (Dawn's Gambit, The Lich) continue in scholo_chains.wowlua.
 -- Data: ForeverQuest quest/NPC/object DBs, Forever Dungeon Journal.
+-- Coordinates on Eastern Plaguelands (1423) are Forever's own map percent (era2forever.py).
 export const guide: Guide = {
     id = "scholo-prep",
     title = "Scholomance: key and quests",
@@ -128,7 +129,7 @@ export const guide: Guide = {
           targets = { "Eva Sarkhoff" },
           text = "Ride to Caer Darrow: accept |cffffd100Doctor Theolen Krastinov, the Butcher|r from Eva Sarkhoff",
           note = "Cross the lake on the south side. Her chain (and Dawn's Gambit) continues in the next guide: Scholomance: The Lich + Dawn's Gambit." },
-        { kind = "accept", quest = 5529, map = EASTERN_PLAGUELANDS, x = 81.5, y = 59.7,
+        { kind = "accept", quest = 5529, map = EASTERN_PLAGUELANDS, x = 71.68, y = 49.98,
           targets = { "Betina Bigglezink" },
           text = "Light's Hope Chapel: accept |cffffd100Plagued Hatchlings|r from Betina Bigglezink",
           note = "Ride east through Eastern Plaguelands, or fly if you have the Light's Hope flight path. Kill 20 hatchlings inside." },
