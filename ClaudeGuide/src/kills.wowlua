@@ -4,10 +4,12 @@
 -- A kill counts for the current step and the unfinished steps of its group: for the ones whose
 -- `targets` name the mob, or for one without targets that has a `kills` estimate. The count lives
 -- in the guide's progress (progress.kills, by step) and shows on the card next to the estimate.
+-- Every kill also goes into the character's kill log, with the step it counted for (killtime).
 import event from "wowlua:events"
 import type Guide, Step from "/types"
 import progress, stepDone, skipped, isChecklist, groupSpan from "/progress"
 import effective, activeSteps from "/nav"
+import onKill from "/killtime"
 import * as app from "/app"
 
 local G: any = _G
@@ -77,12 +79,13 @@ local function live(g: Guide): number[]
     return res
 end
 
--- adds one kill of `mob` (worth `xp`) to the steps it counts for; true when one did
-export function count(mob: string, xp: number?): boolean
+-- adds one kill of `mob` (worth `xp`) to the steps it counts for; true when one did, and the
+-- first of them (the main step when it counts)
+export function count(mob: string, xp: number?): (boolean, Step?)
     local g = app.current()
-    if not g or isChecklist(g) then return false end
+    if not g or isChecklist(g) then return false, nil end
     local p = progress(g)
-    local any = false
+    local first: Step? = nil
     for _, i in ipairs(live(g)) do
         local s = (g.steps ?? {})[i]
         if s and counts(s, mob) then
@@ -90,10 +93,10 @@ export function count(mob: string, xp: number?): boolean
             p.killXP = p.killXP ?? {}
             p.kills[i] = (p.kills[i] ?? 0) + 1
             p.killXP[i] = (p.killXP[i] ?? 0) + (xp ?? 0)
-            any = true
+            first = first ?? s
         end
     end
-    return any
+    return first ~= nil, first
 end
 
 -- kills and their XP so far on step `i` of `g`
@@ -114,6 +117,12 @@ local function xpGain(msg: string)
     end
     local mob, xp = parse(msg)
     last.msg, last.mob, last.secret = msg, mob, false
-    last.counted = mob ~= nil and count(mob, xp)
-    if last.counted then app.render() end
+    if not mob then
+        last.counted = false
+        return
+    end
+    local counted, s = count(mob, xp)
+    last.counted = counted
+    onKill(msg, mob, xp, s)
+    if counted then app.render() end
 end

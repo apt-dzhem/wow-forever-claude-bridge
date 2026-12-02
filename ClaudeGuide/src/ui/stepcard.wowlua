@@ -23,6 +23,7 @@ import type LineRow from "./linelist"
 import CardFooter from "./cardfooter"
 import NotePanel from "./notepanel"
 import waitText from "/hearth"
+import note as buffNote from "/buffs"
 import every from "wowlua:timer"
 
 local cards: StepCard[] = {}
@@ -38,6 +39,7 @@ export class StepCard extends Frame
     text: FontString
     flow: Flow                  -- the step's text when names in it are target links
     effort: FontString
+    buff: FontString            -- the XP-buff reminder on a kill step (buffs.wowlua)
     sync: FontString
     hearthLine: FontString      -- the hearthstone's wait on a hearth step (hearth.waitText)
     hearthStep: Step? = nil     -- the step it's shown for: the line counts down every second
@@ -79,6 +81,8 @@ export class StepCard extends Frame
         self.lineRows = self.lineList.rows
         self.effort = self:wrapped("GameFontNormalSmall")
         self.effort:SetTextColor(0.69, 0.72, 0.78)
+        self.buff = self:wrapped("GameFontNormalSmall")
+        self.buff:SetTextColor(0.55, 0.9, 0.45)
         self.sync = self:wrapped("GameFontNormalSmall")
         self.sync:SetTextColor(1, 0.6, 0.2)
         self.hearthLine = self:wrapped("GameFontNormalSmall")
@@ -130,6 +134,7 @@ export class StepCard extends Frame
             local n = counting(s) and ((progress(g).kills ?? {})[ei] ?? 0) or 0
             local killed = counting(s) and (s.kills ~= nil or n > 0) and n or nil
             y = self:placeLine(self.effort, stepEffort(s, killed), y)
+            y = self:placeLine(self.buff, counting(s) and buffNote() or nil, y)
             y = self:placeLine(self.sync, stepSync(g, s) and SYNC_TEXT or nil, y)
             local wait = waitText(s)
             self.hearthStep = wait and s or nil
@@ -281,6 +286,7 @@ export class StepCard extends Frame
         self.text:Show()
         local y = 32 + self.text:GetStringHeight()
         self.effort:Hide()
+        self.buff:Hide()
         self.sync:Hide()
         self.lineList:draw({}, y, self.spots)
         self.loc:Hide()

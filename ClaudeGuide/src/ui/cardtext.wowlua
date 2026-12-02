@@ -5,30 +5,49 @@ import db from "/db"
 import type Guide, Step, StepPart from "/types"
 import stepDone, skipped, partDone, partShown, waitsFor, partsLeft, objectiveLines, bagLine, groupSpan, CHECK, WAIT from "/progress"
 import onQuest, objectives, itemCount, questTitle, questComplete, countText from "/quest"
+import realXP from "/questinfo"
+import seconds, stepRate from "/killtime"
 import scan from "./flow"
 
 interface Effort
     kills?: number
     xp?: number
     drop?: number
+    quest?: number
+end
+
+-- "~4 min" for `secs` seconds
+local function minutes(secs: number): string
+    return `~{math.max(1, math.floor(secs / 60 + 0.5))} min`
 end
 
 -- "~12 kills · 1450 XP @25%" for a step or goal with kills, xp or drop (nil without them); with
--- `killed` (the kills counted on the step) "5/12 kills", or "5 kills" without an estimate
-export function effortText(e: Effort, killed: number?): string?
+-- `killed` (the kills counted on the step) "5/12 kills", or "5 kills" without an estimate. With
+-- `secs` (seconds per kill, killtime) the estimate gets its time, "~12 kills (~4 min)", and once
+-- kills are counted the rate shows: "5/12 kills · 21 s/kill". The XP is the hint; when you get
+-- another amount at your level (questinfo.realXP, or `real`) that follows: "3150 XP (2575 now)".
+export function effortText(e: Effort, killed: number?, secs: number?, real: number?): string?
     local parts: string[] = {}
     if killed then
         local so = `|cffffffff{killed}|r`
         if e.kills then
-            parts[#parts + 1] = `{so}/{math.floor(e.kills + 0.5)} kills`
+            local n = math.floor(e.kills + 0.5)
+            local eta = (killed == 0 and secs and n > 0) and ` ({minutes(n * (secs :: number))})` or ""
+            parts[#parts + 1] = `{so}/{n} kills{eta}`
         else
             parts[#parts + 1] = `{so} {killed == 1 and "kill" or "kills"}`
         end
+        if killed > 0 and secs then parts[#parts + 1] = `{math.floor((secs :: number) + 0.5)} s/kill` end
     elseif e.kills then
         local n = math.floor(e.kills + 0.5)
-        parts[#parts + 1] = `~{n} {n == 1 and "kill" or "kills"}`
+        local eta = (secs and n > 0) and ` ({minutes(n * (secs :: number))})` or ""
+        parts[#parts + 1] = `~{n} {n == 1 and "kill" or "kills"}{eta}`
     end
-    if e.xp then parts[#parts + 1] = `{math.floor(e.xp + 0.5)} XP` end
+    if e.xp then
+        local xp = math.floor(e.xp + 0.5)
+        local now = real ?? realXP(e.quest, xp)
+        parts[#parts + 1] = now ~= xp and `{xp} XP ({now} now)` or `{xp} XP`
+    end
     if e.drop then
         local at = `@{string.format("%g", e.drop)}%`
         if #parts > 0 then parts[#parts] = `{parts[#parts]} {at}` else parts[1] = at end
@@ -37,12 +56,25 @@ export function effortText(e: Effort, killed: number?): string?
     return table.concat(parts, " · ")
 end
 
+-- the XP the parts still to do at the step's NPC pay you now (questinfo.realXP of each)
+local function partsReal(s: Step): number
+    local total = 0
+    for _, part in ipairs(s.parts ?? {}) do
+        if part.xp and partShown(s, part) and not partDone(part) then total += realXP(part.quest, part.xp) end
+    end
+    return total
+end
+
 -- The card's effort line for step `s`: a step with parts counts the XP of the hand-ins and accepts
--- still to do there.
+-- still to do there. Its time per kill: the step's own rate once it has some kills, else yours
+-- (killtime.seconds, nil until it has enough kills).
 export function stepEffort(s: Step, killed: number?): string?
+    local secs = seconds()
+    if killed and killed > 0 then secs = stepRate(s) ?? secs end
+    if secs and secs < 1 then secs = nil end       -- kills dying together: no rate to tell
     local _, _, xp = partsLeft(s)
-    if xp == nil then return effortText(s, killed) end
-    return effortText({ kills = s.kills, xp = xp > 0 and xp or nil, drop = s.drop }, killed)
+    if xp == nil then return effortText(s, killed, secs) end
+    return effortText({ kills = s.kills, xp = xp > 0 and xp or nil, drop = s.drop }, killed, secs, partsReal(s))
 end
 
 -- an active step's count for its row: its objective, its bag count, or its quest's objectives done

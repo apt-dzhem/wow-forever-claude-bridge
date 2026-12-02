@@ -2,7 +2,9 @@
 -- tag ("+" elite or group, "D" dungeon, "R" raid, "C" class). Read from, in order: Forever's
 -- Dungeon Journal (its dungeons' quests, Forever's own ones included), QuestieDB (levels, class
 -- quests) and the client (the quest log, and the quest's tag once its data is loaded).
--- Also: which quest a gold quest name in a guide's text is, and chat links for quests and items.
+-- Also: which quest a gold quest name in a guide's text is, chat links for quests and items, and
+-- the XP a quest pays at your level (realXP).
+import char from "/db"
 import type Guide, Step from "/types"
 import event from "wowlua:events"
 
@@ -108,6 +110,82 @@ end
 -- a dungeon (or raid) quest: the Dungeon Journal lists it, or the client tags it so
 export function isDungeon(q: number?): boolean
     return q ~= nil and questKind(q).dungeon
+end
+
+-- ---------------------------------------------------------------------------
+-- XP at your level
+-- ---------------------------------------------------------------------------
+
+local levels: { [number]: number } = {}
+
+-- the quest's level: QuestieDB's, the quest log's, or the Dungeon Journal's; nil when unknown
+export function questLevel(q: number): number?
+    local hit = levels[q]
+    if hit then return hit end
+    local lvl = questie(q, "questLevel")
+    local ll = logLevel(q)
+    local jl = journalQuests()[q]
+    local level: number? = (type(lvl) == "number" and lvl > 0) and lvl or ((ll and ll > 0) and ll or nil)
+        or ((jl and jl > 0) and jl or nil)
+    if level then levels[q] = level end
+    return level
+end
+
+-- The share of a quest's XP you get `diff` levels above it: all of it up to 5 levels, then 80%,
+-- 60%, 40%, 20%, and 10% from 10 levels on.
+export function penalty(diff: number): number
+    if diff <= 5 then return 1 end
+    if diff >= 10 then return 0.1 end
+    return ({ 0.8, 0.6, 0.4, 0.2 } :: number[])[diff - 5]
+end
+
+-- XP rounded the way the game rounds a quest's reduced XP: to 5 up to 100, 10 up to 500, 25 up to
+-- 1000, else 50.
+export function roundXP(x: number): number
+    local unit = x <= 100 and 5 or x <= 500 and 10 or x <= 1000 and 25 or 50
+    return math.floor(x / unit + 0.5) * unit
+end
+
+const RATIOS = 20               -- turn-ins the factor looks at
+
+-- The hint with the level penalty: what quest `q` pays at your level before any bonus.
+local function penalised(q: number?, hint: number): number
+    local lvl = q and questLevel(q :: number)
+    if not lvl then return hint end
+    local p = penalty(UnitLevel("player") - lvl)
+    return p < 1 and roundXP(hint * p) or hint
+end
+
+-- What your turn-ins pay over the guides' hints at your level (Forever's Cozy Sleeping Bag: +3%):
+-- the median of the last RATIOS turn-ins, 1 before any.
+export function xpFactor(): number
+    local list = char().questXpRatios
+    if not list or #list == 0 then return 1 end
+    local sorted: number[] = {}
+    for i, v in ipairs(list) do sorted[i] = v end
+    table.sort(sorted)
+    local m = (#sorted + 1) / 2
+    return (sorted[math.floor(m)] + sorted[math.ceil(m)]) / 2
+end
+
+-- The XP quest `q` (hint: the guide's `xp`) pays you now: the level penalty, rounded as the game
+-- does, times your turn-in factor.
+export function realXP(q: number?, hint: number): number
+    return math.floor(penalised(q, hint) * xpFactor() + 0.5)
+end
+
+-- A turn-in of quest `q` paid `got`, the guide's hint for it being `hint`: learns the factor. Only
+-- for a quest whose level is known (else the penalty can't be told from a bonus), and not for
+-- a ratio far off (a hint for another version of the quest).
+export function learnTurnin(q: number, got: number, hint: number)
+    if got <= 0 or hint <= 0 or not questLevel(q) then return end
+    local ratio = got / penalised(q, hint)
+    if ratio < 0.5 or ratio > 2 then return end
+    local c = char()
+    local list = c.questXpRatios ?? {}
+    c.questXpRatios = list
+    list[#list + 1] = math.floor(ratio * 10000 + 0.5) / 10000
+    while #list > RATIOS do table.remove(list, 1) end
 end
 
 -- ---------------------------------------------------------------------------

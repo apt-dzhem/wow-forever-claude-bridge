@@ -6,13 +6,17 @@
 -- minute without XP is downtime, marked by that activity. A guide's record locks when the guide is
 -- finished (lock). ui/pacepanel shows every character's history; minutesLeft estimates the rest of
 -- a guide at the character's pace.
-import char, isLoaded from "/db"
-import type GuidePace from "/db"
+-- LEVELS: every level-up is a line in the character's `levels` with the seconds played at the level
+-- before, counted by the same once-a-second sampling (no /played). projectedLevel tells the level
+-- the rest of a guide gets you to.
+import char, isLoaded, db from "/db"
+import type GuidePace, CharState from "/db"
 import type Guide from "/types"
-import progress, stepDone from "/progress"
+import progress, stepDone, partDone from "/progress"
 import applies from "/conditions"
 import findGuide from "/guides/index"
 import waiting from "/hearth"
+import realXP, learnTurnin from "/questinfo"
 import event from "wowlua:events"
 import every from "wowlua:timer"
 
@@ -37,11 +41,12 @@ interface Minute
     kill: number
     quest: number
     other: number
+    kills: number               -- kills in it (killtime.wowlua)
     guide: string
 end
 
 local function fresh(guide: string): Minute
-    return { start = time(), ticks = 0, secs = {}, kill = 0, quest = 0, other = 0, guide = guide }
+    return { start = time(), ticks = 0, secs = {}, kill = 0, quest = 0, other = 0, kills = 0, guide = guide }
 end
 
 local minute: Minute? = nil
@@ -122,10 +127,10 @@ end
 -- guide), and a new one starts.
 local function flush()
     local m = minute
-    if m and (m.ticks > 0 or m.kill + m.quest + m.other > 0) then
+    if m and (m.ticks > 0 or m.kill + m.quest + m.other + m.kills > 0) then
         local gp = record(m.guide)
         if not gp.done then
-            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)},{math.min(60, m.ticks)}`
+            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)},{math.min(60, m.ticks)},{m.kills}`
             gp.kill += m.kill
             gp.quest += m.quest
             gp.other += m.other
@@ -136,9 +141,25 @@ local function flush()
     minute = fresh(guideId())
 end
 
+const LEVELS_MAX = 120          -- level-up lines kept per character
+
+-- the seconds played at the current level go on; a level the clock doesn't know (the first
+-- sample, or levels gained while the addon was off) starts it again, part-way into the level
+local function tickLevel()
+    local c = char()
+    local lvl = UnitLevel("player")
+    local clk = c.levelClock
+    if not clk or lvl > clk.level then
+        clk = { level = lvl, secs = 0, whole = UnitXP("player") == 0 }
+        c.levelClock = clk
+    end
+    clk.secs += 1               -- (UnitLevel can lag a moment behind PLAYER_LEVEL_UP: still the new level's)
+end
+
 -- once a second: what you're doing; a minute is 60 of these, or ends when the open guide changes
 local function sample()
     if not isLoaded() then return end
+    tickLevel()
     local m = minute
     if not m or m.guide ~= guideId() then
         flush()
@@ -175,9 +196,54 @@ local function xpChanged()
     m.kill += delta - q - o
 end
 
+-- the open guide's XP hint for quest `q`: its turn-in's, else any step's or part's
+local function hintFor(q: number): number?
+    local g = findGuide(char().current)
+    if not g then return nil end
+    local any: number? = nil
+    for _, s in ipairs(g.steps ?? {}) do
+        if s.quest == q and s.xp then
+            if s.kind == "turnin" then return s.xp end
+            any = any ?? s.xp
+        end
+        for _, part in ipairs(s.parts ?? {}) do
+            if part.quest == q and part.xp then
+                if part.kind == "turnin" then return part.xp end
+                any = any ?? part.xp
+            end
+        end
+    end
+    return any
+end
+
+-- a hand-in's XP goes on the minute as quest XP, and teaches the turn-in factor (questinfo.xpFactor)
 @event("QUEST_TURNED_IN")
-local function handedIn(_questID: number, xpReward: number?)
+local function handedIn(questID: number, xpReward: number?)
     questXP += xpReward ?? 0
+    local hint = isLoaded() and hintFor(questID) or nil
+    if hint and xpReward then learnTurnin(questID, xpReward, hint) end
+end
+
+-- a kill (killtime.wowlua) on the minute
+export function countKill()
+    if not minute then flush() end
+    local m = minute :: Minute
+    m.kills += 1
+end
+
+-- a level-up: a line with the seconds played at the level before, and the clock starts again
+@event("PLAYER_LEVEL_UP")
+local function dinged(newLevel: number)
+    if not isLoaded() then return end
+    local c = char()
+    local clk = c.levelClock
+    if clk and clk.level == newLevel - 1 then
+        local lines = c.levels ?? {}
+        c.levels = lines
+        lines[#lines + 1] = `{time()},{newLevel},{clk.secs},{guideId()},{clk.whole and "" or "p"}`
+        while #lines > LEVELS_MAX do table.remove(lines, 1) end
+    end
+    c.levelClock = { level = newLevel, secs = 0, whole = true }
 end
 
 -- "Discovered Fire Plume Ridge: 2850 experience gained" from the client's own format
@@ -251,16 +317,19 @@ export interface PaceMinute
     other: number
     code: string
     secs: number                 -- seconds played in it (a minute cut short by a reload or a guide switch)
+    kills: number                -- kills in it (0 in lines saved before they were counted)
 end
 
--- a guide's minutes, read back ("t,kill,quest,other,code[,secs]": lines saved before secs are 60 s)
+-- a guide's minutes, read back ("t,kill,quest,other,code[,secs[,kills]]": lines saved before secs
+-- are 60 s)
 export function minutes(gp: GuidePace): PaceMinute[]
     local out: PaceMinute[] = {}
     for _, line in ipairs(gp.minutes) do
-        local t, k, q, o, code, secs = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a),?(%d*)$")
+        local t, k, q, o, code, secs, n = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a),?(%d*),?(%d*)$")
         if t then
             out[#out + 1] = { t = tonumber(t) ?? 0, kill = tonumber(k) ?? 0, quest = tonumber(q) ?? 0,
-                              other = tonumber(o) ?? 0, code = code ?? "I", secs = tonumber(secs) ?? 60 }
+                              other = tonumber(o) ?? 0, code = code ?? "I", secs = tonumber(secs) ?? 60,
+                              kills = tonumber(n) ?? 0 }
         end
     end
     return out
@@ -273,6 +342,7 @@ export interface PaceSummary
     other: number
     played: number               -- minutes recorded
     active: number               -- of which with XP
+    kills: number                -- kills counted in them
     xph: number                  -- XP per hour over every minute played
     activeXph: number            -- per hour of the minutes with XP
     down: { [string]: number }   -- downtime minutes (no XP) by activity
@@ -286,10 +356,11 @@ export function summary(gp: GuidePace): PaceSummary
     local hit = summaries[gp]
     if hit and hit.n == #gp.minutes then return hit.s end
     local s: PaceSummary = { xp = gp.kill + gp.quest + gp.other, kill = gp.kill, quest = gp.quest,
-                             other = gp.other, played = 0, active = 0, xph = 0, activeXph = 0, down = {} }
+                             other = gp.other, played = 0, active = 0, kills = 0, xph = 0, activeXph = 0, down = {} }
     for _, m in ipairs(minutes(gp)) do
         local mins = m.secs / 60
         s.played += mins
+        s.kills += m.kills
         if m.kill + m.quest + m.other > 0 then
             s.active += mins
         else
@@ -322,21 +393,192 @@ export function currentXph(g: Guide?): number?
     return xp * 60 / played
 end
 
--- the XP the steps of `g` still to do are worth (their `xp` hints)
+-- the quests a guide hands in (a turn-in step or part), and each quest's XP hint (the largest of
+-- its steps' and parts': a guide puts the same hint on its accept, objectives and turn-in)
+interface GuideXP
+    handedIn: { [number]: boolean }
+    hint: { [number]: number }
+end
+local guideXP: { [Guide]: GuideXP } = setmetatable({}, { __mode = "k" })
+
+local function xpOf(g: Guide): GuideXP
+    local hit = guideXP[g]
+    if hit then return hit end
+    local made: GuideXP = { handedIn = {}, hint = {} }
+    local function add(kind: string, q: number?, xp: number?)
+        if not q then return end
+        if kind == "turnin" then made.handedIn[q] = true end
+        if xp and xp > (made.hint[q] ?? 0) then made.hint[q] = xp end
+    end
+    for _, s in ipairs(g.steps ?? {}) do
+        add(s.kind, s.quest, s.xp)
+        for _, part in ipairs(s.parts ?? {}) do add(part.kind, part.quest, part.xp) end
+    end
+    guideXP[g] = made
+    return made
+end
+
+-- the last answer of xpLeft: the header asks twice a render
+local leftMemo: { g: Guide?, at: number, cur: number, v: number } = { g = nil, at = -1, cur = 0, v = 0 }
+
+-- The XP the steps of `g` still to do are worth at your level (questinfo.realXP of their `xp`
+-- hints). Each quest counts once: at its turn-in when the guide hands it in, else at its first
+-- step left with a hint; a hint on a step without a quest counts as it is.
 export function xpLeft(g: Guide): number
     local steps = g.steps ?? {}
+    local cur = progress(g).cur
+    local now = GetTime()
+    if leftMemo.g == g and leftMemo.at == now and leftMemo.cur == cur then return leftMemo.v end
+    local info = xpOf(g)
     local total = 0
-    for i = progress(g).cur, #steps do
-        local s = steps[i]
-        if applies(s) and not stepDone(g, i) then total += s.xp ?? 0 end
+    local counted: { [number]: boolean } = {}
+    local function add(q: number?, xp: number?)
+        if not xp or xp <= 0 then return end
+        if q then
+            if counted[q] then return end
+            counted[q] = true
+        end
+        total += realXP(q, xp)
     end
+    for i = cur, #steps do
+        local s = steps[i]
+        if applies(s) and not stepDone(g, i) then
+            for _, part in ipairs(s.parts ?? {}) do
+                if applies(part) and not partDone(part) then
+                    if part.kind == "turnin" then add(part.quest, info.hint[part.quest])
+                    elseif not info.handedIn[part.quest] then add(part.quest, part.xp) end
+                end
+            end
+            local q = s.quest
+            if not q then add(nil, s.xp)
+            elseif s.kind == "turnin" then add(q, info.hint[q])
+            elseif not info.handedIn[q] then add(q, s.xp) end
+        end
+    end
+    leftMemo.g, leftMemo.at, leftMemo.cur, leftMemo.v = g, now, cur, total
     return total
 end
 
--- minutes the rest of `g` takes at the character's pace, or nil without a pace or XP hints
+const RATIO_MIN = 3000          -- quest XP a kill-to-quest ratio needs behind it
+
+-- the kill XP that comes with each point of quest XP: this guide's so far, else the character's
+-- over every guide, else 0
+export function killRatio(g: Guide?, c: CharState?): number
+    local all = (c ?? char()).pace
+    if not all then return 0 end
+    local gp = g and all[g.id]
+    if gp and gp.quest >= RATIO_MIN then return gp.kill / gp.quest end
+    local kill, quest = 0, 0
+    for _, r in pairs(all) do
+        kill += r.kill
+        quest += r.quest
+    end
+    if quest < RATIO_MIN then return 0 end
+    return kill / quest
+end
+
+-- minutes the rest of `g` takes at the character's pace, or nil without a pace or XP hints: its
+-- quest XP left and the kill XP that comes with it, at the XP per hour so far
 export function minutesLeft(g: Guide): number?
     local xph = currentXph(g)
     local left = xpLeft(g)
     if not xph or left <= 0 then return nil end
-    return left * 60 / xph
+    return left * (1 + killRatio(g)) * 60 / xph
+end
+
+-- the XP from each level to the next, 1 to 59 (the game's table; the current level's comes from
+-- UnitXPMax)
+export const XP_TO_NEXT: number[] = {
+    400, 900, 1400, 2100, 2800, 3600, 4500, 5400, 6500, 7600, 8800, 10100, 11400, 12900, 14400, 16000,
+    17700, 19400, 21300, 23200, 25200, 27300, 29400, 31700, 34000, 36400, 38900, 41400, 44300, 47400,
+    50800, 54500, 58600, 62800, 67100, 71600, 76100, 80800, 85700, 90700, 95800, 101000, 106300,
+    111800, 117500, 123200, 129100, 135100, 141200, 147500, 153900, 160400, 167100, 173900, 180800,
+    187900, 195000, 202300, 209800,
+}
+
+-- The level (with its fraction: 48.6) you'll be at the end of `g`: your XP now, the quest XP left
+-- at your level and the kill XP that comes with it (killRatio). nil at 60 or without XP hints left.
+export function projectedLevel(g: Guide): number?
+    local lvl = UnitLevel("player")
+    if lvl >= 60 then return nil end
+    local left = xpLeft(g)
+    if left <= 0 then return nil end
+    local xp = UnitXP("player") + left * (1 + killRatio(g))
+    local need = UnitXPMax("player")
+    while need > 0 and xp >= need and lvl < 60 do
+        xp -= need
+        lvl += 1
+        need = XP_TO_NEXT[lvl] ?? 0
+    end
+    if lvl >= 60 or need <= 0 then return 60 end
+    return lvl + xp / need
+end
+
+-- ---------------------------------------------------------------------------
+-- Level splits
+-- ---------------------------------------------------------------------------
+
+export interface LevelSplit
+    t: number
+    level: number                -- the level reached
+    secs: number                 -- seconds played at the level before
+    guide: string                -- the guide open at the level-up ("-": none)
+    partial: boolean             -- counted from part-way into the level before
+end
+
+-- a character's level-ups, oldest first
+export function splits(c: CharState?): LevelSplit[]
+    local out: LevelSplit[] = {}
+    for _, line in ipairs((c ?? char()).levels ?? {}) do
+        local t, lvl, secs, guide, p = string.match(line, "^(%d+),(%d+),(%d+),([^,]*),?(%a*)$")
+        if t then
+            out[#out + 1] = { t = tonumber(t) ?? 0, level = tonumber(lvl) ?? 0, secs = tonumber(secs) ?? 0,
+                              guide = guide ?? "-", partial = p == "p" }
+        end
+    end
+    return out
+end
+
+-- character `key`'s run of guide `id`: its level-ups on it since its pace record started (an
+-- earlier run's, before a reset, are before that)
+local function runOf(key: string, id: string, before: number?): LevelSplit[]
+    local c = db.chars[key]
+    if not c then return {} end
+    local gp = c.pace and c.pace[id]
+    local from = gp and gp.started or 0
+    local out: LevelSplit[] = {}
+    for _, sp in ipairs(splits(c)) do
+        if sp.guide == id then
+            if before then
+                if sp.t < before then out[#out + 1] = sp end
+            elseif sp.t >= from then
+                out[#out + 1] = sp
+            end
+        end
+    end
+    return out
+end
+
+-- Character `key`'s level-ups on guide `id` in this run, and the run to compare them with: the
+-- character's own earlier run of the guide (before a reset), else the latest run of it by another
+-- character on the account. The third value is that character's key (nil: the same character).
+export function levelRuns(key: string, id: string): (LevelSplit[], LevelSplit[]?, string?)
+    local mine = runOf(key, id)
+    local c = db.chars[key]
+    local gp = c and c.pace and c.pace[id]
+    if gp then
+        local earlier = runOf(key, id, gp.started)
+        if #earlier > 0 then return mine, earlier, nil end
+    end
+    local best: LevelSplit[]? = nil
+    local bestKey: string? = nil
+    local bestT = -1
+    for k in pairs(db.chars) do
+        if k ~= key then
+            local run = runOf(k, id)
+            local last = run[#run]
+            if last and last.t > bestT then best, bestKey, bestT = run, k, last.t end
+        end
+    end
+    return mine, best, bestKey
 end

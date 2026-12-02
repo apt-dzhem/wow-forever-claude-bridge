@@ -1,6 +1,6 @@
 -- The party layer: sync quests (Step.sync), sharing to party chat and pushing quests, and party
 -- members' progress (C_QuestLog.IsUnitOnQuest, and addon messages between copies of ClaudeGuide).
-import CHECK, CROSS from "/progress"
+import CHECK, CROSS, WAIT from "/progress"
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
@@ -10,6 +10,7 @@ import * as app from "/app"
 import wanted from "/autoquest"
 import clientSync from "/sync"
 import PREFIX, stepMessage from "/party"
+import stepHash from "/killtime"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 
@@ -68,6 +69,7 @@ local function cleanup()
         mock.group:leave()
         inGroup = false
     end
+    db.autoShare = nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -383,7 +385,8 @@ local function sendsProgress()
     mock.advanceTime(2)
     local sent = sentProgress(base)
     expect(#sent).toBe(1)
-    expect(sent[1]).toBe("PARTY P1;811:a:3/8")
+    -- where we are (guide, step key hash, step, level), then the quest
+    expect(string.match(sent[1], "^PARTY P1;Sparty%-share:%x%x%x%x%x%x:1:%d+%.%d;811:a:3/8$") ~= nil).toBe(true)
     tuskProgress(4)
     mock.fireEvent("QUEST_LOG_UPDATE")
     mock.fireEvent("QUEST_LOG_UPDATE")
@@ -392,7 +395,7 @@ local function sendsProgress()
     mock.advanceTime(5)
     sent = sentProgress(base)
     expect(#sent).toBe(2)                     -- the burst went out once
-    expect(sent[2]).toBe("PARTY P1;811:a:4/8")
+    expect(string.match(sent[2], ";811:a:4/8$") ~= nil).toBe(true)
     mock.fireEvent("QUEST_LOG_UPDATE")
     mock.advanceTime(5)
     expect(#sentProgress(base)).toBe(2)       -- nothing changed: nothing sent
@@ -504,4 +507,127 @@ local function clipUtf8()
     local msg = stepMessage(s, nil)
     expect(msg).toBe(string.rep("Ü", 98) .. "...")
     expect(#msg <= 200).toBe(true)
+end
+
+-- ---------------------------------------------------------------------------
+-- where members running ClaudeGuide are
+-- ---------------------------------------------------------------------------
+
+-- twelve steps, the first with a quest
+local function alongGuide(): Guide
+    local steps: any[] = { { kind = "complete", quest = 811, obj = 1, text = "Collect tusks" } }
+    for i = 2, 12 do steps[i] = { kind = "do", text = `Step {i}` } end
+    return { id = "party-along", title = "Duo 45-46: Swamp of Sorrows", steps = steps }
+end
+
+-- a message from Ally: on `guide`'s step `index` (its key's hash `hash`), at `level`, and `rest`
+local function along(guide: string, hash: string, index: number, level: string, rest: string?)
+    mock.receiveAddonMessage(PREFIX, `P1;S{guide}:{hash}:{index}:{level}{rest ?? ""}`, "PARTY", "Ally")
+end
+
+@test("members running ClaudeGuide show their step and level next to yours, orange when drifting apart")
+local function partnerLine()
+    mock.setPlayer({ level = 50 })
+    mock.fake("UnitXP", function() return 44250 end)          -- 30% of the way: 50.3
+    mock.fake("UnitXPMax", function() return 147500 end)
+    tuskProgress(3)
+    partner("Ally")
+    local g = open(alongGuide())
+    local steps = g.steps :: any
+    -- on the quest's step: its progress, then where they are
+    along("party-along", stepHash(steps[1]), 1, "50.3", ";811:a:5/8")
+    expect(partyLine()).toBe(`{WAIT}Ally |cffb0b8c85/8|r · |cff8890a0step 1 (you 1) · 50.3|r`)
+    -- nine steps ahead: orange
+    along("party-along", stepHash(steps[10]), 10, "50.3")
+    expect(partyLine()).toContain("|cffff9933step 10 (you 1) · 50.3|r")
+    -- on a step without a quest the row still shows them
+    app.step(1)
+    along("party-along", stepHash(steps[4]), 4, "50.3")
+    expect(partyLine()).toBe("Ally: |cff8890a0step 4 (you 2) · 50.3|r")
+    -- more than half a level apart: orange
+    along("party-along", stepHash(steps[4]), 4, "50.9")
+    expect(partyLine()).toBe("Ally: |cffff9933step 4 (you 2) · 50.9|r")
+    -- their copy of the guide is older: the step is found by its key
+    along("party-along", stepHash(steps[6]), 5, "50.3")
+    expect(partyLine()).toContain("step 6 (you 2)")
+    -- in another guide
+    table.insert(guides, { id = "party-other", title = "Duo 46-48: Dustwallow / Tanaris", steps = { { kind = "do", text = "x" } } })
+    along("party-other", "abcdef", 3, "50.3")
+    expect(partyLine()).toBe("Ally: |cffff9933Duo 46-48 · 50.3|r")
+    mock.screenshot("partner line", G.ClaudeGuideFrame)
+    -- a message from a copy before the field: progress only, no line on a step without a quest
+    mock.receiveAddonMessage(PREFIX, "P1;811:a:6/8", "PARTY", "Ally")
+    expect(partyLine()).toBe("")
+    app.step(-1)
+    expect(partyLine()).toBe(`{WAIT}Ally |cffb0b8c86/8|r`)
+    expect(mock.errors()).toEqual({})
+end
+
+@test("our message says where we are: guide, step key, step and level")
+local function sendsWhere()
+    mock.advanceTime(5)
+    local base = #sentProgress()
+    mock.setPlayer({ level = 50 })
+    mock.fake("UnitXP", function() return 44250 end)
+    mock.fake("UnitXPMax", function() return 147500 end)
+    local g = open(alongGuide())
+    partner("Ally")
+    mock.advanceTime(2)
+    local sent = sentProgress(base)
+    expect(sent[#sent]).toBe(`PARTY P1;Sparty-along:{stepHash((g.steps :: any)[1])}:1:50.3;811:m:`)
+    app.step(1)
+    mock.advanceTime(6)                       -- a step on: sent again within a few seconds
+    sent = sentProgress(base)
+    expect(sent[#sent]).toBe(`PARTY P1;Sparty-along:{stepHash((g.steps :: any)[2])}:2:50.3`)
+end
+
+-- ---------------------------------------------------------------------------
+-- auto share
+-- ---------------------------------------------------------------------------
+
+@test("a guide quest you accept goes to members running ClaudeGuide who lack it, once; never a sync quest; /cg autoshare turns it off", { timeout = 600 })
+local function autoShare()
+    local pushed: any[] = {}
+    mock.fake("QuestLogPushQuest", function(...: any) pushed[#pushed + 1] = select(1, ...) end)
+    mock.fake("C_QuestLog.GetLogIndexForQuestID", function(id: number) return id - 800 end)
+    mock.fake("C_QuestLog.IsPushableQuest", function(_id: number) return true end)
+    local has: { [number]: boolean } = {}
+    mock.fake("C_QuestLog.IsUnitOnQuest", function(_unit: any, q: number) return has[q] == true end)
+    partner("Ally")
+    open({ id = "party-autoshare", title = "Auto share", steps = {
+        { kind = "accept", quest = 821, text = "Accept one" },
+        { kind = "accept", quest = 822, text = "Accept the escort", sync = true },
+        { kind = "accept", quest = 823, text = "Accept another" },
+        { kind = "accept", quest = 824, text = "Accept one Ally has" },
+        { kind = "accept", quest = 825, text = "Accept one more" },
+        { kind = "accept", quest = 826, text = "Accept the last" },
+    } })
+    local function accept(q: number)
+        w.onQuest[q] = true
+        mock.fireEvent("QUEST_ACCEPTED", q)
+        mock.advanceTime(3)
+    end
+    accept(821)
+    expect(pushed).toEqual({})                -- Ally doesn't run ClaudeGuide (as far as we know)
+    mock.receiveAddonMessage(PREFIX, "P1;Sparty-autoshare:000000:1:30.0", "PARTY", "Ally")
+    accept(823)
+    expect(pushed).toEqual({ 23 })
+    expect(lastPrinted()).toContain("with the party")
+    accept(823)
+    expect(pushed).toEqual({ 23 })            -- once per quest
+    accept(822)
+    expect(pushed).toEqual({ 23 })            -- a sync quest: everyone takes it together
+    has[824] = true
+    accept(824)
+    expect(pushed).toEqual({ 23 })            -- Ally has it
+    accept(899)
+    expect(pushed).toEqual({ 23 })            -- not a guide quest
+    mock.slash("/cg autoshare")
+    expect(lastPrinted()).toContain("auto share off")
+    accept(825)
+    expect(pushed).toEqual({ 23 })
+    mock.slash("/cg autoshare")
+    accept(826)
+    expect(pushed).toEqual({ 23, 26 })
+    expect(mock.errors()).toEqual({})
 end
