@@ -12,12 +12,16 @@ end
 -- long each took): `how` is "done" (finished by itself: quest state, bags, arrival, take-off),
 -- "manual" (Done on a step that can't tell), "skip" (Skip on a step that could have finished by
 -- itself), "passed" (didn't apply to this character) or "jumped" (left behind when a later step's
--- quest moved on); `t` is time(), `lvl` and `xp` the character's level and XP into it then.
+-- quest moved on); `t` is time(), `lvl` and `xp` the character's level and XP into it then; `k`
+-- what the step was (progress.stepKey), so the entry still names its step after a guide edit moved
+-- the indices, and `n` the kills counted on it (kills.wowlua).
 export interface StepLog
     how: string
     t: number
     lvl: number
     xp: number
+    k?: string
+    n?: number
 end
 
 export interface Progress
@@ -36,8 +40,9 @@ end
 export type AutoQuestMode = "guide" | "all" | "off"
 
 -- A character's PACE on one guide (pace.wowlua): every minute played with it open, as
--- "<time()>,<kill XP>,<quest XP>,<other XP>,<activity code>", the totals, and the seconds spent per
--- activity. `done` (time()) locks it: the guide was finished.
+-- "<time()>,<kill XP>,<quest XP>,<other XP>,<activity code>,<seconds played>,<kills>" (older lines
+-- stop after the code or the seconds), the totals, and the seconds spent per activity. `done`
+-- (time()) locks it: the guide was finished.
 export interface GuidePace
     started: number
     last: number
@@ -68,6 +73,19 @@ export interface CharState
     zonePrev?: string           -- guide to return to after an autoZone checklist
     zoneGuide?: string
     bind?: BindSpot             -- where the hearthstone was set (hearth.wowlua)
+    killLog?: string[]          -- the last kills, oldest first (killtime.wowlua has the format)
+    questXpRatios?: number[]    -- the last turn-ins' XP / their guide hint at your level (questinfo.xpFactor)
+    levels?: string[]           -- a line per level-up: "<time()>,<level reached>,<seconds played at the
+                                -- level before>,<guide id or ->,<p: counted from mid-level>" (pace.wowlua)
+    levelClock?: LevelClock     -- the seconds played at the current level so far
+end
+
+-- The seconds played at `level` so far (pace.wowlua): `whole` when counting began at the level-up,
+-- not part-way into the level (the first level after installing).
+export interface LevelClock
+    level: number
+    secs: number
+    whole: boolean
 end
 
 export interface Settings
@@ -90,6 +108,7 @@ export interface Settings
     welcomed: number            -- the edition of the welcome screen (ui/welcome) closed; 0: never
     reminded?: { [string]: boolean } -- "<character GUID>:<quest>": level reminders already given
     feedback?: FeedbackReport[] -- the last reports made with /cg feedback (report.KEEP), newest last
+    autoShare?: boolean         -- false: guide quests you accept aren't shared with the party (/cg autoshare)
 end
 
 export interface BlockedAction

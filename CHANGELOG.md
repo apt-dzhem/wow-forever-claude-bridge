@@ -2,6 +2,17 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+- Kill time: every kill is logged per character (the last 1000) with the time since the previous kill, the time in the fight, the mob's level against yours, the party size, its rested XP and the step it counted for. The step log names each step by what it is, not only its place, so it still fits after a guide update.
+- Kill steps show their time once your kill time is known ("0/12 kills (~4 min)", after 100 kills per party size), and while you kill the step's own rate ("5/12 kills · 21 s/kill"). The pace panel shows a guide's kills, your time per kill, the time in the fight and the rested share.
+- Quest XP at your level: a quest 6 or more levels below you pays less, and ClaudeGuide learns what your turn-ins pay over the guide's numbers (Forever's Cozy Sleeping Bag: +3%). The card shows it when it differs ("3150 XP (2575 now)"), and the time left counts each quest's XP once, at your level, with the kill XP that comes with it.
+- Level checkpoint: the end of the progress bar shows the level you'll be at when the guide is done ("ends ~48.6"), orange with the next guide's level when that guide starts higher.
+- XP-buff reminder: on a kill step, out of combat, eat the Well Fed food with +5% XP from kills you carry, or sleep on the Cozy Sleeping Bag once you have it. At most once every 10 minutes.
+- Party: members running ClaudeGuide show their step and level next to yours ("step 41 (you 44) · 50.3"), orange when you drift apart. Older versions still read the messages.
+- Auto share: a guide quest you accept goes to party members running ClaudeGuide who don't have it, once per quest, never an escort or event. `/cg autoshare` turns it off.
+- Level splits: the pace panel shows the time played at each level on a guide, next to an earlier run of the guide (yours, or another character's). Click a character's name for its levels on every guide.
+
 ## 0.4.0
 
 ClaudeGuide 0.4.0 and MobSpawns 0.4.0 (unchanged). Several current steps at once, Buyables, Pace, hubs and cities, the hearthstone, and progress per character.

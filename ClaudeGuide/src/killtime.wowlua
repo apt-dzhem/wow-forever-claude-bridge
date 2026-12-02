@@ -1,0 +1,302 @@
+-- KILL TIME: how long a kill takes this character, measured from the kill XP messages
+-- (kills.wowlua parses them). Each kill is one line in the character's killLog, oldest first, the
+-- last LOG_MAX of them:
+--   "<time()>,<gap>,<fight>,<d>,<e>,<p>,<xp>,<rested>,<quest>:<obj>,<inst>,<step>"
+--   gap        seconds since the previous kill (one decimal); blank for the first kill after a
+--              loading screen, or after more than GAP_MAX seconds without one
+--   fight      seconds since the fight began, or since the previous kill in the same fight; blank
+--              when it wasn't in a fight
+--   d          the mob's level minus yours, from when you last targeted it, moused over it or saw
+--              its nameplate; blank when unknown
+--   e          1 for an elite
+--   p          the party's size (1 alone)
+--   xp, rested the kill's XP and the rested bonus in it
+--   quest:obj  the step the kill counted for (its quest and objective, either can be blank); the
+--              whole field is blank for a kill on the way
+--   inst       1 inside an instance
+--   step       that step's key as a hash (stepHash); blank for a kill on the way
+-- seconds(p) is the live figure: the median gap of the recent kills that counted for a step,
+-- outdoors, in a party of `p`.
+import char from "/db"
+import type Step from "/types"
+import stepKey from "/progress"
+import countKill from "/pace"
+import event from "wowlua:events"
+
+local G: any = _G
+
+export const LOG_MAX = 1000     -- kills kept per character (about 60 KB saved)
+export const MIN_SAMPLES = 100  -- kills behind the live figure
+const RECENT = 200              -- the live figure looks at this many of the latest kills
+const GAP_MAX = 300             -- a longer wait isn't a gap between kills
+const GAP_USE = 180             -- gaps the figures use: longer ones are a break or a trip
+const STEP_MIN = 3              -- a step's own rate needs this many gaps
+
+-- ---------------------------------------------------------------------------
+-- Writing
+-- ---------------------------------------------------------------------------
+
+-- A step's key (progress.stepKey) as six hex digits: h = (h * 31 + byte) mod 2^24 over its bytes.
+export function hashKey(key: string): string
+    local h = 0
+    for i = 1, #key do h = (h * 31 + string.byte(key, i)) % 16777216 end
+    return string.format("%06x", h)
+end
+
+export function stepHash(s: Step): string
+    return hashKey(stepKey(s))
+end
+
+-- the size of the party you're in (1 alone)
+export function partySize(): number
+    if IsInRaid() then return math.max(1, GetNumGroupMembers()) end
+    return 1 + GetNumSubgroupMembers()
+end
+
+-- the levels and ranks of the mobs you've looked at lately, by name
+interface MobInfo
+    level: number
+    elite: boolean
+end
+local seen: { [string]: MobInfo } = {}
+local seenCount = 0
+
+local function look(unit: UnitToken)
+    if not UnitExists(unit) or UnitIsPlayer(unit) or not UnitCanAttack("player", unit) then return end
+    local name, level, rank = UnitName(unit), UnitLevel(unit), UnitClassification(unit)
+    if issecretvalue(name) or issecretvalue(level) or issecretvalue(rank) then return end
+    if type(name) ~= "string" or type(level) ~= "number" or level <= 0 then return end
+    if not seen[name] then
+        seenCount += 1
+        if seenCount > 60 then         -- only the latest ones matter
+            seen = {}
+            seenCount = 1
+        end
+    end
+    seen[name] = { level = level, elite = rank == "elite" or rank == "rareelite" or rank == "worldboss" }
+end
+
+@event("PLAYER_TARGET_CHANGED")
+local function targeted()
+    look("target")
+end
+
+@event("UPDATE_MOUSEOVER_UNIT")
+local function moused()
+    look("mouseover")
+end
+
+@event("NAME_PLATE_UNIT_ADDED")
+local function plate(unit: UnitToken)
+    look(unit)
+end
+
+local lastKill: number? = nil   -- GetTime() of the previous kill
+local fightFrom: number? = nil  -- the fight's start, or its previous kill
+local fightEnd: number? = nil   -- when the last fight ended
+
+@event("PLAYER_REGEN_DISABLED")
+local function fightStarts()
+    fightFrom, fightEnd = GetTime(), nil
+end
+
+@event("PLAYER_REGEN_ENABLED")
+local function fightEnds()
+    fightEnd = GetTime()
+end
+
+@event("PLAYER_LEAVING_WORLD")
+local function leaving()
+    lastKill, fightFrom, fightEnd = nil, nil, nil
+end
+
+-- "(+115 exp Rested bonus)" in a kill message: the rested bonus, from the client's own format
+local restedPattern: string? = nil
+local function restedOf(msg: string): number
+    if not restedPattern then
+        local fmt: string = G.COMBATLOG_XPGAIN_EXHAUSTION1 ?? "%s dies, you gain %d experience. (%s exp %s bonus)"
+        local inner = string.match(fmt, "%((.-)%)$") ?? "%s exp %s bonus"
+        local escaped = C_StringUtil.EscapeLuaPatterns(inner)
+        restedPattern = "^" .. (string.gsub(escaped, "%%%%s", "(.-)")) .. "$"
+    end
+    for group in string.gmatch(msg, "%((.-)%)") do
+        local amount = string.match(group, restedPattern :: string)
+        if amount then return tonumber((string.gsub(amount, "[^%d]", ""))) ?? 0 end
+    end
+    return 0
+end
+
+local function tenths(n: number): string
+    return string.format("%.1f", n)
+end
+
+-- One kill: the message, its mob and XP, and the step it counted for (nil: none).
+export function onKill(msg: string, mob: string, xp: number?, s: Step?)
+    local now = GetTime()
+    local gap = ""
+    if lastKill and now - lastKill <= GAP_MAX then gap = tenths(now - lastKill) end
+    lastKill = now
+    local fight = ""
+    local inFight = UnitAffectingCombat("player")
+    local fresh = fightEnd ~= nil and now - (fightEnd :: number) <= 3   -- the message came just after the fight
+    if fightFrom and ((inFight == true and not issecretvalue(inFight)) or fresh) then
+        fight = tenths(now - (fightFrom :: number))
+        fightFrom = now
+    end
+    local d = ""
+    local e = ""
+    local info = seen[mob]
+    local me = UnitLevel("player")
+    if info and not issecretvalue(me) then
+        d = tostring(info.level - me)
+        if info.elite then e = "1" end
+    end
+    local step = s and `{s.quest ?? ""}:{s.obj ?? ""}` or ""
+    local hash = s and stepHash(s) or ""
+    local inst = IsInInstance() and "1" or ""
+    local line = `{time()},{gap},{fight},{d},{e},{partySize()},{xp ?? 0},{restedOf(msg)},{step},{inst},{hash}`
+    local c = char()
+    local log = c.killLog ?? {}
+    c.killLog = log
+    log[#log + 1] = line
+    while #log > LOG_MAX do table.remove(log, 1) end
+    countKill()
+end
+
+-- ---------------------------------------------------------------------------
+-- Reading
+-- ---------------------------------------------------------------------------
+
+export interface Kill
+    t: number
+    gap?: number
+    fight?: number
+    d?: number
+    elite: boolean
+    p: number
+    xp: number
+    rested: number
+    counted: boolean            -- it counted for a step
+    quest?: number
+    obj?: number
+    inst: boolean
+    step: string                -- the step's hash, "" for a kill on the way
+end
+
+-- one line of a killLog, or nil for one it can't read
+export function parseKill(line: string): Kill?
+    local f: string[] = {}
+    for v in string.gmatch(line .. ",", "([^,]*),") do f[#f + 1] = v end
+    local t = tonumber(f[1])
+    if not t or #f < 10 then return nil end
+    local q, o = string.match(f[9] ?? "", "^(%d*):(%d*)$")
+    return {
+        t = t, gap = tonumber(f[2]), fight = tonumber(f[3]), d = tonumber(f[4]), elite = f[5] == "1",
+        p = tonumber(f[6]) ?? 1, xp = tonumber(f[7]) ?? 0, rested = tonumber(f[8]) ?? 0,
+        counted = (f[9] ?? "") ~= "", quest = tonumber(q), obj = tonumber(o), inst = f[10] == "1",
+        step = f[11] ?? "",
+    }
+end
+
+interface Parsed
+    n: number
+    last: string
+    rows: Kill[]
+end
+local parsed: { [string[]]: Parsed } = setmetatable({}, { __mode = "k" })
+
+-- a killLog read back, oldest first; read again only when a kill was added
+export function kills(log: string[]?): Kill[]
+    if not log or #log == 0 then return {} end
+    local hit = parsed[log]
+    if hit and hit.n == #log and hit.last == log[#log] then return hit.rows end
+    local rows: Kill[] = {}
+    for _, line in ipairs(log) do
+        local k = parseKill(line)
+        if k then rows[#rows + 1] = k end
+    end
+    parsed[log] = { n = #log, last = log[#log], rows = rows }
+    return rows
+end
+
+export function median(list: number[]): number?
+    if #list == 0 then return nil end
+    local sorted: number[] = {}
+    for i, v in ipairs(list) do sorted[i] = v end
+    table.sort(sorted)
+    local m = (#sorted + 1) / 2
+    local lo, hi = sorted[math.floor(m)], sorted[math.ceil(m)]
+    return (lo + hi) / 2
+end
+
+-- a gap the figures use: of a kill that counted for a step, outdoors, not after a break
+local function usable(k: Kill): boolean
+    return k.counted and not k.inst and k.gap ~= nil and (k.gap :: number) <= GAP_USE
+end
+
+-- the gaps of the latest `max` usable kills `fits`, newest first
+local function gaps(rows: Kill[], max: number, fits: (k: Kill) -> boolean): number[]
+    local out: number[] = {}
+    for i = #rows, 1, -1 do
+        local k = rows[i]
+        if usable(k) and fits(k) then
+            out[#out + 1] = k.gap :: number
+            if #out >= max then break end
+        end
+    end
+    return out
+end
+
+-- This character's seconds per kill in a party of `p` (now's party by default): the median gap of
+-- the latest RECENT usable kills; nil below MIN_SAMPLES of them.
+export function seconds(p: number?): number?
+    local size = p ?? partySize()
+    local list = gaps(kills(char().killLog), RECENT, function(k: Kill): boolean return k.p == size end)
+    if #list < MIN_SAMPLES then return nil end
+    return median(list)
+end
+
+-- Seconds per kill on step `s` so far: the median gap of the kills that counted for it; nil below
+-- STEP_MIN of them.
+export function stepRate(s: Step): number?
+    local hash = stepHash(s)
+    local list = gaps(kills(char().killLog), 50, function(k: Kill): boolean return k.step == hash end)
+    if #list < STEP_MIN then return nil end
+    return median(list)
+end
+
+-- The figures of a killLog (between times `from` and `to` when given), for the pace panel.
+export interface KillStats
+    kills: number               -- kills logged
+    p: number                   -- the party size with the most usable kills
+    n: number                   -- usable kills at that size
+    secs?: number               -- their median gap
+    fight?: number              -- the median fight per kill
+    xp: number
+    rested: number
+end
+
+export function stats(log: string[]?, from: number?, to: number?): KillStats
+    local out: KillStats = { kills = 0, p = 1, n = 0, xp = 0, rested = 0 }
+    local bySize: { [number]: number[] } = {}
+    local fights: number[] = {}
+    for _, k in ipairs(kills(log)) do
+        if (not from or k.t >= (from :: number)) and (not to or k.t <= (to :: number)) then
+            out.kills += 1
+            out.xp += k.xp
+            out.rested += k.rested
+            if usable(k) then
+                local list = bySize[k.p] ?? {}
+                bySize[k.p] = list
+                list[#list + 1] = k.gap :: number
+                if k.fight then fights[#fights + 1] = k.fight :: number end
+            end
+        end
+    end
+    for size, list in pairs(bySize) do
+        if #list > out.n then out.p, out.n = size, #list end
+    end
+    out.secs = bySize[out.p] and median(bySize[out.p]) or nil
+    out.fight = median(fights)
+    return out
+end
