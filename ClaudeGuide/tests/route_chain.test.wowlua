@@ -1,0 +1,71 @@
+-- Our own Horde 1-60 route as a whole: in both folders every race and class starts in its own
+-- starting zone and Next guide walks the bands in level order, and every guide id is unique.
+import test, expect from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides, findGuide from "/guides/index"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type Guide from "/types"
+
+local FOLDERS = { "Levelling/Horde 1-60", "Levelling/Horde 1-60 (dungeons)" }
+local STARTS: { [string]: string } = { Skyborne = "skyborne", Orc = "durotar", Troll = "durotar",
+                                       Tauren = "mulgore", Scourge = "tirisfal" }
+local CLASSES: { [string]: { string } } = {
+    Skyborne = { "WARRIOR", "HUNTER", "ROGUE", "SHAMAN", "DRUID" },
+    Orc = { "WARRIOR", "HUNTER", "ROGUE", "SHAMAN", "MAGE", "WARLOCK" },
+    Troll = { "WARRIOR", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK" },
+    Tauren = { "WARRIOR", "HUNTER", "SHAMAN", "DRUID" },
+    Scourge = { "WARRIOR", "PALADIN", "ROGUE", "PRIEST", "MAGE", "WARLOCK" },
+}
+
+@test("every guide id is listed once")
+local function uniqueIds()
+    local seen: { [string]: boolean } = {}
+    for _, g in ipairs(guides) do
+        expect(seen[g.id]).toBeNil()
+        seen[g.id] = true
+    end
+end
+
+@test("each race and class starts in its own zone and walks the route in level order, solo and with dungeons")
+local function chains()
+    fakeWorld()
+    for race, classes in pairs(STARTS and CLASSES) do
+        for _, class in ipairs(classes) do
+            mock.fake("UnitRace", function() return race, race, 1 end)
+            mock.fake("UnitClass", function() return class, class, 1 end)
+            for _, folder in ipairs(FOLDERS) do
+                local first: Guide? = nil
+                for _, g in ipairs(guides) do
+                    if g.folder == folder and (g.mode ?? "steps") ~= "checklist" then
+                        local fits = true
+                        if g.races then
+                            fits = false
+                            for _, r in ipairs(g.races) do
+                                if string.lower(r) == string.lower(race) or (r == "Undead" and race == "Scourge") then fits = true end
+                            end
+                        end
+                        if fits and g.classes then
+                            fits = false
+                            for _, c in ipairs(g.classes) do if c == class then fits = true end end
+                        end
+                        if fits then first = g break end
+                    end
+                end
+                expect(first).never.toBeNil()
+                local g = first :: Guide
+                expect(string.find(g.id, STARTS[race], 1, true)).never.toBeNil()
+                local last = g.minLevel ?? 0
+                local n = 1
+                local nxt = nextInFolder(guides, g)
+                while nxt do
+                    expect((nxt.minLevel ?? 0) >= last).toBe(true)
+                    last = nxt.minLevel ?? 0
+                    n += 1
+                    nxt = nextInFolder(guides, nxt)
+                end
+                expect(n >= 4).toBe(true)
+            end
+        end
+    end
+end

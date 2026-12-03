@@ -1,0 +1,34 @@
+import type Guide from "/types"
+import guide as skyborne1 from "./route_skyborne_1_6"
+import guide as skyborne2 from "./route_skyborne_6_10"
+import guide as skyborne3 from "./route_skyborne_10_12"
+import guide as skyborne4 from "./route_skyborne_12_14"
+import guide as tirisfal1 from "./route_tirisfal_1_6"
+import guide as tirisfal2 from "./route_tirisfal_6_10"
+import guide as tirisfal3 from "./route_tirisfal_10_12"
+import guide as durotar1 from "./route_durotar_1_5"
+import guide as durotar2 from "./route_durotar_5_9"
+import guide as durotar3 from "./route_durotar_9_12"
+import guide as mulgore1 from "./route_mulgore_1_6"
+import guide as mulgore2 from "./route_mulgore_6_10"
+import guide as mulgore3 from "./route_mulgore_10_12"
+
+-- The starting zones of our own Horde 1-60 route in its dungeon folder too, so the dungeon route
+-- starts at level 1 like the solo one. Nothing below the Crossroads differs between the two: each
+-- twin shares its solo guide's steps under its own id (its own progress) and folder.
+local DUNGEONS = "Levelling/Horde 1-60 (dungeons)"
+
+local function twin(g: Guide): Guide
+    return {
+        id = `route-d-{string.sub(g.id, 7)}`, -- "route-skyborne-1-6" -> "route-d-skyborne-1-6"
+        title = g.title, subtitle = g.subtitle, folder = DUNGEONS,
+        races = g.races, classes = g.classes, minLevel = g.minLevel, maxLevel = g.maxLevel,
+        steps = g.steps,
+    }
+end
+
+export const guides: Guide[] = {}
+for _, g in ipairs({ skyborne1, skyborne2, skyborne3, skyborne4, tirisfal1, tirisfal2, tirisfal3,
+                     durotar1, durotar2, durotar3, mulgore1, mulgore2, mulgore3 }) do
+    guides[#guides + 1] = twin(g)
+end

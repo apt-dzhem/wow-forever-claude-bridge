@@ -39,6 +39,7 @@ import guide as durotar3 from "./route_durotar_9_12"
 import guide as mulgore1 from "./route_mulgore_1_6"
 import guide as mulgore2 from "./route_mulgore_6_10"
 import guide as mulgore3 from "./route_mulgore_10_12"
+import guides as startTwins from "./route_d_starts"
 import guide as routeB54344Tanaris from "./route_b5_43_44_tanaris"
 import guide as routeB54445Feralas from "./route_b5_44_45_feralas"
 import guide as routeB54546DustwallowAzshara from "./route_b5_45_46_dustwallow_azshara"
@@ -125,6 +126,31 @@ export const guides: Guide[] = {
     routeDB3Sfk,
     routeDB3Dalaran,
 }
+
+-- Our own Horde 1-60 route: the starting zones in its dungeon folder too, then both folders in level
+-- order. Each band and start zone is written on its own branch and listed where it was merged; a
+-- folder plays its guides in list order (Next guide), and guides for other races or classes are
+-- skipped, so the route guides go by minLevel, ties in the order they were listed.
+for _, g in ipairs(startTwins) do guides[#guides + 1] = g end
+do
+    local ROUTE: { [string]: boolean } = { ["Levelling/Horde 1-60"] = true, ["Levelling/Horde 1-60 (dungeons)"] = true }
+    local slots: number[] = {}
+    local route: Guide[] = {}
+    for i, g in ipairs(guides) do
+        if g.folder and ROUTE[g.folder] then
+            slots[#slots + 1] = i
+            route[#route + 1] = g
+        end
+    end
+    local listed: { [Guide]: number } = {}
+    for i, g in ipairs(route) do listed[g] = i end
+    table.sort(route, function(a: Guide, b: Guide): boolean
+        local la, lb = a.minLevel ?? 0, b.minLevel ?? 0
+        if la ~= lb then return la < lb end
+        return listed[a] < listed[b]
+    end)
+    for k, i in ipairs(slots) do guides[i] = route[k] end
+end
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).
 export function findGuide(key: string?): Guide?
