@@ -9,6 +9,8 @@ export const guide: Guide = {
     folder = "Levelling/Horde 1-60",
     minLevel = 58, maxLevel = 60,
     steps = {
+        { kind = "fly", map = SILITHUS, x = 48.83, y = 36.72, targets = { "Runk Windtamer" }, flyTo = "Everlook",
+          text = "Fly to Everlook" },
         { kind = "go", map = WINTERSPRING, x = 51, y = 84, text = "Into Mount Hyjal by the Darkwhisper Gorge tunnel" },
         { kind = "talk", map = MOUNT_HYJAL, x = 12.93, y = 52.85, targets = { "Ortak Lomgok" }, bind = true,
           onlyIf = { notBoundAt = "Mount Hyjal" }, text = "Set your hearthstone at Ortak Lomgok" },
