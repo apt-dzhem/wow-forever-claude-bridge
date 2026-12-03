@@ -38,7 +38,8 @@ export const guide: Guide = {
           text = "Accept quests from Gazrog",
           parts = {
               { kind = "accept", quest = 869, races = { "Orc", "Troll", "Tauren", "Scourge" }, text = "Accept |cffffd100Raptor Thieves|r" },
-              { kind = "accept", quest = 869, races = { "Skyborne" }, optional = true, text = "Accept |cffffd100Raptor Thieves|r" },
+              { kind = "accept", quest = 869, classes = { "WARRIOR", "ROGUE", "SHAMAN", "DRUID" }, races = { "Skyborne" }, text = "Accept |cffffd100Raptor Thieves|r" },
+              { kind = "accept", quest = 869, classes = { "HUNTER" }, races = { "Skyborne" }, optional = true, text = "Accept |cffffd100Raptor Thieves|r" },
           } },
         { kind = "accept", map = BARRENS, x = 51.44, y = 30.15, targets = { "Apothecary Helbrim" },
           text = "Accept quests from Apothecary Helbrim",
@@ -50,7 +51,8 @@ export const guide: Guide = {
           text = "Accept quests from Thork",
           parts = {
               { kind = "accept", quest = 871, races = { "Orc", "Troll", "Tauren", "Scourge" }, text = "Accept |cffffd100Disrupt the Attacks|r" },
-              { kind = "accept", quest = 871, races = { "Skyborne" }, optional = true, text = "Accept |cffffd100Disrupt the Attacks|r" },
+              { kind = "accept", quest = 871, classes = { "WARRIOR", "ROGUE", "SHAMAN", "DRUID" }, races = { "Skyborne" }, text = "Accept |cffffd100Disrupt the Attacks|r" },
+              { kind = "accept", quest = 871, classes = { "HUNTER" }, races = { "Skyborne" }, optional = true, text = "Accept |cffffd100Disrupt the Attacks|r" },
               { kind = "accept", quest = 5041, optional = true, text = "Accept |cffffd100Supplies for the Crossroads|r" },
           } },
         { kind = "accept", map = BARRENS, x = 52.23, y = 31.01, targets = { "Sergra Darkthorn" },
@@ -67,7 +69,8 @@ export const guide: Guide = {
           text = "Accept quests from Darsok Swiftdagger",
           parts = {
               { kind = "accept", quest = 867, races = { "Orc", "Troll", "Tauren", "Scourge" }, text = "Accept |cffffd100Harpy Raiders|r" },
-              { kind = "accept", quest = 867, races = { "Skyborne" }, optional = true, text = "Accept |cffffd100Harpy Raiders|r" },
+              { kind = "accept", quest = 867, classes = { "WARRIOR", "ROGUE", "SHAMAN", "DRUID" }, races = { "Skyborne" }, text = "Accept |cffffd100Harpy Raiders|r" },
+              { kind = "accept", quest = 867, classes = { "HUNTER" }, races = { "Skyborne" }, optional = true, text = "Accept |cffffd100Harpy Raiders|r" },
           } },
         { kind = "talk", map = BARRENS, x = 56.03, y = 19.89, targets = { "Kranal Fiss" }, classes = { "SHAMAN" },
           races = { "Tauren" }, text = "Hand in and pick up at Kranal Fiss",
