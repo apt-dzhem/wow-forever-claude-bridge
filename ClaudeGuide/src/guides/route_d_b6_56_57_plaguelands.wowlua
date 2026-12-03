@@ -1,14 +1,14 @@
 import DUROTAR, EASTERN_PLAGUELANDS, ORGRIMMAR, THUNDER_BLUFF, TIRISFAL, UNDERCITY, WESTERN_PLAGUELANDS from "/maps"
 import type Guide from "/types"
 
--- ForeverRoute B6, levels 55-56: the Plaguelands. Our own Horde route, chosen and ordered with the ForeverRoute simulator from the Forever DB (planner/bands/b6_*.py); no other guide was used.
+-- ForeverRoute B6, levels 56-57: the Plaguelands. Our own Horde route, chosen and ordered with the ForeverRoute simulator from the Forever DB (planner/bands/b6_*.py); no other guide was used.
 -- Optional steps (skipped in lean mode, the default) are quests the simulator found slower than the grind steps beside them; with lean mode off, do them and the grind steps shorten.
 -- Dungeon variant: the solo route with dungeon runs where they beat the quests they replace.
 export const guide: Guide = {
-    id = "route-d-b6-55-56-plaguelands",
-    title = "Horde (dungeons) 55-56: the Plaguelands",
+    id = "route-d-b6-56-57-plaguelands",
+    title = "Horde (dungeons) 56-57: the Plaguelands",
     folder = "Levelling/Horde 1-60 (dungeons)",
-    minLevel = 55, maxLevel = 56,
+    minLevel = 56, maxLevel = 57,
     steps = {
         { kind = "talk", map = EASTERN_PLAGUELANDS, x = 81.5, y = 58.1, targets = { "Jessica Chambers" },
           bind = true, onlyIf = { notBoundAt = "Light's Hope Chapel" },
@@ -379,5 +379,32 @@ export const guide: Guide = {
         { kind = "turnin", quest = 6024, map = EASTERN_PLAGUELANDS, x = 23.58, y = 73.79,
           onlyIf = { onQuest = { 6024 } }, optional = true, xp = 6600,
           text = "Turn in |cffffd100Hameya's Plea|r at the Mound of Dirt" },
+        { kind = "accept", quest = 5251, map = EASTERN_PLAGUELANDS, x = 71.63, y = 50.09,
+          targets = { "Duke Nicholas Zverenhoff" },
+          text = "Accept |cffffd100The Archivist|r from Duke Nicholas Zverenhoff" },
+        { kind = "accept", quest = 5212, map = EASTERN_PLAGUELANDS, x = 71.66, y = 49.94,
+          targets = { "Betina Bigglezink" },
+          text = "Accept |cffffd100The Flesh Does Not Lie|r from Betina Bigglezink" },
+        { kind = "accept", quest = 5214, map = EASTERN_PLAGUELANDS, x = 70.88, y = 48.43,
+          targets = { "Smokey LaRue" }, text = "Accept |cffffd100The Great Ezra Grimm|r from Smokey LaRue" },
+        { kind = "accept", quest = 5281, map = EASTERN_PLAGUELANDS, x = 69.93, y = 53.72,
+          targets = { "Caretaker Alen" }, text = "Accept |cffffd100The Restless Souls|r from Caretaker Alen" },
+        { kind = "go", map = EASTERN_PLAGUELANDS, x = 27.7, y = 10.4, text = "Dungeon Stratholme: Living" },
+        { kind = "accept", quest = 5122, map = EASTERN_PLAGUELANDS, x = 27.7, y = 10.4,
+          targets = { "Aurius (inside)" }, text = "Accept |cffffd100The Medallion of Faith|r from Aurius (inside)" },
+        { kind = "do", quest = 5251, map = EASTERN_PLAGUELANDS, x = 27.7, y = 10.4, text = "Run Stratholme: Living",
+          note = "With a group. Quests for this run: |cffffd100The Archivist|r, |cffffd100The Flesh Does Not Lie|r, |cffffd100The Great Ezra Grimm|r, |cffffd100The Medallion of Faith|r, |cffffd100The Restless Souls|r." },
+        { kind = "turnin", quest = 5251, map = EASTERN_PLAGUELANDS, x = 71.63, y = 50.09,
+          targets = { "Duke Nicholas Zverenhoff" }, xp = 8300,
+          text = "Turn in |cffffd100The Archivist|r to Duke Nicholas Zverenhoff" },
+        { kind = "turnin", quest = 5212, map = EASTERN_PLAGUELANDS, x = 71.66, y = 49.94,
+          targets = { "Betina Bigglezink" }, xp = 6600,
+          text = "Turn in |cffffd100The Flesh Does Not Lie|r to Betina Bigglezink" },
+        { kind = "turnin", quest = 5214, map = EASTERN_PLAGUELANDS, x = 70.88, y = 48.43,
+          targets = { "Smokey LaRue" }, xp = 8300, text = "Turn in |cffffd100The Great Ezra Grimm|r to Smokey LaRue" },
+        { kind = "turnin", quest = 5122, map = EASTERN_PLAGUELANDS, x = 27.7, y = 10.4,
+          targets = { "Aurius (inside)" }, text = "Turn in |cffffd100The Medallion of Faith|r to Aurius (inside)" },
+        { kind = "turnin", quest = 5281, map = EASTERN_PLAGUELANDS, x = 11.36, y = 26.6, targets = { "Egan" },
+          xp = 6600, text = "Turn in |cffffd100The Restless Souls|r to Egan" },
     },
 }
