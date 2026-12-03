@@ -60,8 +60,6 @@ import guide as routeDB2b from "./route_d_b2_14_17_ratchet"
 import guide as routeDB2c from "./route_d_b2_17_18_south"
 import guide as routeDB2wc from "./route_d_b2_wailing_caverns"
 import guide as routeDB2d from "./route_d_b2_18_22_stonetalon"
-import guide as routeB64647BlastedLands from "./route_b6_46_47_blasted_lands"
-import guide as routeB64750UnGoroCrater from "./route_b6_47_50_un_goro_crater"
 import guide as routeB64748BlastedLands from "./route_b6_47_48_blasted_lands"
 import guide as routeB64850UnGoroCrater from "./route_b6_48_50_un_goro_crater"
 import guide as routeB65051Azshara from "./route_b6_50_51_azshara"
@@ -73,12 +71,6 @@ import guide as routeB65860MountHyjal from "./route_b6_58_60_mount_hyjal"
 import guide as routeDB64748BlastedLands from "./route_d_b6_47_48_blasted_lands"
 import guide as routeDB64850UnGoroCrater from "./route_d_b6_48_50_un_goro_crater"
 import guide as routeDB65051Azshara from "./route_d_b6_50_51_azshara"
-import guide as routeDB65154Felwood from "./route_d_b6_51_54_felwood"
-import guide as routeDB65455BlackrockMountain from "./route_d_b6_54_55_blackrock_mountain"
-import guide as routeDB65556Plaguelands from "./route_d_b6_55_56_plaguelands"
-import guide as routeDB65657Winterspring from "./route_d_b6_56_57_winterspring"
-import guide as routeDB65758Silithus from "./route_d_b6_57_58_silithus"
-import guide as routeDB65860MountHyjal from "./route_d_b6_58_60_mount_hyjal"
 import guide as routeB4HillsbradArathi from "./route_b4_hillsbrad_arathi"
 import guide as routeB4NeedlesDesolace from "./route_b4_needles_desolace"
 import guide as routeB4Stranglethorn from "./route_b4_stranglethorn"
@@ -177,8 +169,6 @@ export const guides: Guide[] = {
     routeDB2c,
     routeDB2wc,
     routeDB2d,
-    routeB64647BlastedLands,
-    routeB64750UnGoroCrater,
     routeB64748BlastedLands,
     routeB64850UnGoroCrater,
     routeB65051Azshara,
@@ -190,12 +180,6 @@ export const guides: Guide[] = {
     routeDB64748BlastedLands,
     routeDB64850UnGoroCrater,
     routeDB65051Azshara,
-    routeDB65154Felwood,
-    routeDB65455BlackrockMountain,
-    routeDB65556Plaguelands,
-    routeDB65657Winterspring,
-    routeDB65758Silithus,
-    routeDB65860MountHyjal,
     routeB4HillsbradArathi,
     routeB4NeedlesDesolace,
     routeB4Stranglethorn,
