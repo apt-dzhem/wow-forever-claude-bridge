@@ -1,5 +1,5 @@
--- ForeverRoute band 5 (Horde 43-47; 43-48 with dungeons): every Horde class enters at the band's entry state (Booty Bay,
--- level 43, band 4's Riverglades chains done, its hand-offs in the log) and plays the band's guides
+-- ForeverRoute band 5 (Horde 42-47; 42-48 with dungeons): every Horde class enters at the band's entry state (Booty
+-- Bay, level 42, band 4's Smuggler's Bargain done, an empty log) and plays the band's guides
 -- from the first step to the last, in the solo folder and in the dungeon folder; each class sees its
 -- own trainer visits and no other class's, and both folders chain the guides in play order.
 import test, expect, beforeEach from "wowlua:test"
@@ -130,13 +130,13 @@ local function playBand(folder: string, class: string, race: string): string[]
     return all
 end
 
-@test("band 5 is five guides in Levelling/Horde 1-60 from 43 to 47, levels chained, for every Horde race")
+@test("band 5 is five guides in Levelling/Horde 1-60 from 42 to 47, levels chained, for every Horde race")
 local function shape()
     local r = band(SOLO)
     expect(#r).toBe(5)
     expect(r[1].id).toBe("route-b5-43-44-tanaris")
     expect(r[#r].id).toBe("route-b5-46-47-tanaris")
-    expect(r[1].minLevel).toBe(43)
+    expect(r[1].minLevel).toBe(42)
     expect(r[#r].maxLevel).toBe(47)
     for k, g in ipairs(r) do
         expect(g.races).toBeNil()
@@ -156,6 +156,7 @@ local function everyClassSolo()
         expect(has(all, "Set your hearthstone at Innkeeper Fizzgrimble")).toBe(true)
         expect(has(all, "Tooga's Quest")).toBe(true)
         expect(has(all, "Shipping and Handling")).toBe(true)
+        expect(has(all, "The Bloodsail Buccaneers")).toBe(true)
         if c.trainer then expect(has(all, c.trainer :: string)).toBe(true) end
         for _, o in ipairs(CLASSES) do
             if o.class ~= c.class and o.trainer then
@@ -170,14 +171,13 @@ end
 local function withoutB4Chains()
     char().progress = {}
     entry()
-    w.done[95294], w.done[95119] = nil, nil
+    w.done[95294] = nil
     local all: string[] = {}
     for _, g in ipairs(band(SOLO)) do
         player("MAGE", g.maxLevel ?? 60, "Orc")
         for _, t in ipairs(play(g)) do table.insert(all, t) end
     end
     expect(has(all, "Shipping and Handling")).toBe(false)
-    expect(has(all, "Unchecked Expansion")).toBe(false)
     expect(has(all, "Wastewander Justice")).toBe(true)
     expect(mock.errors()).toEqual({})
 end
@@ -191,11 +191,11 @@ local function chainSolo()
     end
 end
 
-@test("the dungeon folder has the band from 43 to 48, chained, and every class plays it to the end")
+@test("the dungeon folder has the band from 42 to 48, chained, and every class plays it to the end")
 local function dungeonFolder()
     local r = band(DUNGEON)
     expect(#r).toBe(5)
-    expect(r[1].minLevel).toBe(43)
+    expect(r[1].minLevel).toBe(42)
     expect(r[#r].maxLevel).toBe(48)
     player("MAGE", 45, "Orc")
     for k = 1, #r - 1 do
