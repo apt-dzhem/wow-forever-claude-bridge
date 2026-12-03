@@ -1,12 +1,14 @@
 -- ForeverRoute B6 (to level 60), solo and dungeon variants: every Horde class enters at the band's
--- entry state (B5's exit: Gadgetzan at 46-47 for the solo route, the Shimmering Flats at 47 for the
--- dungeon route; only B4's dead hand-offs in the log), plays the band's guides from the first step to
--- the last, sees its own trainer visits and no other class's, and each folder chains its guides.
+-- entry state (B5's exit: Gadgetzan at 46.4 with an empty log for the solo route, the Shimmering Flats
+-- at 47 with B4's 571 in the log for the dungeon route), plays the band's guides from the first step to
+-- the last, in lean mode and with lean mode off, sees its own trainer visits and no other class's, never
+-- gets a quest's hand-in twice (class-gated quests and their optional copies for the other classes), and
+-- each folder chains its guides.
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
 import type Guide, Step from "/types"
-import char from "/db"
+import db, char from "/db"
 import * as app from "/app"
 import progress from "/progress"
 import applies, guideFits from "/conditions"
@@ -28,8 +30,8 @@ end
 
 local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
 local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
--- B4's hand-offs, still in the log when B6 starts (nothing in B6 needs them)
-local HANDOFF = { 516, 608, 881 }
+-- in the log when B6 starts: nothing on the solo route; B4's 571 on the dungeon route (nothing in B6 needs it)
+local HANDOFF: { [string]: { number } } = { ["route-b6-"] = {}, ["route-d-b6-"] = { 571 } }
 
 local function player(class: string, level: number)
     mock.setPlayer({ class = class, level = level, race = RACE[class] ?? "Orc" })
@@ -119,11 +121,54 @@ local function dungeonShape()
     shape("route-d-b6-", "Levelling/Horde 1-60 (dungeons)")
 end
 
-local function everyClass(prefix: string)
+-- does a step (or part) exist for this class, in this lean mode?
+local function forClass(s: { classes: string[]?, optional: boolean? }, class: string, lean: boolean): boolean
+    if lean and s.optional then return false end
+    if s.classes == nil then return true end
+    for _, c in ipairs(s.classes :: string[]) do
+        if c == class then return true end
+    end
+    return false
+end
+
+-- every quest's hand-in exists at most once for each class, lean mode on or off: a quest that is
+-- mandatory for some classes is an optional step (or none) for the others, never both
+local function oneHandIn(prefix: string)
+    for _, lean in ipairs({ true, false }) do
+        for _, class in ipairs(CLASSES) do
+            local n: { [number]: number } = {}
+            for _, g in ipairs(route(prefix)) do
+                for _, s in ipairs(g.steps ?? {}) do
+                    if forClass(s, class, lean) then
+                        if s.kind == "turnin" and s.quest then n[s.quest] = (n[s.quest] ?? 0) + 1 end
+                        for _, p in ipairs(s.parts ?? {}) do
+                            if p.kind == "turnin" and forClass(p, class, lean) then
+                                n[p.quest] = (n[p.quest] ?? 0) + 1
+                            end
+                        end
+                    end
+                end
+            end
+            for q, k in pairs(n) do
+                if k > 1 then print(prefix, class, lean, q, k) end
+                expect(k).toBe(1)
+            end
+        end
+    end
+end
+
+@test("no Horde class gets a B6 quest's hand-in twice, lean mode on or off (solo and dungeon)")
+local function handInsOnce()
+    oneHandIn("route-b6-")
+    oneHandIn("route-d-b6-")
+end
+
+local function everyClass(prefix: string, lean: boolean?)
+    db.lean = lean ~= false
     for _, class in ipairs(CLASSES) do
         char().progress = {}
         w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
-        for _, q in ipairs(HANDOFF) do w.onQuest[q] = true end
+        for _, q in ipairs(HANDOFF[prefix]) do w.onQuest[q] = true end
         spells = {}
         local all: string[] = {}
         for _, g in ipairs(route(prefix)) do
@@ -151,6 +196,13 @@ end
 @test("every Horde class plays the B6 dungeon route start to end with its own trainer visits only")
 local function dungeonClasses()
     everyClass("route-d-b6-")
+end
+
+@test("with lean mode off (optional quests on) every Horde class still plays both B6 routes to the end")
+local function notLean()
+    everyClass("route-b6-", false)
+    everyClass("route-d-b6-", false)
+    db.lean = true
 end
 
 @test("each folder chains its B6 guides, and the first fits a level-47 character of any Horde race")

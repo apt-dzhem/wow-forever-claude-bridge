@@ -1,14 +1,14 @@
 import SILITHUS from "/maps"
 import type Guide from "/types"
 
--- ForeverRoute B6, levels 57-58: Silithus. Our own Horde route, chosen and ordered with the ForeverRoute simulator from the Forever DB (planner/bands/b6_*.py); no other guide was used.
+-- ForeverRoute B6, levels 58-59: Silithus. Our own Horde route, chosen and ordered with the ForeverRoute simulator from the Forever DB (planner/bands/b6_*.py); no other guide was used.
 -- Optional steps (skipped in lean mode, the default) are quests the simulator found slower than the grind steps beside them; with lean mode off, do them and the grind steps shorten.
 -- Dungeon variant: the solo route with dungeon runs where they beat the quests they replace.
 export const guide: Guide = {
-    id = "route-d-b6-57-58-silithus",
-    title = "Horde (dungeons) 57-58: Silithus",
+    id = "route-d-b6-58-59-silithus",
+    title = "Horde (dungeons) 58-59: Silithus",
     folder = "Levelling/Horde 1-60 (dungeons)",
-    minLevel = 57, maxLevel = 58,
+    minLevel = 58, maxLevel = 59,
     steps = {
         { kind = "talk", map = SILITHUS, x = 51.8, y = 39, targets = { "Calandrath" }, bind = true,
           onlyIf = { notBoundAt = "Cenarion Hold" }, text = "Set your hearthstone at Calandrath" },
@@ -22,18 +22,18 @@ export const guide: Guide = {
           text = "Accept |cffffd100Securing the Supply Lines|r from Windcaller Proudhorn" },
         { kind = "accept", quest = 8277, map = SILITHUS, x = 51.61, y = 38.63, targets = { "Beetix Ficklespragg" },
           text = "Accept |cffffd100Deadly Desert Venom|r from Beetix Ficklespragg" },
-        { kind = "complete", quest = 8277, obj = 2, map = SILITHUS, x = 44.77, y = 41.84, group = "g11",
+        { kind = "complete", quest = 8277, obj = 2, map = SILITHUS, x = 44.77, y = 41.84, group = "g10",
           targets = { "Sand Skitterer" }, kills = 44,
           text = "|cffffd100Deadly Desert Venom|r: collect 8 Sand Skitterer Fang" },
-        { kind = "complete", quest = 8318, map = SILITHUS, x = 40.86, y = 42.22, group = "g11",
+        { kind = "complete", quest = 8318, map = SILITHUS, x = 40.86, y = 42.22, group = "g10",
           targets = { "Twilight Prophet", "Twilight Overlord", "Twilight Stonecaller" }, kills = 11,
           text = "|cffffd100Secret Communication|r: collect 10 Encrypted Twilight Text" },
         { kind = "turnin", quest = 8318, map = SILITHUS, x = 48.57, y = 37.78, targets = { "Bor Wildmane" },
           xp = 6600, text = "Turn in |cffffd100Secret Communication|r to Bor Wildmane" },
-        { kind = "complete", quest = 8280, map = SILITHUS, x = 37.93, y = 32.31, group = "g12",
+        { kind = "complete", quest = 8280, map = SILITHUS, x = 37.93, y = 32.31, group = "g11",
           targets = { "Dredge Striker" }, kills = 15,
           text = "|cffffd100Securing the Supply Lines|r: kill 15 Dredge Striker" },
-        { kind = "complete", quest = 8277, obj = 1, map = SILITHUS, x = 37.61, y = 29.75, group = "g12",
+        { kind = "complete", quest = 8277, obj = 1, map = SILITHUS, x = 37.61, y = 29.75, group = "g11",
           targets = { "Stonelash Scorpid" }, kills = 44,
           text = "|cffffd100Deadly Desert Venom|r: collect 8 Stonelash Scorpid Stinger" },
         { kind = "turnin", quest = 8277, map = SILITHUS, x = 51.61, y = 38.63, targets = { "Beetix Ficklespragg" },
