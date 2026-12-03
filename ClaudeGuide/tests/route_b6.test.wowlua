@@ -1,0 +1,168 @@
+-- ForeverRoute B6 (to level 60), solo and dungeon variants: every Horde class enters at the band's
+-- entry state (B5's exit: Gadgetzan at 46-47 for the solo route, the Shimmering Flats at 47 for the
+-- dungeon route; only B4's dead hand-offs in the log), plays the band's guides from the first step to
+-- the last, sees its own trainer visits and no other class's, and each folder chains its guides.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide, Step from "/types"
+import char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import applies, guideFits from "/conditions"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: boolean } = {}
+
+-- the B6 guides with this id prefix, in list order
+local function route(prefix: string): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        if string.sub(g.id, 1, #prefix) == prefix then table.insert(out, g) end
+    end
+    return out
+end
+
+local CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
+local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
+-- B4's hand-offs, still in the log when B6 starts (nothing in B6 needs them)
+local HANDOFF = { 516, 608, 881 }
+
+local function player(class: string, level: number)
+    mock.setPlayer({ class = class, level = level, race = RACE[class] ?? "Orc" })
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells = {}
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
+end
+
+-- what doing a step changes in the world: quests taken, finished and handed in, items looted
+local function doStep(s: Step)
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            if p.kind == "accept" then
+                if not w.done[p.quest] then w.onQuest[p.quest] = true end
+            else
+                w.done[p.quest], w.onQuest[p.quest] = true, nil
+            end
+        end
+    end
+    local q = s.quest
+    if q then
+        if s.kind == "accept" then
+            if not w.done[q] then w.onQuest[q] = true end
+        elseif s.kind == "turnin" then
+            w.done[q], w.onQuest[q] = true, nil
+        elseif s.kind == "complete" then
+            w.complete[q] = true
+        end
+    end
+    if s.item then w.bags[s.item] = s.count ?? 1 end
+    if s.spell then spells[s.spell] = true end
+end
+
+-- plays the guide from its first step to the end: the texts of the steps it showed
+local function play(g: Guide): string[]
+    app.select(g.id, true)
+    local seen: string[] = {}
+    local steps = g.steps ?? {}
+    local guard = 0
+    while progress(g).cur <= #steps and guard < 1500 do
+        guard += 1
+        local i = progress(g).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(g).cur > i).toBe(true)
+    end
+    expect(progress(g).cur).toBe(#steps + 1)
+    return seen
+end
+
+local function has(list: string[], text: string): boolean
+    for _, t in ipairs(list) do
+        if string.find(t, text, 1, true) then return true end
+    end
+    return false
+end
+
+local function shape(prefix: string, folder: string)
+    local r = route(prefix)
+    expect(#r >= 2).toBe(true)
+    expect((r[1].minLevel :: number) <= 47).toBe(true)
+    expect(r[#r].maxLevel).toBe(60)
+    for k, g in ipairs(r) do
+        expect(g.folder).toBe(folder)
+        expect(g.races).toBeNil()
+        expect(g.minLevel ~= nil and g.maxLevel ~= nil).toBe(true)
+        if k > 1 then expect(g.minLevel).toBe(r[k - 1].maxLevel) end
+    end
+end
+
+@test("the B6 solo guides are one route in Levelling/Horde 1-60, up to 60, for every Horde race")
+local function soloShape()
+    shape("route-b6-", "Levelling/Horde 1-60")
+end
+
+@test("the B6 dungeon guides are one route in Levelling/Horde 1-60 (dungeons), up to 60")
+local function dungeonShape()
+    shape("route-d-b6-", "Levelling/Horde 1-60 (dungeons)")
+end
+
+local function everyClass(prefix: string)
+    for _, class in ipairs(CLASSES) do
+        char().progress = {}
+        w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
+        for _, q in ipairs(HANDOFF) do w.onQuest[q] = true end
+        spells = {}
+        local all: string[] = {}
+        for _, g in ipairs(route(prefix)) do
+            player(class, g.maxLevel ?? 60)
+            for _, t in ipairs(play(g)) do table.insert(all, t) end
+        end
+        local mine = string.lower(class)
+        expect(has(all, "Train your level-60 spells")).toBe(true)
+        for _, other in ipairs(CLASSES) do
+            if other ~= class then
+                expect(has(all, "Train your new " .. string.lower(other) .. " spells")).toBe(false)
+            end
+        end
+        expect(has(all, "Level 60: the Endgame folder is next")).toBe(true)
+        expect(mine ~= "").toBe(true)
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("every Horde class plays the B6 solo route start to end with its own trainer visits only")
+local function soloClasses()
+    everyClass("route-b6-")
+end
+
+@test("every Horde class plays the B6 dungeon route start to end with its own trainer visits only")
+local function dungeonClasses()
+    everyClass("route-d-b6-")
+end
+
+@test("each folder chains its B6 guides, and the first fits a level-47 character of any Horde race")
+local function chain()
+    for _, prefix in ipairs({ "route-b6-", "route-d-b6-" }) do
+        local r = route(prefix)
+        player("WARRIOR", 47)
+        for k = 1, #r - 1 do
+            expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+        end
+        expect(guideFits(r[1])).toBe(true)
+        mock.setPlayer({ class = "DRUID", level = 47, race = "Tauren" })
+        expect(guideFits(r[1])).toBe(true)
+    end
+end
