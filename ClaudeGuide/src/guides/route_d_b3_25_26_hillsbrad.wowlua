@@ -10,6 +10,9 @@ export const guide: Guide = {
     folder = "Levelling/Horde 1-60 (dungeons)",
     minLevel = 25, maxLevel = 26,
     steps = {
+        { kind = "complete", quest = 1536, map = HILLSBRAD, x = 62.18, y = 20.79, classes = { "SHAMAN" },
+          text = "|cffffd100Call of Water|r: fill the Red Waterskin at Tarren Mill's Spring Well",
+          note = "Shamans: the well in the middle of Tarren Mill. Keep the waterskin for Brine (next band)." },
         { kind = "accept", quest = 567, map = HILLSBRAD, x = 62.33, y = 20.45,
           targets = { "High Executor Darthalia" },
           text = "Accept |cffffd100Dangerous!|r from High Executor Darthalia" },

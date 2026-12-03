@@ -41,12 +41,14 @@ local function setup()
     mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
 end
 
--- the band's entry: Journey to Tarren Mill (from the Barrens band) in the log
-local function enter()
+-- the band's entry (B2's exit): Journey to Tarren Mill in the log for druids and paladins only,
+-- Touch of Weakness for Undead priests
+local function enter(class: string?)
     w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
     spells = {}
     char().progress = {}
-    w.onQuest[1065] = true
+    if class == "DRUID" or class == "PALADIN" then w.onQuest[1065] = true end
+    if class == "PRIEST" then w.onQuest[5662] = true end
 end
 
 -- what doing a step changes in the world: quests taken, finished and handed in, items, spells
@@ -104,20 +106,21 @@ end
 -- class steps of each class in the band (training at 22 and 30 where the route passes its trainer,
 -- hunters' ammunition, the druids' Thunder Bluff hop)
 local CLASS_STEPS: { [string]: string[] } = {
-    WARRIOR = { "Train Intimidating Shout", "Train Slam" },
+    WARRIOR = { "Train Intimidating Shout", "Train Slam", "Speak with Ruga", "Trial at the Field of Giants" },
     PALADIN = { "Train Concentration Aura", "Train Divine Intervention" },
     HUNTER = { "Train Scorpid Sting", "Hunters: restock arrows" },
     ROGUE = { "Train Distract", "Train Kidney Shot" },
     PRIEST = { "Train Mind Vision", "Train Shadow Protection" },
-    SHAMAN = { "Train Cure Disease" },
+    SHAMAN = { "Train Cure Disease", "Call of Water" },
     MAGE = { "Train Frost Ward", "Train Amplify Magic" },
-    WARLOCK = { "Train Eye of Kilrogg", "Train Demon Armor" },
+    WARLOCK = { "Train Eye of Kilrogg", "Train Demon Armor", "Devourer of Souls", "Hearts of the Pure",
+                "The Binding" },
     DRUID = { "Train Rake", "Fly to Thunder Bluff" },
 }
 local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
 
 local function playBand(prefix: string, class: string): string[]
-    enter()
+    enter(class)
     local all: string[] = {}
     for _, g in ipairs(route(prefix, true)) do
         player(class, g.maxLevel ?? 60, RACE[class])
@@ -159,7 +162,8 @@ local function everyClassSolo()
         for other, theirs in pairs(CLASS_STEPS) do
             if other ~= class then expect(has(all, theirs[1])).toBe(false) end
         end
-        expect(has(all, "Hand in and pick up at Apothecary Lydon")).toBe(true)
+        -- Journey to Tarren Mill and Blood of Innocents only for those who carry it (druids, paladins)
+        expect(has(all, "Blood of Innocents")).toBe(class == "DRUID" or class == "PALADIN")
         expect(has(all, "Get the Freewind Post flight path")).toBe(true)
         expect(mock.errors()).toEqual({})
     end
