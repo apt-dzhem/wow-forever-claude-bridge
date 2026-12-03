@@ -36,5 +36,4 @@ export const THOUSAND_NEEDLES = 1441
 export const RIVERGLADES = 2548  -- Riverglades (WoW Forever): Rog'mar, Powderfuse Port
 export const SILVERPINE = 1421
 export const ALTERAC = 1416
-export const THOUSAND_NEEDLES = 1441
 export const ASHENVALE = 1440
