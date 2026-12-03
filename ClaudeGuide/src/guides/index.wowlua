@@ -77,6 +77,15 @@ import guide as routeDB65556Plaguelands from "./route_d_b6_55_56_plaguelands"
 import guide as routeDB65657Winterspring from "./route_d_b6_56_57_winterspring"
 import guide as routeDB65758Silithus from "./route_d_b6_57_58_silithus"
 import guide as routeDB65860MountHyjal from "./route_d_b6_58_60_mount_hyjal"
+import guide as routeB4HillsbradArathi from "./route_b4_hillsbrad_arathi"
+import guide as routeB4NeedlesDesolace from "./route_b4_needles_desolace"
+import guide as routeB4Stranglethorn from "./route_b4_stranglethorn"
+import guide as routeB4Riverglades from "./route_b4_riverglades"
+import guide as routeDB4HillsbradArathi from "./route_d_b4_hillsbrad_arathi"
+import guide as routeDB4NeedlesDesolace from "./route_d_b4_needles_desolace"
+import guide as routeDB4Stranglethorn from "./route_d_b4_stranglethorn"
+import guide as routeDB4DrownedCity from "./route_d_b4_drowned_city"
+import guide as routeDB4Riverglades from "./route_d_b4_riverglades"
 
 import guide as routeB3Hills1 from "./route_b3_21_23_hillsbrad"
 import guide as routeB3Ashenvale from "./route_b3_23_24_ashenvale_stonetalon"
@@ -177,6 +186,15 @@ export const guides: Guide[] = {
     routeDB65657Winterspring,
     routeDB65758Silithus,
     routeDB65860MountHyjal,
+    routeB4HillsbradArathi,
+    routeB4NeedlesDesolace,
+    routeB4Stranglethorn,
+    routeB4Riverglades,
+    routeDB4HillsbradArathi,
+    routeDB4NeedlesDesolace,
+    routeDB4Stranglethorn,
+    routeDB4DrownedCity,
+    routeDB4Riverglades,
 }
 
 -- Our own Horde 1-60 route: the starting zones in its dungeon folder too, then both folders in level
