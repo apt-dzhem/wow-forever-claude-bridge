@@ -7,6 +7,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     permissions:
       contents: write # GitHub releases
     steps:
@@ -21,7 +22,19 @@ jobs:
       # tests take screenshots (mock.screenshot); the runner has no GPU, lavapipe draws in software
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq mesa-vulkan-drivers
       - run: wowlua check --locked --message-format github
-      - run: wowlua test --locked --message-format github
+      # one test file at a time: run together, the levelling route's tests (every guide played for every
+      # race and class) need more memory than a hosted runner has
+      - name: wowlua test (file by file)
+        run: |
+          set -e
+          for pkg in claude-guide:ClaudeGuide mob-spawns:MobSpawns; do
+            for f in "${pkg#*:}"/tests/*.test.wowlua; do
+              [ -e "$f" ] || continue
+              echo "::group::$f"
+              wowlua test --locked --message-format github -p "${pkg%%:*}" "tests/${f##*/}"
+              echo "::endgroup::"
+            done
+          done
       - run: wowlua build --release --locked
       # A v* tag: one release with ClaudeGuide and MobSpawns in one zip (publish.bundle-addons)
       - if: startsWith(github.ref, 'refs/tags/')
