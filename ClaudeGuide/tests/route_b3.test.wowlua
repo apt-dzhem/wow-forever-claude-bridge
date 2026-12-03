@@ -16,6 +16,8 @@ import type FakeWorld from "./helpers"
 
 local w: FakeWorld
 local spells: { [number]: boolean } = {}
+-- quests a character was offered twice (an accept while on it or after it, a hand-in after it)
+local dups: string[] = {}
 
 -- the band's guides of one folder, in list order (prefix "route-b3-" or "route-d-b3-")
 local function route(prefix: string, steps: boolean): Guide[]
@@ -46,6 +48,7 @@ end
 local function enter(class: string?)
     w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
     spells = {}
+    dups = {}
     char().progress = {}
     if class == "DRUID" or class == "PALADIN" then w.onQuest[1065] = true end
     if class == "PRIEST" then w.onQuest[5662] = true end
@@ -55,6 +58,9 @@ end
 local function doStep(s: Step)
     for _, p in ipairs(s.parts ?? {}) do
         if applies(p) then
+            if (p.kind == "accept" and (w.onQuest[p.quest] or w.done[p.quest])) or (p.kind ~= "accept" and w.done[p.quest]) then
+                table.insert(dups, p.text)
+            end
             if p.kind == "accept" then
                 if not w.done[p.quest] then w.onQuest[p.quest] = true end
             else
@@ -65,8 +71,10 @@ local function doStep(s: Step)
     local q = s.quest
     if q then
         if s.kind == "accept" then
+            if w.onQuest[q] or w.done[q] then table.insert(dups, s.text) end
             if not w.done[q] then w.onQuest[q] = true end
         elseif s.kind == "turnin" then
+            if w.done[q] then table.insert(dups, s.text) end
             w.done[q], w.onQuest[q] = true, nil
         elseif s.kind == "complete" or s.kind == "do" then
             w.complete[q] = true
@@ -165,6 +173,18 @@ local function everyClassSolo()
         -- Journey to Tarren Mill and Blood of Innocents only for those who carry it (druids, paladins)
         expect(has(all, "Blood of Innocents")).toBe(class == "DRUID" or class == "PALADIN")
         expect(has(all, "Get the Freewind Post flight path")).toBe(true)
+        -- the per-class choices (b3.md): A New Ore Sample and Serpent Wild for warriors, Dangerous! optional for all
+        expect(has(all, "A New Ore Sample")).toBe(class == "WARRIOR")
+        expect(has(all, "Serpent Wild")).toBe(class == "WARRIOR")
+        -- shamans finish Call of Water here and leave with its last step (96) for Islen Waterseer
+        if class == "SHAMAN" then
+            expect(w.done[1534] ?? false).toBe(true)
+            expect(w.done[100] ?? false).toBe(true)
+            expect(w.onQuest[96] ?? false).toBe(true)
+        end
+        expect(has(all, "Dangerous!")).toBe(false)
+        -- no quest is taken or handed in twice, whatever copies of a step the character sees
+        expect(dups).toEqual({})
         expect(mock.errors()).toEqual({})
     end
 end
@@ -181,6 +201,8 @@ local function everyClassDungeon()
         end
         expect(has(all, "Run Shadowfang Keep")).toBe(true)
         expect(has(all, "Run the City of Dalaran")).toBe(true)
+        expect(has(all, "A New Ore Sample")).toBe(class == "WARRIOR")
+        expect(dups).toEqual({})
         expect(mock.errors()).toEqual({})
     end
 end
@@ -284,4 +306,24 @@ local function optionalQuests()
     -- the kill steps end at the same level + XP: with the quests' XP in hand they give at least 20k less
     expect(fullKill < leanKill - 20000).toBe(true)
     expect(mock.errors()).toEqual({})
+end
+
+@test("the kill steps name level-appropriate camps, not the higher murlocs, nagas and yetis")
+local function camps()
+    local high = { "Torn Fin Oracle", "Torn Fin Tidehunter", "Daggerspine Shorehunter", "Daggerspine Siren",
+                   "Ferocious Yeti", "Mountain Yeti" }
+    local n = 0
+    for _, prefix in ipairs({ "route-b3-", "route-d-b3-" }) do
+        for _, g in ipairs(route(prefix, true)) do
+            for _, s in ipairs(g.steps ?? {}) do
+                if s.kind == "do" and s.level then
+                    n += 1
+                    for _, t in ipairs(s.targets ?? {}) do
+                        for _, h in ipairs(high) do expect(t == h).toBe(false) end
+                    end
+                end
+            end
+        end
+    end
+    expect(n >= 20).toBe(true)
 end
