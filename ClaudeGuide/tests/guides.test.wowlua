@@ -17,9 +17,22 @@ local function setup()
     char().progress = {}
 end
 
+-- Every guide with its own steps: a twin that shares another guide's steps table (a route's dungeon
+-- folder reuses its solo guides) renders the same, so it's walked once.
+local function eachDistinct(fn: (g: any) -> ())
+    local seen: { [any]: boolean } = {}
+    for _, g in ipairs(guides) do
+        local steps = g.steps
+        if not (steps and seen[steps]) then
+            if steps then seen[steps] = true end
+            fn(g)
+        end
+    end
+end
+
 @test("every guide opens and renders every step without errors")
 local function rendersAll()
-    for _, g in ipairs(guides) do
+    eachDistinct(function(g: any)
         app.select(g.id, true)
         for i = 1, #(g.steps ?? {}) do
             app.jump(i)
@@ -27,7 +40,7 @@ local function rendersAll()
         end
         app.step(1)
         app.step(-1)
-    end
+    end)
     expect(mock.errors()).toEqual({})
 end
 
@@ -149,13 +162,13 @@ end
 local function noTaintingPins()
     local setPin = mock.fake("C_Map.SetUserWaypoint", function() end)
     local track = mock.fake("C_SuperTrack.SetSuperTrackedUserWaypoint", function() end)
-    for _, g in ipairs(guides) do
+    eachDistinct(function(g: any)
         app.select(g.id, true)
         for i = 1, #(g.steps ?? {}) do
             app.jump(i)
             tick()
         end
-    end
+    end)
     app.select("rot-and-regret", true)
     app.jump(1)
     app.pinCurrent()
