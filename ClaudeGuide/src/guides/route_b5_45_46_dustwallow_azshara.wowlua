@@ -9,15 +9,8 @@ export const guide: Guide = {
     folder = "Levelling/Horde 1-60",
     minLevel = 45, maxLevel = 46,
     steps = {
-        { kind = "fly", map = FERALAS, x = 75.43, y = 44.31, targets = { "Shyn" }, flyTo = "Camp Taurajo",
-          text = "Fly to Camp Taurajo" },
-        { kind = "go", map = DUSTWALLOW, x = 35.57, y = 31.83,
-          via = {
-              { map = BARRENS, x = 50.2, y = 78.4 }, { x = 28.5, y = 47.2 },
-          }, text = "Ride east into Dustwallow Marsh to Brackenwall Village",
-          note = "The road east out of the southern Barrens crosses into the marsh; Brackenwall is north of it." },
-        { kind = "talk", map = DUSTWALLOW, x = 35.57, y = 31.83, targets = { "Shardi" },
-          learnFlight = "Brackenwall Village", text = "Get the Brackenwall Village flight path from Shardi" },
+        { kind = "fly", map = FERALAS, x = 75.43, y = 44.31, targets = { "Shyn" }, flyTo = "Brackenwall Village",
+          text = "Fly to Brackenwall Village" },
         { kind = "accept", quest = 1168, map = DUSTWALLOW, x = 37.37, y = 31.39, targets = { "Tharg" },
           text = "Accept |cffffd100Army of the Black Dragon|r from Tharg" },
         { kind = "accept", quest = 1169, map = DUSTWALLOW, x = 37.15, y = 33.09, targets = { "Draz'Zilb" },
