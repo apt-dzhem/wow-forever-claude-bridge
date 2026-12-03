@@ -101,18 +101,18 @@ local function has(list: string[], text: string): boolean
     return false
 end
 
--- class steps of each class in the band (training at 22-30 where the route passes its trainer,
--- hunters' ammunition, druids' Thunder Bluff hops)
+-- class steps of each class in the band (training at 22 and 30 where the route passes its trainer,
+-- hunters' ammunition, the druids' Thunder Bluff hop)
 local CLASS_STEPS: { [string]: string[] } = {
-    WARRIOR = { "Train Intimidating Shout", "Train Execute", "Train Challenging Shout", "Train Slam" },
-    PALADIN = { "Train Concentration Aura", "Train Hammer of Justice", "Train Divine Intervention" },
-    HUNTER = { "Train Beast Lore", "Train Rapid Fire", "Hunters: restock arrows" },
-    ROGUE = { "Train Distract", "Train Detect Traps", "Train Kidney Shot" },
-    PRIEST = { "Train Mind Vision", "Train Mana Burn", "Train Shadow Protection" },
-    SHAMAN = { "Train Frost Resistance Totem", "Train Far Sight" },
-    MAGE = { "Train Frost Ward", "Train Counterspell", "Train Amplify Magic" },
-    WARLOCK = { "Train Eye of Kilrogg", "Train Drain Mana", "Train Demon Armor" },
-    DRUID = { "Train Rake", "Train Dash", "Fly to Thunder Bluff" },
+    WARRIOR = { "Train Intimidating Shout", "Train Slam" },
+    PALADIN = { "Train Concentration Aura", "Train Divine Intervention" },
+    HUNTER = { "Train Scorpid Sting", "Hunters: restock arrows" },
+    ROGUE = { "Train Distract", "Train Kidney Shot" },
+    PRIEST = { "Train Mind Vision", "Train Shadow Protection" },
+    SHAMAN = { "Train Cure Disease" },
+    MAGE = { "Train Frost Ward", "Train Amplify Magic" },
+    WARLOCK = { "Train Eye of Kilrogg", "Train Demon Armor" },
+    DRUID = { "Train Rake", "Fly to Thunder Bluff" },
 }
 local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
 
@@ -129,8 +129,8 @@ end
 @test("the band's solo and dungeon guides are routes in their folders, for every Horde race, by level")
 local function shape()
     local solo, dng = route("route-b3-", true), route("route-d-b3-", true)
-    expect(#solo).toBe(6)
-    expect(#dng).toBe(6)
+    expect(#solo).toBe(5)
+    expect(#dng).toBe(5)
     for _, set in ipairs({ solo, dng }) do
         for k, g in ipairs(set) do
             expect(g.races).toBeNil()

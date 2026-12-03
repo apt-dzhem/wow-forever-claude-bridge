@@ -28,16 +28,14 @@ import guide as palaCharger from "./pala_charger"
 
 import guide as routeB3Hills1 from "./route_b3_21_23_hillsbrad"
 import guide as routeB3Ashenvale from "./route_b3_23_24_ashenvale_stonetalon"
-import guide as routeB3Needles1 from "./route_b3_24_25_barrens_needles"
+import guide as routeB3Needles from "./route_b3_24_25_barrens_needles"
 import guide as routeB3Hills2 from "./route_b3_25_26_hillsbrad"
-import guide as routeB3Needles2 from "./route_b3_26_28_needles"
-import guide as routeB3Arathi from "./route_b3_28_31_alterac_arathi"
+import guide as routeB3TarrenMill from "./route_b3_26_31_tarren_mill"
 import guide as routeDB3Hills1 from "./route_d_b3_21_23_hillsbrad"
 import guide as routeDB3Ashenvale from "./route_d_b3_23_24_ashenvale_stonetalon"
-import guide as routeDB3Needles1 from "./route_d_b3_24_25_barrens_needles"
+import guide as routeDB3Needles from "./route_d_b3_24_25_barrens_needles"
 import guide as routeDB3Hills2 from "./route_d_b3_25_26_hillsbrad"
-import guide as routeDB3Needles2 from "./route_d_b3_26_28_needles"
-import guide as routeDB3Arathi from "./route_d_b3_28_31_alterac_arathi"
+import guide as routeDB3TarrenMill from "./route_d_b3_26_31_tarren_mill"
 import guide as routeDB3Sfk from "./route_d_b3_sfk"
 import guide as routeDB3Dalaran from "./route_d_b3_dalaran"
 export const guides: Guide[] = {
@@ -67,16 +65,14 @@ export const guides: Guide[] = {
     palaCharger,
     routeB3Hills1,
     routeB3Ashenvale,
-    routeB3Needles1,
+    routeB3Needles,
     routeB3Hills2,
-    routeB3Needles2,
-    routeB3Arathi,
+    routeB3TarrenMill,
     routeDB3Hills1,
     routeDB3Ashenvale,
-    routeDB3Needles1,
+    routeDB3Needles,
     routeDB3Hills2,
-    routeDB3Needles2,
-    routeDB3Arathi,
+    routeDB3TarrenMill,
     routeDB3Sfk,
     routeDB3Dalaran,
 }
