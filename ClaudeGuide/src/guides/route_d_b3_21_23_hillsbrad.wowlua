@@ -1,4 +1,4 @@
-import DUROTAR, HILLSBRAD, ORGRIMMAR, SILVERPINE, TIRISFAL, UNDERCITY from "/maps"
+import DUROTAR, HILLSBRAD, ORGRIMMAR, SILVERPINE, TIRISFAL, UNDERCITY, WETLANDS from "/maps"
 import type Guide from "/types"
 
 -- ForeverRoute band B3 (dungeon variant), part 1: the zeppelin to the Undercity, Shadowfang Keep on
@@ -13,6 +13,9 @@ export const guide: Guide = {
         { kind = "talk", map = ORGRIMMAR, x = 52.15, y = 62.13, targets = { "Kaja" }, at = "merchant",
           classes = { "HUNTER" }, text = "Hunters: buy arrows or shot at Kaja (three or four stacks)",
           note = "Kaja, Guns and Ammo, a short walk east of the flight master's tower." },
+        { kind = "accept", quest = 1528, map = ORGRIMMAR, x = 37.96, y = 37.73, targets = { "Searn Firewarder" },
+          classes = { "SHAMAN" }, text = "Accept |cffffd100Call of Water|r from Searn Firewarder",
+          note = "Shamans: the water totem's first step (level 20). Islen Waterseer, south of Ratchet, comes later in the band." },
         { kind = "go", map = DUROTAR, x = 50.8, y = 13.7,
           text = "Take the zeppelin to Undercity at the tower outside Orgrimmar",
           note = "The tower stands just outside the front gate of Orgrimmar. Board the zeppelin marked for Undercity." },
@@ -24,6 +27,19 @@ export const guide: Guide = {
           classes = { "PRIEST" }, races = { "Scourge" }, onlyIf = { onQuest = { 5662 } }, xp = 210,
           text = "Turn in |cffffd100Touch of Weakness|r to Aelthalyste",
           note = "Undead priests: the Touch of Weakness quest from Orgrimmar ends here." },
+        { kind = "accept", quest = 1823, map = UNDERCITY, x = 47.4, y = 17.29, targets = { "Baltus Fowler" },
+          classes = { "WARRIOR" }, text = "Accept |cffffd100Speak with Ruga|r from Baltus Fowler",
+          note = "Warriors: the level-20 trial. Ruga Ragetotem is in Camp Taurajo, later in the band." },
+        { kind = "accept", quest = 1472, map = UNDERCITY, x = 85.06, y = 25.99, targets = { "Carendin Halgar" },
+          classes = { "WARLOCK" }, text = "Accept |cffffd100Devourer of Souls|r from Carendin Halgar",
+          note = "Warlocks: the succubus (level 20), in the Undercity's Magic Quarter." },
+        { kind = "talk", map = UNDERCITY, x = 84.81, y = 14.83, targets = { "Godrick Farsan" },
+          classes = { "WARLOCK" }, text = "Hand in and pick up at Godrick Farsan",
+          note = "Dalin Forgewright is on the Silverpine road, Comar Villard in the Wetlands: both on the way.",
+          parts = {
+              { kind = "turnin", quest = 1472, xp = 155, text = "Turn in |cffffd100Devourer of Souls|r" },
+              { kind = "accept", quest = 1476, text = "Accept |cffffd100Hearts of the Pure|r" },
+          } },
         { kind = "accept", quest = 1013, map = UNDERCITY, x = 53.74, y = 54.46, targets = { "Keeper Bel'dugur" },
           text = "Accept |cffffd100The Book of Ur|r from Keeper Bel'dugur",
           note = "Keeper Bel'dugur stands in the Apothecarium, in the Undercity's south-west quarter." },
@@ -44,6 +60,10 @@ export const guide: Guide = {
         { kind = "do", quest = 1014, map = SILVERPINE, x = 44.8, y = 67.8,
           text = "Run Shadowfang Keep: |cffffd100Arugal Must Die|r, |cffffd100Deathstalkers in Shadowfang|r and |cffffd100The Book of Ur|r",
           note = "Deathstalker Vincent (the hand-in of Deathstalkers in Shadowfang) is in the courtyard; the Book of Ur lies in the library; Arugal is at the top of the keep." },
+        { kind = "complete", quest = 1476, obj = 1, map = SILVERPINE, x = 48, y = 86,
+          targets = { "Dalin Forgewright" }, classes = { "WARLOCK" }, kills = 1,
+          text = "|cffffd100Hearts of the Pure|r: Dalin's Heart from Dalin Forgewright",
+          note = "Warlocks: Dalin camps in the hills south of the keep, near the Hillsbrad border." },
         { kind = "go", map = HILLSBRAD, x = 20.79, y = 47.4,
           via = {
               { map = SILVERPINE, x = 58, y = 70 },
@@ -67,10 +87,10 @@ export const guide: Guide = {
           text = "Turn in |cffffd100Time To Strike|r to High Executor Darthalia" },
         { kind = "talk", map = HILLSBRAD, x = 61.44, y = 19.06, targets = { "Apothecary Lydon" },
           text = "Hand in and pick up at Apothecary Lydon",
-          note = "Journey to Tarren Mill comes from the Barrens band (Apothecary Zamah).",
+          note = "Journey to Tarren Mill comes from the Barrens band (Apothecary Zamah in Thunder Bluff, for druids and paladins): only if you carry it.",
           parts = {
               { kind = "turnin", quest = 1065, onlyIf = { onQuest = { 1065 } }, xp = 1350, text = "Turn in |cffffd100Journey to Tarren Mill|r" },
-              { kind = "accept", quest = 1066, text = "Accept |cffffd100Blood of Innocents|r" },
+              { kind = "accept", quest = 1066, onlyIf = { done = { 1065 } }, text = "Accept |cffffd100Blood of Innocents|r" },
               { kind = "accept", quest = 501, text = "Accept |cffffd100Elixir of Pain|r" },
               { kind = "accept", quest = 496, text = "Accept |cffffd100Elixir of Suffering|r" },
           } },
@@ -95,7 +115,7 @@ export const guide: Guide = {
           }, group = "durn", text = "|cffffd100The Rescue|r: free Drull and Tog'thar",
           note = "Drull at (75, 42), Tog'thar at (80, 40): open their cages." },
         { kind = "complete", quest = 1066, map = HILLSBRAD, x = 79, y = 42, group = "durn",
-          targets = { "Syndicate Shadow Mage" },
+          targets = { "Syndicate Shadow Mage" }, onlyIf = { onQuest = { 1066 } },
           text = "|cffffd100Blood of Innocents|r: 5 Vials of Innocent Blood from the Syndicate Shadow Mages" },
         { kind = "go", map = HILLSBRAD, x = 62, y = 20, text = "Back to Tarren Mill" },
         { kind = "turnin", quest = 498, map = HILLSBRAD, x = 63.24, y = 20.66, targets = { "Krusk" }, xp = 2200,
@@ -103,7 +123,7 @@ export const guide: Guide = {
         { kind = "talk", map = HILLSBRAD, x = 61.44, y = 19.06, targets = { "Apothecary Lydon" },
           text = "Hand in and pick up at Apothecary Lydon",
           parts = {
-              { kind = "turnin", quest = 1066, xp = 1850, text = "Turn in |cffffd100Blood of Innocents|r" },
+              { kind = "turnin", quest = 1066, onlyIf = { onQuest = { 1066 } }, xp = 1850, text = "Turn in |cffffd100Blood of Innocents|r" },
               { kind = "turnin", quest = 496, xp = 175, text = "Turn in |cffffd100Elixir of Suffering|r" },
               { kind = "accept", quest = 499, text = "Accept |cffffd100Elixir of Suffering|r" },
           } },
@@ -143,5 +163,9 @@ export const guide: Guide = {
         { kind = "turnin", quest = 528, map = HILLSBRAD, x = 62.33, y = 20.45,
           targets = { "High Executor Darthalia" }, xp = 2000,
           text = "Turn in |cffffd100Battle of Hillsbrad|r to High Executor Darthalia" },
+        { kind = "complete", quest = 1476, obj = 2, map = WETLANDS, x = 50, y = 13, targets = { "Comar Villard" },
+          classes = { "WARLOCK" }, kills = 1,
+          text = "|cffffd100Hearts of the Pure|r: Comar's Heart from Comar Villard in the Wetlands",
+          note = "Warlocks: east out of Tarren Mill into the Arathi Highlands, south over Thandol Span into the Wetlands; Comar Villard is in the ruins at the north edge. Then back to Tarren Mill's flight master (or on foot to the Undercity)." },
     },
 }
