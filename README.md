@@ -27,6 +27,7 @@ A small window shows the step you're on, and a floating arrow points to where it
 - **Dungeon checklists:** every quest of a dungeon at once. They open when you enter, sort the room you're in first, and alert you when it's time to loot, click or talk.
 - **Smart steps:** steps for other classes, levels or quests you don't have are skipped. Lean mode skips optional ones.
 - **Party:** who has the step's quest, members' progress, share the step or the quest.
+- **Levelling route:** Horde 1-60 for every Horde race and class, solo or with dungeons, written from WoW Forever's quest data and timed with a levelling simulator. Open **Levelling / Horde 1-60** and pick **Start here**.
 - **Guide folders:** dungeons, levelling, quests, reputation, professions and endgame. A finished guide goes on to the next one, and a folder's guides work as one route.
 - **Current steps:** every step you can work on here gets its own card at once, the way RestedXP shows them: pickups and hand-ins first, then the objectives around you.
 - **Hubs and cities:** a banner at the top at a quest hub or a city says how often the route comes back, where to bind your hearthstone, when to sell, repair or top up food and drink, and what to bank. The step list shows a hub's quests by NPC, with how far each NPC is.

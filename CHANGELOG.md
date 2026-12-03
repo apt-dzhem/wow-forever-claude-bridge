@@ -2,14 +2,20 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
-## Unreleased
+## 0.6.0
 
-### ClaudeGuide
+ClaudeGuide 0.6.0 and MobSpawns 0.6.0 (unchanged). A Horde levelling route from 1 to 60 for every Horde race and class, solo and with dungeons; a Guides menu in side panels; the hub view; guide packs.
 
+### ClaudeGuide 0.6.0
+
+- Levelling route, Horde 1-60: two folders, **Levelling / Horde 1-60** (solo) and **Levelling / Horde 1-60 (dungeons)**, for all five Horde races (Orc, Troll, Tauren, Undead, Skyborne) and every class they can play. Each race starts in its own zone (Durotar, Mulgore, Tirisfal Glades, Zephras Isle) and meets the others at the Crossroads at about 12; from there one path runs to 60 through the Barrens, Hillsbrad, Thousand Needles, Desolace, Stranglethorn, the Riverglades, Tanaris, Feralas, Dustwallow, the Hinterlands, Un'Goro, Felwood, the Plaguelands, Winterspring, Silithus and Mount Hyjal. Class quests and trainer visits are in it for every class, gated by class. The dungeon folder adds the runs that pay (Wailing Caverns, Shadowfang Keep, the City of Dalaran, The Drowned City, Maraudon, Zul'Farrak, Blackmaw Hold, Blackrock Depths, Lower Blackrock Spire and more), each with a checklist that opens inside.
+- The route was written from WoW Forever's own quest data and timed, choice by choice, with a levelling simulator calibrated on logged play: quests are kept where they pay for your class, short kill steps at named camps close the gaps. Quests the route skips are still in the guides as optional steps: lean mode (on by default) hides them; turn it off with `/cg lean` to quest more, and the kill steps that end at a level and XP target shorten or drop by themselves. It hasn't been played through in game yet: report anything wrong with `/cg feedback`.
+- "Start here" in a route folder picks the guide for your race, class and level, so a character can join at any level.
 - Guides menu: a folder opens in its own panel beside the menu, one level at a time, instead of growing the menu down the screen. The open branch is remembered. Names that don't fit are cut short, never wrapped over the next row.
 - A folder lists the guides for your race and class; other races' starting zones and other classes' guides sit under "Other races and classes". A levelling route's folder starts with "Start here:", the guide to play now for your level. A folder with more than 14 guides is split into level ranges, and a panel taller than the screen scrolls.
 - Hubs and cities: the banner sits at the top of the window, over the cards, with one line for the visit ("2 pickups, 1 hand-in · visit 1/3 · back 2×, +4 later"). In the step list a visit reads as a block: the place, then each NPC with the quests to pick up and hand in there, and how far the NPC is at the visit you're at. The visit's pickups and hand-ins no longer get a card each. In combat the banner holds still until the fight ends.
 - Guide packs: another addon (its TOC lists ClaudeGuide as a dependency) can add guides with `ClaudeGuideAPI.RegisterGuides(packName, guides)`. They show in the Guides menu and `/cg list` under a folder named after the pack, after ClaudeGuide's own, and keep their progress per character like any guide. A pack can't replace one of ClaudeGuide's guides or another pack's. Guides that fail a light check are skipped, with one chat line per pack. See "Guide packs" in docs/writing-guides.md.
+- Feedback: a report about a guide from a guide pack names the pack only, never the guide's steps.
 
 ## 0.5.0
 
