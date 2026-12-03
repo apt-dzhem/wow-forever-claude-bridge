@@ -46,6 +46,13 @@ local function setup()
     mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
 end
 
+-- hand-ins per quest: the class-gated copies of a step must never both apply
+local turned: { [number]: number } = {}
+local function handIn(q: number)
+    turned[q] = (turned[q] ?? 0) + 1
+    w.done[q], w.onQuest[q] = true, nil
+end
+
 -- what doing a step changes in the world: quests taken, finished and handed in, spells learned
 local function doStep(s: Step)
     for _, p in ipairs(s.parts ?? {}) do
@@ -53,7 +60,7 @@ local function doStep(s: Step)
             if p.kind == "accept" then
                 if not w.done[p.quest] then w.onQuest[p.quest] = true end
             else
-                w.done[p.quest], w.onQuest[p.quest] = true, nil
+                handIn(p.quest)
             end
         end
     end
@@ -62,7 +69,7 @@ local function doStep(s: Step)
         if s.kind == "accept" then
             if not w.done[q] then w.onQuest[q] = true end
         elseif s.kind == "turnin" then
-            w.done[q], w.onQuest[q] = true, nil
+            handIn(q)
         elseif s.kind == "complete" then
             w.complete[q] = true
         end
@@ -150,6 +157,9 @@ local function everyCombo(prefix: string)
         char().progress = {}
         w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
         spells = {}
+        turned = {}
+        -- band 3 hands shamans 96 Call of Water, complete, for Islen Waterseer
+        if class == "SHAMAN" then w.onQuest[96], w.complete[96] = true, true end
         local all: string[] = {}
         for _, g in ipairs(route(prefix)) do
             player(class, g.maxLevel ?? 60, race)
@@ -161,6 +171,17 @@ local function everyCombo(prefix: string)
         end
         -- warriors: Berserker Stance (The Islander, The Affray); nobody else
         expect(has(all, "The Islander")).toBe(class == "WARRIOR")
+        -- shamans: only the Call of Water hand-in at Islen (the rest is band 3's), and Call of Air
+        expect(has(all, "Call of Water")).toBe(class == "SHAMAN")
+        expect(has(all, "Brazier of Everfount")).toBe(false)
+        expect(has(all, "Call of Air")).toBe(class == "SHAMAN")
+        -- Marg's hand-off to band 5: The Troll Witchdoctor on the way to Grom'gol, Marg Speaks taken there
+        expect(has(all, "The Troll Witchdoctor")).toBe(true)
+        expect(w.onQuest[1261]).toBe(true)
+        -- no quest handed in twice
+        for qq, n in pairs(turned) do
+            if n > 1 then expect(qq).toBe(-1) end
+        end
         expect(mock.errors()).toEqual({})
     end
 end
