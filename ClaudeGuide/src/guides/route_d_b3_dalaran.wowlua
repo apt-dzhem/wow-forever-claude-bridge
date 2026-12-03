@@ -1,0 +1,25 @@
+import HILLSBRAD from "/maps"
+import type Guide from "/types"
+
+-- ForeverRoute band B3 (dungeon variant): the City of Dalaran (WoW Forever, levels 28-35) quests
+-- the route brings (Source of Power, from the Undercity, is left to a later band). Opens by itself inside.
+export const guide: Guide = {
+    id = "route-d-b3-dalaran",
+    title = "City of Dalaran (route quests)",
+    folder = "Levelling/Horde 1-60 (dungeons)",
+    mode = "checklist",
+    autoZone = "City of Dalaran",
+    goals = {
+        { quest = 96987, title = "Opportunistic Education", startsInside = true, turninInside = true,
+          tip = "Rexxie Copperclutch waits near the sewer entrance. The Founding of Dalaran is a book inside the city.",
+          pickup = "Rexxie Copperclutch, inside", turnin = "Rexxie Copperclutch, inside",
+          reminders = {
+              { on = "unit", name = "Rexxie Copperclutch", missing = true, text = "Take Opportunistic Education from Rexxie Copperclutch." },
+              { on = "unit", name = "Rexxie Copperclutch", onlyReady = true, text = "Hand in Opportunistic Education to Rexxie Copperclutch." },
+          } },
+        { quest = 96986, title = "The Grave Knight",
+          tip = "Kill Atrexis the Grave Knight.",
+          pickup = "Melisara, Tarren Mill", turnin = "Melisara, Tarren Mill",
+          map = HILLSBRAD, x = 62.63, y = 20.65, tmap = HILLSBRAD, tx = 62.63, ty = 20.65 },
+    },
+}

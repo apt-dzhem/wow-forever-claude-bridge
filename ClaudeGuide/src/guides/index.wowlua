@@ -51,6 +51,18 @@ import guide as routeDB54647Hinterlands from "./route_d_b5_46_47_hinterlands"
 import guide as routeDB54748TanarisZulfarrak from "./route_d_b5_47_48_tanaris_zulfarrak"
 import guide as zulFarrak from "./zul_farrak"
 
+import guide as routeB3Hills1 from "./route_b3_21_23_hillsbrad"
+import guide as routeB3Ashenvale from "./route_b3_23_24_ashenvale_stonetalon"
+import guide as routeB3Needles from "./route_b3_24_25_barrens_needles"
+import guide as routeB3Hills2 from "./route_b3_25_26_hillsbrad"
+import guide as routeB3TarrenMill from "./route_b3_26_31_tarren_mill"
+import guide as routeDB3Hills1 from "./route_d_b3_21_23_hillsbrad"
+import guide as routeDB3Ashenvale from "./route_d_b3_23_24_ashenvale_stonetalon"
+import guide as routeDB3Needles from "./route_d_b3_24_25_barrens_needles"
+import guide as routeDB3Hills2 from "./route_d_b3_25_26_hillsbrad"
+import guide as routeDB3TarrenMill from "./route_d_b3_26_31_tarren_mill"
+import guide as routeDB3Sfk from "./route_d_b3_sfk"
+import guide as routeDB3Dalaran from "./route_d_b3_dalaran"
 export const guides: Guide[] = {
     rotAndRegret,
     maraudon,
@@ -100,6 +112,18 @@ export const guides: Guide[] = {
     routeDB54647Hinterlands,
     routeDB54748TanarisZulfarrak,
     zulFarrak,
+    routeB3Hills1,
+    routeB3Ashenvale,
+    routeB3Needles,
+    routeB3Hills2,
+    routeB3TarrenMill,
+    routeDB3Hills1,
+    routeDB3Ashenvale,
+    routeDB3Needles,
+    routeDB3Hills2,
+    routeDB3TarrenMill,
+    routeDB3Sfk,
+    routeDB3Dalaran,
 }
 
 -- The guide with id `key`, or the one that took it over (Guide.replaces).

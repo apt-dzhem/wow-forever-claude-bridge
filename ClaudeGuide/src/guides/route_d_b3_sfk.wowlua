@@ -1,0 +1,34 @@
+import SILVERPINE, UNDERCITY from "/maps"
+import type Guide from "/types"
+
+-- ForeverRoute band B3 (dungeon variant): the Shadowfang Keep quests the route brings, in the order
+-- of the run. Opens by itself inside the keep.
+export const guide: Guide = {
+    id = "route-d-b3-sfk",
+    title = "Shadowfang Keep (route quests)",
+    folder = "Levelling/Horde 1-60 (dungeons)",
+    mode = "checklist",
+    autoZone = "Shadowfang Keep",
+    instanceID = 33,
+    goals = {
+        { quest = 1098, title = "Deathstalkers in Shadowfang", turninInside = true,
+          tip = "Find Deathstalker Vincent in the courtyard, past the first gate.",
+          pickup = "High Executor Hadrec, the Sepulcher", turnin = "Deathstalker Vincent, inside",
+          map = SILVERPINE, x = 43.42, y = 40.86,
+          reminders = {
+              { on = "unit", name = "Deathstalker Vincent", text = "Hand in Deathstalkers in Shadowfang to Deathstalker Vincent." },
+          } },
+        { quest = 1013, title = "The Book of Ur",
+          tip = "The book lies in the library, on the way up to Arugal.",
+          pickup = "Keeper Bel'dugur, the Undercity", turnin = "Keeper Bel'dugur, the Undercity",
+          map = UNDERCITY, x = 53.74, y = 54.46, tmap = UNDERCITY, tx = 53.74, ty = 54.46,
+          items = { { id = 6283, name = "The Book of Ur", count = 1 } } },
+        { quest = 1014, title = "Arugal Must Die",
+          tip = "Archmage Arugal waits at the top of the keep: loot his head.",
+          pickup = "Dalar Dawnweaver, the Sepulcher", turnin = "Dalar Dawnweaver, the Sepulcher",
+          map = SILVERPINE, x = 44.2, y = 39.81, tmap = SILVERPINE, tx = 44.2, ty = 39.81,
+          reminders = {
+              { on = "kill", name = "Archmage Arugal", text = "Loot the Head of Arugal." },
+          } },
+    },
+}

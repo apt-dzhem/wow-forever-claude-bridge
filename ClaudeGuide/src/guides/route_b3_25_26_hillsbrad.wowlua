@@ -1,0 +1,48 @@
+import HILLSBRAD from "/maps"
+import type Guide from "/types"
+
+-- ForeverRoute band B3, part 4: Hillsbrad's later quests (the skulls, Masoj's vantage points, the
+-- blossoms, Dangerous! and the farms' last battles), then by bat, zeppelin and wind rider to Freewind
+-- Post. Our own route from the Forever quest data, timed with our simulator: every quest, NPC and spot comes from the data.
+export const guide: Guide = {
+    id = "route-b3-25-26-hillsbrad",
+    title = "Horde 25-26: Hillsbrad Foothills again",
+    folder = "Levelling/Horde 1-60",
+    minLevel = 25, maxLevel = 26,
+    steps = {
+        { kind = "accept", quest = 567, map = HILLSBRAD, x = 62.33, y = 20.45,
+          targets = { "High Executor Darthalia" },
+          text = "Accept |cffffd100Dangerous!|r from High Executor Darthalia" },
+        { kind = "accept", quest = 546, map = HILLSBRAD, x = 62.11, y = 19.7, targets = { "Deathguard Samsa" },
+          text = "Accept |cffffd100Souvenirs of Death|r from Deathguard Samsa" },
+        { kind = "accept", quest = 509, map = HILLSBRAD, x = 61.44, y = 19.06, targets = { "Apothecary Lydon" },
+          text = "Accept |cffffd100Elixir of Agony|r from Apothecary Lydon" },
+        { kind = "complete", quest = 546, map = HILLSBRAD, x = 79, y = 43,
+          targets = { "Syndicate Watchman", "Syndicate Rogue", "Syndicate Shadow Mage" },
+          text = "|cffffd100Souvenirs of Death|r: loot 30 Hillsbrad Human Skulls",
+          note = "The Syndicate at Durnholde drop them." },
+        { kind = "complete", quest = 509, map = HILLSBRAD, x = 64, y = 61,
+          text = "|cffffd100Elixir of Agony|r: pick 6 Mudsnout Blossoms",
+          note = "The blossoms grow in the hills south-east of the river." },
+        { kind = "turnin", quest = 546, map = HILLSBRAD, x = 62.11, y = 19.7, targets = { "Deathguard Samsa" },
+          xp = 2550, text = "Turn in |cffffd100Souvenirs of Death|r to Deathguard Samsa" },
+        { kind = "talk", map = HILLSBRAD, x = 61.44, y = 19.06, targets = { "Apothecary Lydon" },
+          text = "Hand in and pick up at Apothecary Lydon",
+          parts = {
+              { kind = "turnin", quest = 509, xp = 2300, text = "Turn in |cffffd100Elixir of Agony|r" },
+              { kind = "accept", quest = 513, text = "Accept |cffffd100Elixir of Agony|r" },
+          } },
+        { kind = "complete", quest = 567, map = HILLSBRAD, x = 32, y = 44,
+          spots = {
+              { x = 30.2, y = 42.4 }, { x = 33, y = 40 }, { x = 36, y = 47 },
+              { x = 32, y = 53 },
+          }, group = "farm3",
+          targets = { "Clerk Horrace Whitesteed", "Citizen Wilkes", "Miner Hackett", "Farmer Kalaba" }, kills = 4,
+          text = "|cffffd100Dangerous!|r: kill Clerk Horrace Whitesteed, Citizen Wilkes, Miner Hackett and Farmer Kalaba",
+          note = "Horrace in the town hall (30, 42), Wilkes on the street (33, 40), Kalaba in the fields (36, 47), Hackett at the mine (32, 53)." },
+        { kind = "go", map = HILLSBRAD, x = 62, y = 20, text = "Back to Tarren Mill" },
+        { kind = "turnin", quest = 567, map = HILLSBRAD, x = 62.33, y = 20.45,
+          targets = { "High Executor Darthalia" }, xp = 2300,
+          text = "Turn in |cffffd100Dangerous!|r to High Executor Darthalia" },
+    },
+}

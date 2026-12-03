@@ -1,0 +1,283 @@
+-- ForeverRoute band B3 (levels 21.8-30.7): every Horde class enters at the band's entry state (about
+-- 21.8 in Orgrimmar, Journey to Tarren Mill in the log) and plays the solo guides, then the dungeon variant's, from
+-- the first step to the last; it sees its own class steps and no other class's, and each folder
+-- chains its guides (the dungeon checklists stay out of the chain).
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide, Step from "/types"
+import db, char from "/db"
+import * as app from "/app"
+import progress from "/progress"
+import applies, guideFits from "/conditions"
+import nextInFolder from "/folders"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local spells: { [number]: boolean } = {}
+
+-- the band's guides of one folder, in list order (prefix "route-b3-" or "route-d-b3-")
+local function route(prefix: string, steps: boolean): Guide[]
+    local out: Guide[] = {}
+    for _, g in ipairs(guides) do
+        if string.sub(g.id, 1, #prefix) == prefix and ((g.mode ~= "checklist") == steps) then
+            table.insert(out, g)
+        end
+    end
+    return out
+end
+
+local function player(class: string, level: number, race: string?)
+    mock.setPlayer({ class = class, level = level, race = race ?? "Orc" })
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    spells = {}
+    mock.fake("IsPlayerSpell", function(id: number) return spells[id] ?? false end)
+    mock.fake("IsSpellKnown", function(id: number) return spells[id] ?? false end)
+end
+
+-- the band's entry: Journey to Tarren Mill (from the Barrens band) in the log
+local function enter()
+    w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
+    spells = {}
+    char().progress = {}
+    w.onQuest[1065] = true
+end
+
+-- what doing a step changes in the world: quests taken, finished and handed in, items, spells
+local function doStep(s: Step)
+    for _, p in ipairs(s.parts ?? {}) do
+        if applies(p) then
+            if p.kind == "accept" then
+                if not w.done[p.quest] then w.onQuest[p.quest] = true end
+            else
+                w.done[p.quest], w.onQuest[p.quest] = true, nil
+            end
+        end
+    end
+    local q = s.quest
+    if q then
+        if s.kind == "accept" then
+            if not w.done[q] then w.onQuest[q] = true end
+        elseif s.kind == "turnin" then
+            w.done[q], w.onQuest[q] = true, nil
+        elseif s.kind == "complete" or s.kind == "do" then
+            w.complete[q] = true
+        end
+    end
+    if s.item then w.bags[s.item] = s.count ?? 1 end
+    if s.spell then spells[s.spell] = true end
+end
+
+-- plays the guide from its first step to the end: the texts of the steps it showed
+local function play(g: Guide): string[]
+    app.select(g.id, true)
+    local seen: string[] = {}
+    local steps = g.steps ?? {}
+    local guard = 0
+    while progress(g).cur <= #steps and guard < 600 do
+        guard += 1
+        local i = progress(g).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(g).cur > i).toBe(true)
+    end
+    expect(progress(g).cur).toBe(#steps + 1)
+    return seen
+end
+
+local function has(list: string[], text: string): boolean
+    for _, t in ipairs(list) do
+        if string.find(t, text, 1, true) then return true end
+    end
+    return false
+end
+
+-- class steps of each class in the band (training at 22 and 30 where the route passes its trainer,
+-- hunters' ammunition, the druids' Thunder Bluff hop)
+local CLASS_STEPS: { [string]: string[] } = {
+    WARRIOR = { "Train Intimidating Shout", "Train Slam" },
+    PALADIN = { "Train Concentration Aura", "Train Divine Intervention" },
+    HUNTER = { "Train Scorpid Sting", "Hunters: restock arrows" },
+    ROGUE = { "Train Distract", "Train Kidney Shot" },
+    PRIEST = { "Train Mind Vision", "Train Shadow Protection" },
+    SHAMAN = { "Train Cure Disease" },
+    MAGE = { "Train Frost Ward", "Train Amplify Magic" },
+    WARLOCK = { "Train Eye of Kilrogg", "Train Demon Armor" },
+    DRUID = { "Train Rake", "Fly to Thunder Bluff" },
+}
+local RACE: { [string]: string } = { PALADIN = "Scourge", DRUID = "Tauren", PRIEST = "Troll" }
+
+local function playBand(prefix: string, class: string): string[]
+    enter()
+    local all: string[] = {}
+    for _, g in ipairs(route(prefix, true)) do
+        player(class, g.maxLevel ?? 60, RACE[class])
+        for _, t in ipairs(play(g)) do table.insert(all, t) end
+    end
+    return all
+end
+
+@test("the band's solo and dungeon guides are routes in their folders, for every Horde race, by level")
+local function shape()
+    local solo, dng = route("route-b3-", true), route("route-d-b3-", true)
+    expect(#solo).toBe(5)
+    expect(#dng).toBe(5)
+    for _, set in ipairs({ solo, dng }) do
+        for k, g in ipairs(set) do
+            expect(g.races).toBeNil()
+            expect(g.minLevel ~= nil and g.maxLevel ~= nil).toBe(true)
+            if k > 1 then expect(g.minLevel).toBe(set[k - 1].maxLevel) end
+        end
+        expect(set[1].minLevel).toBe(21)
+        expect(set[#set].maxLevel).toBe(31)
+    end
+    for _, g in ipairs(solo) do expect(g.folder).toBe("Levelling/Horde 1-60") end
+    for _, g in ipairs(dng) do expect(g.folder).toBe("Levelling/Horde 1-60 (dungeons)") end
+    for _, race in ipairs({ "Orc", "Troll", "Tauren", "Scourge", "Skyborne" }) do
+        player("WARRIOR", 22, race)
+        expect(guideFits(solo[1])).toBe(true)
+        expect(guideFits(dng[1])).toBe(true)
+    end
+end
+
+@test("every class plays the solo band from the contract's entry with its own class steps only")
+local function everyClassSolo()
+    for class, own in pairs(CLASS_STEPS) do
+        local all = playBand("route-b3-", class)
+        for _, t in ipairs(own) do
+            expect(has(all, t)).toBe(true)
+        end
+        for other, theirs in pairs(CLASS_STEPS) do
+            if other ~= class then expect(has(all, theirs[1])).toBe(false) end
+        end
+        expect(has(all, "Hand in and pick up at Apothecary Lydon")).toBe(true)
+        expect(has(all, "Get the Freewind Post flight path")).toBe(true)
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("every class plays the dungeon variant, with the Shadowfang Keep and City of Dalaran runs")
+local function everyClassDungeon()
+    for class, own in pairs(CLASS_STEPS) do
+        local all = playBand("route-d-b3-", class)
+        for _, t in ipairs(own) do
+            expect(has(all, t)).toBe(true)
+        end
+        for other, theirs in pairs(CLASS_STEPS) do
+            if other ~= class then expect(has(all, theirs[1])).toBe(false) end
+        end
+        expect(has(all, "Run Shadowfang Keep")).toBe(true)
+        expect(has(all, "Run the City of Dalaran")).toBe(true)
+        expect(mock.errors()).toEqual({})
+    end
+end
+
+@test("each folder chains the band's guides; the dungeon checklists open in their dungeons")
+local function chain()
+    player("MAGE", 22)
+    for _, prefix in ipairs({ "route-b3-", "route-d-b3-" }) do
+        local r = route(prefix, true)
+        for k = 1, #r - 1 do
+            expect((nextInFolder(guides, r[k]) :: Guide).id).toBe(r[k + 1].id)
+        end
+    end
+    local lists = route("route-d-b3-", false)
+    expect(#lists).toBe(2)
+    for _, g in ipairs(lists) do
+        expect(g.autoZone ~= nil).toBe(true)
+        expect(#(g.goals ?? {}) > 0).toBe(true)
+    end
+end
+
+-- XP to the next level from 25 (Classic table), for the lean-mode test's own XP bookkeeping
+local TO_LEVEL: { [number]: number } = { [25] = 34000, [26] = 36400, [27] = 38900, [28] = 41400, [29] = 44300,
+    [30] = 47400, [31] = 50800 }
+
+-- plays the last solo guide (kill steps around Tarren Mill) from 25 + 33000 XP, Battle of Hillsbrad 2 done:
+-- turn-ins give their `xp`, a kill step tops the character up to its target. The XP the kill steps had to
+-- give, and the step texts shown.
+local function playTail(lean: boolean): (number, string[])
+    enter()
+    db.lean = lean
+    w.done[528], w.done[527], w.done[1066], w.done[501], w.done[498] = true, true, true, true, true
+    local lvl, xp = 25, 33000
+    local function setLevel()
+        mock.setPlayer({ class = "MAGE", level = lvl, race = "Orc" })
+    end
+    mock.fake("UnitXP", function() return xp end)
+    local function gain(n: number)
+        xp += n
+        while TO_LEVEL[lvl] and xp >= TO_LEVEL[lvl] do
+            xp -= TO_LEVEL[lvl]
+            lvl += 1
+        end
+        setLevel()
+    end
+    setLevel()
+    local g: Guide? = nil
+    for _, x in ipairs(guides) do
+        if x.id == "route-b3-26-31-tarren-mill" then g = x end
+    end
+    local guide = g :: Guide
+    app.select(guide.id, true)
+    local seen: string[] = {}
+    local killed = 0
+    local steps = guide.steps ?? {}
+    local guard = 0
+    while progress(guide).cur <= #steps and guard < 400 do
+        guard += 1
+        local i = progress(guide).cur
+        local s = steps[i]
+        expect(applies(s)).toBe(true)
+        table.insert(seen, s.text)
+        if s.level and s.kind == "do" then
+            -- a kill step: kill until its level + levelXP
+            local need = 0
+            local L, X = lvl, xp
+            while L < s.level do
+                need += TO_LEVEL[L] - X
+                L, X = L + 1, 0
+            end
+            need += math.max(0, (s.levelXP ?? 0) - X)
+            killed += need
+            gain(need)
+        end
+        for _, p in ipairs(s.parts ?? {}) do
+            if applies(p) and p.kind == "turnin" and w.onQuest[p.quest] then gain(p.xp ?? 0) end
+        end
+        if s.kind == "turnin" and s.quest and w.onQuest[s.quest] then gain(s.xp ?? 0) end
+        doStep(s)
+        app.finishStep(i)
+        expect(progress(guide).cur > i).toBe(true)
+    end
+    expect(progress(guide).cur).toBe(#steps + 1)
+    db.lean = true
+    return killed, seen
+end
+
+@test("lean mode off: the optional Hillsbrad quests show up and the kill steps give less (they end at a level)")
+local function optionalQuests()
+    local leanKill, leanSeen = playTail(true)
+    local fullKill, fullSeen = playTail(false)
+    -- lean mode (the default) hides every optional step
+    expect(has(leanSeen, "Optional:")).toBe(false)
+    expect(has(leanSeen, "Helcular's Revenge")).toBe(false)
+    -- with it off, the player does Battle of Hillsbrad 3-5, Valuable Vantages, Helcular and the Dalaran camps
+    for _, t in ipairs({ "Optional: accept the next Battle of Hillsbrad", "Foreman Bonds", "Valuable Vantages",
+                         "Helcular's Rod", "Stone Tokens", "Prison Break In", "Dalaran Patrols",
+                         "at Helcular's Grave" }) do
+        expect(has(fullSeen, t)).toBe(true)
+    end
+    -- the kill steps end at the same level + XP: with the quests' XP in hand they give at least 20k less
+    expect(fullKill < leanKill - 20000).toBe(true)
+    expect(mock.errors()).toEqual({})
+end
