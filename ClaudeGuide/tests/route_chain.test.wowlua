@@ -2,7 +2,7 @@
 -- starting zone and Next guide walks the bands in level order, and every guide id is unique.
 import test, expect from "wowlua:test"
 import * as mock from "wowlua:mock"
-import guides, findGuide from "/guides/index"
+import guides from "/guides/index"
 import nextInFolder from "/folders"
 import fakeWorld from "./helpers"
 import type Guide from "/types"

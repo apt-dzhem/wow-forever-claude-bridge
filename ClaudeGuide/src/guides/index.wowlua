@@ -51,6 +51,15 @@ import guide as routeDB54546DustwallowMaraudon from "./route_d_b5_45_46_dustwall
 import guide as routeDB54647Hinterlands from "./route_d_b5_46_47_hinterlands"
 import guide as routeDB54748TanarisZulfarrak from "./route_d_b5_47_48_tanaris_zulfarrak"
 import guide as zulFarrak from "./zul_farrak"
+import guide as routeB2a from "./route_b2_12_14_crossroads"
+import guide as routeB2b from "./route_b2_14_17_ratchet"
+import guide as routeB2c from "./route_b2_17_18_south"
+import guide as routeB2d from "./route_b2_18_22_stonetalon"
+import guide as routeDB2a from "./route_d_b2_12_14_crossroads"
+import guide as routeDB2b from "./route_d_b2_14_17_ratchet"
+import guide as routeDB2c from "./route_d_b2_17_18_south"
+import guide as routeDB2wc from "./route_d_b2_wailing_caverns"
+import guide as routeDB2d from "./route_d_b2_18_22_stonetalon"
 
 import guide as routeB3Hills1 from "./route_b3_21_23_hillsbrad"
 import guide as routeB3Ashenvale from "./route_b3_23_24_ashenvale_stonetalon"
@@ -125,6 +134,15 @@ export const guides: Guide[] = {
     routeDB3TarrenMill,
     routeDB3Sfk,
     routeDB3Dalaran,
+    routeB2a,
+    routeB2b,
+    routeB2c,
+    routeB2d,
+    routeDB2a,
+    routeDB2b,
+    routeDB2c,
+    routeDB2wc,
+    routeDB2d,
 }
 
 -- Our own Horde 1-60 route: the starting zones in its dungeon folder too, then both folders in level
