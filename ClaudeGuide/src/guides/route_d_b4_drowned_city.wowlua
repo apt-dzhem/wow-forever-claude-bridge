@@ -1,0 +1,40 @@
+import STRANGLETHORN from "/maps"
+import type Guide from "/types"
+
+-- ForeverRoute B4, dungeon variant: the Horde quests of The Drowned City (WoW Forever, Stranglethorn Vale,
+-- levels 35-42), in the order of the run. Quest ids, givers and objectives from the Forever DB v2
+-- (world.dungeons); opens by itself inside the dungeon.
+export const guide: Guide = {
+    id = "route-d-b4-drowned-city",
+    title = "The Drowned City quests",
+    folder = "Levelling/Horde 1-60 (dungeons)",
+    mode = "checklist",
+    autoZone = "The Drowned City",
+    goals = {
+        { quest = 95775, title = "The Drowned City",
+          tip = "Use the hide and charcoal on the four Tablets of I'lalai in the city to make rubbings.",
+          pickup = "Kin'weelay, Grom'gol Base Camp", turnin = "Kin'weelay, Grom'gol Base Camp",
+          map = STRANGLETHORN, x = 32.27, y = 27.71, tmap = STRANGLETHORN, tx = 32.27, ty = 27.71 },
+        { quest = 95789, title = "Shady Saltseers",
+          tip = "Loot 10 Voodoo-Infused Artifacts from the Saltseer pirates.",
+          pickup = "Krazek, Booty Bay", turnin = "Krazek, Booty Bay",
+          map = STRANGLETHORN, x = 26.95, y = 77.21, tmap = STRANGLETHORN, tx = 26.95, ty = 77.21,
+          targets = { "Saltseer Manhunter", "Saltseer Murderer", "Saltseer Cultist" } },
+        { quest = 95791, title = "The Saltseer Captain",
+          tip = "Kill 3 Saltseer Coroners and Captain Dreadrise.",
+          pickup = "Krazek, Booty Bay", turnin = "Krazek, Booty Bay",
+          map = STRANGLETHORN, x = 26.95, y = 77.21, tmap = STRANGLETHORN, tx = 26.95, ty = 77.21,
+          targets = { "Saltseer Coroner", "Captain Dreadrise" },
+          reminders = {
+              { on = "kill", name = "Captain Dreadrise", text = "Captain Dreadrise is down: The Saltseer Captain is done once the three coroners are." },
+          } },
+        { quest = 95776, title = "The Only Good Brinescale...",
+          tip = "Kill Var'Taka.",
+          pickup = "Commander Aggro'gosh, Grom'gol Base Camp", turnin = "Commander Aggro'gosh, Grom'gol Base Camp",
+          map = STRANGLETHORN, x = 32.17, y = 28.9, tmap = STRANGLETHORN, tx = 32.17, ty = 28.9,
+          targets = { "Var'Taka" },
+          reminders = {
+              { on = "unit", name = "Var'Taka", text = "Var'Taka: The Only Good Brinescale... for Commander Aggro'gosh." },
+          } },
+    },
+}
