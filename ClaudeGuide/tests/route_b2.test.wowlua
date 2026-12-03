@@ -164,6 +164,9 @@ local function everyCharacter(prefix: string)
             -- the band ends with the character in Orgrimmar and the start's hand-offs dealt with
             expect(w.onQuest[95350] ?? false).toBe(false)
             expect(has(all, "Plainstrider Menace")).toBe(true)
+            -- the quests the simulator judged out are optional steps: lean mode (the default) skips them
+            expect(has(all, "Supplies for the Crossroads")).toBe(false)
+            expect(has(all, "Stolen Booty")).toBe(false)
             expect(w.done[906] ?? false).toBe(true)                     -- the southern Barrens, B2's last quests
             expect(w.done[868] ?? false).toBe(true)
             for other, theirs in pairs(CLASS_STEPS) do
