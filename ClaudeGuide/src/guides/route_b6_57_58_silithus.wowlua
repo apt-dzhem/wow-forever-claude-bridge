@@ -1,4 +1,4 @@
-import SILITHUS from "/maps"
+import SILITHUS, THUNDER_BLUFF from "/maps"
 import type Guide from "/types"
 
 -- ForeverRoute B6, levels 57-58: Silithus. Our own Horde route, chosen and ordered with the ForeverRoute simulator from the Forever DB (planner/bands/b6_*.py); no other guide was used.
@@ -9,6 +9,8 @@ export const guide: Guide = {
     folder = "Levelling/Horde 1-60",
     minLevel = 57, maxLevel = 58,
     steps = {
+        { kind = "fly", map = THUNDER_BLUFF, x = 46.65, y = 49.9, targets = { "Tal" }, flyTo = "Marshal's Refuge",
+          text = "Fly to Marshal's Refuge" },
         { kind = "talk", map = SILITHUS, x = 51.8, y = 39, targets = { "Calandrath" }, bind = true,
           onlyIf = { notBoundAt = "Cenarion Hold" }, text = "Set your hearthstone at Calandrath" },
         { kind = "talk", map = SILITHUS, x = 48.83, y = 36.72, targets = { "Runk Windtamer" },
