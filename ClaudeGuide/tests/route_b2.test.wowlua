@@ -19,6 +19,8 @@ local spells: { [number]: boolean } = {}
 local level = 12
 local race = "Orc"
 local class = "WARRIOR"
+-- quests a character was offered twice (an accept while on it or after it, a hand-in after it)
+local dups: string[] = {}
 
 -- the band's guides of one folder, in list order
 local function route(prefix: string): Guide[]
@@ -54,6 +56,9 @@ end
 local function doStep(s: Step)
     for _, p in ipairs(s.parts ?? {}) do
         if applies(p) then
+            if (p.kind == "accept" and (w.onQuest[p.quest] or w.done[p.quest])) or (p.kind ~= "accept" and w.done[p.quest]) then
+                table.insert(dups, p.text)
+            end
             if p.kind == "accept" then
                 if not w.done[p.quest] then w.onQuest[p.quest] = true end
             else
@@ -64,8 +69,10 @@ local function doStep(s: Step)
     local q = s.quest
     if q then
         if s.kind == "accept" then
+            if w.onQuest[q] or w.done[q] then table.insert(dups, s.text) end
             if not w.done[q] then w.onQuest[q] = true end
         elseif s.kind == "turnin" then
+            if w.done[q] then table.insert(dups, s.text) end
             w.done[q], w.onQuest[q] = true, nil
         elseif s.kind == "complete" then
             w.complete[q] = true
@@ -145,6 +152,7 @@ local function playBand(prefix: string, e: Entry, cls: string): string[]
     char().progress = {}
     w.onQuest, w.done, w.complete, w.bags = {}, {}, {}, {}
     spells = {}
+    dups = {}
     race, class, level = e.race, cls, e.level
     for _, q in ipairs(e.log) do w.onQuest[q] = true end
     for _, q in ipairs(e.classLog[cls] ?? {}) do w.onQuest[q] = true end
@@ -183,6 +191,14 @@ local function everyCharacter(prefix: string)
                 expect(w.done[1527] ?? false).toBe(true)
             end
             if cls == "ROGUE" then expect(w.done[2381] ?? false).toBe(true) end
+            -- the per-class choices (b2.md): mandatory for some characters, optional (lean mode skips it) for the rest
+            local sky = e.race == "Skyborne"
+            expect(has(all, "Miner's Fortune")).toBe(not sky)
+            expect(has(all, "Raptor Thieves")).toBe(not sky or cls ~= "HUNTER")
+            expect(has(all, "Stolen Silver")).toBe(not sky or cls ~= "HUNTER")
+            expect(has(all, "The Spirits of Stonetalon")).toBe(cls == "WARRIOR" or cls == "SHAMAN")
+            -- no quest is taken or handed in twice, whatever copies of a step the character sees
+            expect(dups).toEqual({})
             expect(mock.errors()).toEqual({})
         end
     end
