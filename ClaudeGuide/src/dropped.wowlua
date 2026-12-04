@@ -1,0 +1,79 @@
+-- DROPPED QUESTS: skipping an accept takes the quest's later steps with it. Skip an accept step (or a
+-- talk step's accepts) while the quest isn't in your log, and the character drops that quest: its other
+-- steps in every guide (complete, turn-in, go, do) no longer apply, nor do the accepts of quests that
+-- need it first (QuestieDB's preQuestGroup and preQuestSingle), nor their steps in turn. A later
+-- accept step of the dropped quest itself still applies (a catch-up is a second chance), and taking
+-- the quest after all (QUEST_ACCEPTED) or marking its accept step to do again brings everything back.
+-- Only your own Skip drops a quest: a step the guide passes because it doesn't apply drops nothing.
+import char from "/db"
+import onQuest, questDone, questTitle from "/quest"
+import prereqs from "/questinfo"
+import event from "wowlua:events"
+import print from "wowlua:log"
+
+const DEPTH = 6             -- how far down a chain of prerequisites to look
+
+-- the quest isn't in the log and isn't handed in: still to be had, or lost
+local function open(q: number): boolean
+    return not onQuest(q) and not questDone(q)
+end
+
+-- quest `q` is dropped (and not in your log or handed in since), or one it needs first is
+local function lostFrom(q: number, dropped: { [number]: boolean }, depth: number): boolean
+    if not open(q) then return false end
+    if dropped[q] then return true end
+    if depth >= DEPTH then return false end
+    local pre = prereqs(q)
+    for _, p in ipairs(pre.all) do
+        if lostFrom(p, dropped, depth + 1) then return true end
+    end
+    if #pre.any > 0 then
+        for _, p in ipairs(pre.any) do
+            if not lostFrom(p, dropped, depth + 1) then return false end
+        end
+        return true
+    end
+    return false
+end
+
+-- Quest `q` can't be done on this route any more: you dropped it, or a quest it needs first. With
+-- `accept` (an accept step of `q`): only when a quest it needs first is lost, not `q` itself.
+export function lost(q: number, accept: boolean?): boolean
+    local dropped = char().dropped
+    if not dropped or next(dropped) == nil then return false end
+    if not accept then return lostFrom(q, dropped, 0) end
+    if not open(q) then return false end
+    local pre = prereqs(q)
+    for _, p in ipairs(pre.all) do
+        if lostFrom(p, dropped, 1) then return true end
+    end
+    if #pre.any > 0 then
+        for _, p in ipairs(pre.any) do
+            if not lostFrom(p, dropped, 1) then return false end
+        end
+        return true
+    end
+    return false
+end
+
+-- You skipped the accept of quest `q`: dropped, unless it's in your log or handed in already.
+export function drop(q: number)
+    if not open(q) then return end
+    local c = char()
+    c.dropped = c.dropped ?? {}
+    local dropped = c.dropped :: { [number]: boolean }
+    if dropped[q] then return end
+    dropped[q] = true
+    print(`Skipped |cffffd100{questTitle(q)}|r: its later steps are skipped too. Accept it anyway to bring them back.`)
+end
+
+-- Quest `q` is wanted again (its accept marked to do, or taken after all).
+export function undrop(q: number)
+    local dropped = char().dropped
+    if dropped then dropped[q] = nil end
+end
+
+@event("QUEST_ACCEPTED")
+local function accepted(questID: number)
+    if type(questID) == "number" then undrop(questID) end
+end

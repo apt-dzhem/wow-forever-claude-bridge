@@ -16,7 +16,7 @@ import eachAhead from "/guidegroup"
 import progress, partDone, listed, isChecklist from "/progress"
 import classFits, raceFits, guideFits from "/conditions"
 import onQuest, questDone from "/quest"
-import questie, isClassQuest, guideQuests, plainText from "/questinfo"
+import questie, isClassQuest, guideQuests, plainText, prereqs from "/questinfo"
 import isSync from "/sync"
 import placeOf from "/hub"
 import mapName from "/nav"
@@ -129,59 +129,6 @@ local function ahead(u: Use): boolean
     if u.kind == "needs" then return true end
     if u.kind == "accept" then return not onQuest(u.quest) and not questDone(u.quest) end
     return not questDone(u.quest)
-end
-
--- ---------------------------------------------------------------------------
--- Prerequisites (QuestieDB)
--- ---------------------------------------------------------------------------
-
--- bit `n` (0 = the lowest) of `mask` is set
-local function hasBit(mask: number, n: number): boolean
-    return math.floor(mask / 2 ^ n) % 2 == 1
-end
-
--- QuestieDB's races and classes for the quest let this character take it
-local function forMe(q: number): boolean
-    local races = questie(q, "requiredRaces")
-    if type(races) == "number" and races > 0 then
-        local _, _, race = UnitRace("player")
-        if type(race) == "number" and not issecretvalue(race) and race > 0 and not hasBit(races, race - 1) then
-            return false
-        end
-    end
-    local classes = questie(q, "requiredClasses")
-    if type(classes) == "number" and classes > 0 then
-        local _, _, class = UnitClass("player")
-        if type(class) == "number" and not issecretvalue(class) and class > 0 and not hasBit(classes, class - 1) then
-            return false
-        end
-    end
-    return true
-end
-
-interface Prereqs
-    all: number[]       -- preQuestGroup: every one of these first
-    any: number[]       -- preQuestSingle: one of these first
-end
-
-local prereqCache: { [number]: Prereqs } = {}
-
-local function idList(v: any): number[]
-    local out: number[] = {}
-    if type(v) ~= "table" then return out end
-    for _, q in ipairs(v) do
-        if type(q) == "number" and q > 0 and forMe(q) then out[#out + 1] = q end
-    end
-    return out
-end
-
--- the quest's prerequisites this character can take, from QuestieDB (none without it)
-local function prereqs(q: number): Prereqs
-    local hit = prereqCache[q]
-    if hit then return hit end
-    local made: Prereqs = { all = idList(questie(q, "preQuestGroup")), any = idList(questie(q, "preQuestSingle")) }
-    prereqCache[q] = made
-    return made
 end
 
 -- ---------------------------------------------------------------------------

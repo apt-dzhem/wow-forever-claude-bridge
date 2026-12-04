@@ -79,6 +79,7 @@ export interface CharState
     levels?: string[]           -- a line per level-up: "<time()>,<level reached>,<seconds played at the
                                 -- level before>,<guide id or ->,<p: counted from mid-level>" (pace.wowlua)
     levelClock?: LevelClock     -- the seconds played at the current level so far
+    dropped?: { [number]: boolean } -- quests whose accept you skipped (dropped.wowlua)
 end
 
 -- The seconds played at `level` so far (pace.wowlua): `whole` when counting began at the level-up,

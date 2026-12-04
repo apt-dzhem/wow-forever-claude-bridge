@@ -1,0 +1,121 @@
+-- Skipping an accept drops the quest's later steps, and the quests that need it first (dropped.wowlua).
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import char from "/db"
+import * as app from "/app"
+import effective from "/nav"
+import skipped from "/progress"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+
+-- QuestieDB: 9802 (The New Springs) needs 9801 (Finding the Source) first
+local questieData: { [number]: { [string]: any } } = {
+    [9802] = { preQuestSingle = { 9801 } },
+    [9803] = { preQuestGroup = { 9802 } },
+}
+
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function shown(g: Guide): string
+    local s = (g.steps ?? {})[effective(g)]
+    return s and s.text or "(finished)"
+end
+
+local function chain(): Guide
+    return { id = "drop-chain", title = "Drop test", steps = {
+        { kind = "accept", quest = 9801, map = 2652, x = 30, y = 50, text = "Accept Finding the Source" },
+        { kind = "complete", quest = 9801, obj = 1, map = 2652, x = 50, y = 45, text = "Use the thermometer" },
+        { kind = "talk", map = 2652, x = 30, y = 50, text = "Talk to Krakle: turn in 1, accept 1", parts = {
+            { kind = "turnin", quest = 9801, text = "Turn in Finding the Source" },
+            { kind = "accept", quest = 9802, text = "Accept The New Springs" } } },
+        { kind = "complete", quest = 9810, obj = 1, map = 2652, x = 31, y = 31, text = "Kill trappers" },
+        { kind = "turnin", quest = 9802, map = 2652, x = 60, y = 60, text = "Turn in The New Springs" },
+        { kind = "accept", quest = 9803, map = 2652, x = 60, y = 60, text = "Accept Strange Sources" },
+        { kind = "accept", quest = 9801, map = 2652, x = 30, y = 50, text = "Catch-up: accept Finding the Source" },
+        { kind = "turnin", quest = 9801, map = 2652, x = 30, y = 50, text = "Catch-up: turn in Finding the Source" },
+    } }
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    char().dropped = nil
+    w.onQuest[9810] = true
+    G.LibQuestieDB = { Quest = { Get = function(q: number, key: string): any
+        local d = questieData[q]
+        return d and d[key]
+    end } }
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 5) == "drop-" then table.remove(guides, i) end
+    end
+    G.LibQuestieDB = nil
+    char().current = nil
+end
+
+@test("skipping an accept skips the quest's later steps and the quests that need it first")
+local function skipDrops()
+    local g = open(chain())
+    expect(shown(g)).toBe("Accept Finding the Source")
+    app.step(1)                                      -- Skip: not taken
+    expect(char().dropped).toEqual({ [9801] = true })
+    expect(skipped(g, 2)).toBe(true)                 -- its objective
+    expect(skipped(g, 3)).toBe(true)                 -- its hand-in, and the follow-up's accept there
+    expect(skipped(g, 5)).toBe(true)                 -- the follow-up's hand-in
+    expect(skipped(g, 6)).toBe(true)                 -- and the one after that, two links down
+    expect(skipped(g, 7)).toBe(false)                -- a catch-up accept is a second chance
+    expect(skipped(g, 8)).toBe(true)                 -- but its hand-in waits for the quest
+    expect(shown(g)).toBe("Kill trappers")
+end
+
+@test("taking the quest after all brings its steps back")
+local function acceptedAfterAll()
+    local g = open(chain())
+    app.step(1)
+    expect(skipped(g, 8)).toBe(true)
+    w.onQuest[9801] = true
+    mock.fireEvent("QUEST_ACCEPTED", 9801)
+    expect(char().dropped).toEqual({})
+    expect(skipped(g, 8)).toBe(false)
+    expect(skipped(g, 5)).toBe(false)
+end
+
+@test("Back over a skipped accept wants the quest again")
+local function backUndrops()
+    local g = open(chain())
+    app.step(1)
+    expect(shown(g)).toBe("Kill trappers")
+    app.step(-1)
+    expect(shown(g)).toBe("Accept Finding the Source")
+    expect(char().dropped).toEqual({})
+    expect(skipped(g, 2)).toBe(false)
+end
+
+@test("skipping an accept that's in the log drops nothing, nor does a step the guide passes")
+local function noDrop()
+    w.onQuest[9801] = true
+    mock.setPlayer({ class = "WARRIOR", level = 50 })
+    local g = open({ id = "drop-none", title = "No drop", steps = {
+        { kind = "do", text = "Start" },
+        { kind = "accept", quest = 9820, text = "Druids: accept", classes = { "DRUID" } },
+        { kind = "turnin", quest = 9820, text = "Druids: turn in" },
+        { kind = "complete", quest = 9801, obj = 1, text = "Use the thermometer" },
+    } })
+    app.step(1)                                      -- Done on "Start": the druid accept is passed
+    expect(char().dropped).toBe(nil)
+    expect(skipped(g, 3)).toBe(false)
+    expect(shown(g)).toBe("Druids: turn in")
+end

@@ -171,6 +171,7 @@ local function syncCard()
     open(syncGuide())
     expect(card().sync).toBeShown()
     expect(card().sync:GetText()).toContain("Start together")
+    w.onQuest[801] = true                     -- started together (a skipped accept would drop the hand-in)
     app.step(1)
     expect(card().sync).toBeShown()           -- the same quest: hand it in yourself
     app.step(1)

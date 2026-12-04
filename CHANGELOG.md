@@ -2,6 +2,13 @@
 
 One release ships ClaudeGuide and MobSpawns together in one zip, both at the version of the tag.
 
+## Unreleased
+
+### ClaudeGuide
+
+- Kill counts: a step on a quest's kill objective shows the quest log's count ("6/10 kills"), kills made on earlier steps included, instead of only the kills counted while the step was current ("2/10 kills" with 6/10 in the quest log). Steps for drops still count their kills against the estimate.
+- Skipping an accept skips its quest's later steps: Skip (or Mark as skipped) on an accept step, or on a talk step's accepts, for a quest you haven't taken drops that quest for the character. Its objective, travel and hand-in steps in every guide no longer apply, nor do the quests that need it first (QuestieDB) and their steps. A chat line says so. A later accept step of the same quest still shows, and accepting the quest after all, or Back over the skipped accept, brings everything back. Steps the guide passes because they don't apply to you drop nothing.
+
 ## 0.6.0
 
 ClaudeGuide 0.6.0 and MobSpawns 0.6.0 (unchanged). A Horde levelling route from 1 to 60 for every Horde race and class, solo and with dungeons; a Guides menu in side panels; the hub view; guide packs.
