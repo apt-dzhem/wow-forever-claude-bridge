@@ -50,6 +50,60 @@ export function questie(q: number, key: string): any
     return ok and v or nil
 end
 
+-- ---------------------------------------------------------------------------
+-- Prerequisites (QuestieDB)
+-- ---------------------------------------------------------------------------
+
+-- bit `n` (0 = the lowest) of `mask` is set
+local function hasBit(mask: number, n: number): boolean
+    return math.floor(mask / 2 ^ n) % 2 == 1
+end
+
+-- QuestieDB's races and classes for the quest let this character take it
+local function forMe(q: number): boolean
+    local races = questie(q, "requiredRaces")
+    if type(races) == "number" and races > 0 then
+        local _, _, race = UnitRace("player")
+        if type(race) == "number" and not issecretvalue(race) and race > 0 and not hasBit(races, race - 1) then
+            return false
+        end
+    end
+    local classes = questie(q, "requiredClasses")
+    if type(classes) == "number" and classes > 0 then
+        local _, _, class = UnitClass("player")
+        if type(class) == "number" and not issecretvalue(class) and class > 0 and not hasBit(classes, class - 1) then
+            return false
+        end
+    end
+    return true
+end
+
+export interface Prereqs
+    all: number[]       -- preQuestGroup: every one of these first
+    any: number[]       -- preQuestSingle: one of these first
+end
+
+local prereqCache: { [number]: Prereqs } = {}
+
+local function idList(v: any): number[]
+    local out: number[] = {}
+    if type(v) ~= "table" then return out end
+    for _, q in ipairs(v) do
+        if type(q) == "number" and q > 0 and forMe(q) then out[#out + 1] = q end
+    end
+    return out
+end
+
+-- the quest's prerequisites this character can take, from QuestieDB (none without it; not kept
+-- until QuestieDB is there, as it may still be loading)
+export function prereqs(q: number): Prereqs
+    local hit = prereqCache[q]
+    if hit then return hit end
+    local made: Prereqs = { all = idList(questie(q, "preQuestGroup")), any = idList(questie(q, "preQuestSingle")) }
+    if (_G :: any).LibQuestieDB then prereqCache[q] = made end
+    return made
+end
+
 local function logLevel(q: number): number?
     local index = C_QuestLog.GetLogIndexForQuestID(q)
     local info = index and C_QuestLog.GetInfo(index)

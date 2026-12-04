@@ -2,7 +2,7 @@
 import test, expect, beforeEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import char from "/db"
-import cardLines, stepEffort from "/ui/cardtext"
+import cardLines, stepEffort, stepKills from "/ui/cardtext"
 import stepText from "/progress"
 import targetLabel, mapName from "/nav"
 import checklistOrder from "/ui/checklistview"
@@ -124,4 +124,27 @@ local function partsCounts()
     w.onQuest[9321], w.onQuest[9322], w.done[9321] = nil, true, true
     expect(stepText(turnins)).toBe("Turn in 1 quest to Rok")
     expect(stepText({ kind = "go", text = "Accept 2 quests later" })).toBe("Accept 2 quests later")  -- no parts: as written
+end
+
+@test("a step on a kill objective shows the quest log's count, kills from earlier steps included")
+local function killObjective()
+    local g: Guide = { id = "test-killobj", title = "Kill objective", steps = {
+        { kind = "complete", quest = 9401, obj = 1, kills = 10, xp = 5650, text = "Beware: Pterrordax", targets = { "Pterrordax" } },
+        { kind = "complete", quest = 9402, obj = 1, kills = 13, drop = 20, text = "Pelts", targets = { "Gorilla" } },
+    } }
+    w.onQuest[9401], w.onQuest[9402] = true, true
+    w.objectives[9401] = {
+        { text = "6/10 Pterrordax slain", type = "monster", finished = false, numFulfilled = 6, numRequired = 10 },
+        { text = "0/15 Frenzied Pterrordax slain", type = "monster", finished = false, numFulfilled = 0, numRequired = 15 },
+    }
+    w.objectives[9402] = { { text = "0/2 Gorilla Pelt", type = "item", finished = false, numFulfilled = 0, numRequired = 2 } }
+    char().progress[g.id] = { cur = 1, done = {}, via = {}, kills = { [1] = 2, [2] = 4 } }
+    local killed, need = stepKills(g, 1, (g.steps :: Step[])[1])
+    expect(killed).toBe(6)                           -- not the 2 counted while the step was current
+    expect(need).toBe(10)
+    expect(stepEffort((g.steps :: Step[])[1], killed, need)).toBe("|cffffffff6|r/10 kills · 5650 XP")
+    -- a drop objective keeps counting kills against the estimate
+    killed, need = stepKills(g, 2, (g.steps :: Step[])[2])
+    expect(killed).toBe(4)
+    expect(need).toBe(13)
 end

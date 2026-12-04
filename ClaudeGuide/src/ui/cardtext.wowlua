@@ -9,6 +9,8 @@ import rewardText from "/interact"
 import realXP from "/questinfo"
 import seconds, stepRate from "/killtime"
 import scan from "./flow"
+import progress from "/progress"
+import counting from "/kills"
 
 interface Effort
     kills?: number
@@ -71,13 +73,34 @@ end
 -- still to do there. Its time per kill: yours for the estimate before its first kill
 -- (killtime.seconds, nil until it has enough kills), then only the step's own rate (killtime.stepRate,
 -- nil for its first few kills): yours would read as the step's "s/kill".
-export function stepEffort(s: Step, killed: number?): string?
+-- `need` (stepKills) replaces the step's kill estimate.
+export function stepEffort(s: Step, killed: number?, need: number?): string?
     local secs = seconds()
     if killed and killed > 0 then secs = stepRate(s) end
     if secs and secs < 1 then secs = nil end       -- kills dying together: no rate to tell
+    local kills = need ?? s.kills
     local _, _, xp = partsLeft(s)
-    if xp == nil then return effortText(s, killed, secs) end
-    return effortText({ kills = s.kills, xp = xp > 0 and xp or nil, drop = s.drop }, killed, secs, partsReal(s))
+    if xp == nil then return effortText({ kills = kills, xp = s.xp, drop = s.drop, quest = s.quest }, killed, secs) end
+    return effortText({ kills = kills, xp = xp > 0 and xp or nil, drop = s.drop }, killed, secs, partsReal(s))
+end
+
+-- The kills on step `i` for its card, and the number to show next to them (nil, nil for no count):
+-- a step on a quest's kill objective shows that objective, "6/10 kills", as the quest log has it
+-- (kills from before the step, on an earlier step, count there too); any other step that counts
+-- kills shows the ones counted on it (kills.wowlua) against its estimate: "0/64 kills" from the
+-- start on a kill step, and a talk or use-item step with targets only once something was counted.
+export function stepKills(g: Guide, i: number, s: Step): (number?, number?)
+    if not counting(s) then return nil, nil end
+    local q = s.quest
+    if q and s.obj and onQuest(q) then
+        local o = objectives(q)[s.obj]
+        if o and o.type == "monster" and (o.numRequired ?? 0) > 0 then
+            return o.numFulfilled ?? 0, o.numRequired
+        end
+    end
+    local n = (progress(g).kills ?? {})[i] ?? 0
+    if s.kills == nil and n == 0 then return nil, nil end
+    return n, s.kills
 end
 
 -- an active step's count for its row: its objective, its bag count, or its quest's objectives done

@@ -6,6 +6,7 @@ import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemNa
 import applies, classFits, raceFits, knowsSpell from "/conditions"
 import HEARTHSTONE from "/hearth"
 import stepHash from "/killtime"
+import drop, undrop from "/dropped"
 
 export const CHECK = "|TInterface\\RaidFrame\\ReadyCheck-Ready:12:12|t "
 export const WAIT = "|TInterface\\RaidFrame\\ReadyCheck-Waiting:12:12|t "
@@ -210,11 +211,28 @@ export function levelLine(level: number, xp: number): string
     return `{WAIT}{target}: {UnitXP("player")}/{xp}`
 end
 
+-- the quests step `s` accepts (itself, or its parts that apply to you)
+local function acceptsOf(s: Step): number[]
+    local out: number[] = {}
+    if s.kind == "accept" and s.quest then out[1] = s.quest end
+    for _, part in ipairs(s.parts ?? {}) do
+        if part.kind == "accept" and applies(part, true) then out[#out + 1] = part.quest end
+    end
+    return out
+end
+
 -- Step `i` is behind you, ended `how` (StepLog); the first ending is the one kept, with the step's
 -- key's hash (six hex digits: the whole text for every step of every guide would only grow the
--- saved data) and the kills counted on it.
+-- saved data) and the kills counted on it. Skipping an accept you haven't taken drops its quest,
+-- and with it the quest's later steps (dropped.wowlua).
 export function finish(g: Guide, i: number, how: string)
     local p = progress(g)
+    if how == "skip" then
+        local s = (g.steps ?? {})[i]
+        if s then
+            for _, q in ipairs(acceptsOf(s)) do drop(q) end
+        end
+    end
     p.done[i] = true
     p.log = p.log ?? {}
     if not p.log[i] then
@@ -228,6 +246,10 @@ end
 -- Step `i` is in play again (Back, or a click on an earlier step).
 export function unfinish(g: Guide, i: number)
     local p = progress(g)
+    local s = (g.steps ?? {})[i]
+    if s then
+        for _, q in ipairs(acceptsOf(s)) do undrop(q) end
+    end
     p.done[i] = nil
     if p.log then p.log[i] = nil end
     if p.checked then p.checked[i] = nil end
