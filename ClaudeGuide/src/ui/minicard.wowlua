@@ -5,13 +5,12 @@
 import type Guide, Step from "/types"
 import every from "wowlua:timer"
 import * as app from "/app"
-import progress, tracked, stepText from "/progress"
+import tracked, stepText from "/progress"
 import heading from "/nav"
-import counting from "/kills"
 import itemIcon from "/quest"
 import stepQuest from "/questinfo"
 import KINDS, FlatButton, setStepIcon, cardChrome, stepTip, TEXT_W from "./style"
-import stepEffort, objectiveSpecs from "./cardtext"
+import stepEffort, stepKills, objectiveSpecs from "./cardtext"
 import LineList from "./linelist"
 import type LineRow from "./linelist"
 import type ChipSpot from "./targetbtn"
@@ -92,8 +91,8 @@ export class MiniCard extends Button
         if s.useItem then self.item:SetTexture(itemIcon(s.useItem)) end
         self.text:SetText(linkQuests(stepText(s), g, stepQuest(s)))
         local y = 24 + self.text:GetStringHeight()
-        local n = counting(s) and ((progress(g).kills ?? {})[i] ?? 0) or 0
-        local effort = stepEffort(s, (counting(s) and (s.kills ~= nil or n > 0)) and n or nil)
+        local killed, need = stepKills(g, i, s)
+        local effort = stepEffort(s, killed, need)
         self.effort:SetShown(effort ~= nil)
         if effort then
             self.effort:ClearAllPoints()
