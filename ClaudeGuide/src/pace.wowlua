@@ -9,6 +9,8 @@
 -- LEVELS: every level-up is a line in the character's `levels` with the seconds played at the level
 -- before, counted by the same once-a-second sampling (no /played). projectedLevel tells the level
 -- the rest of a guide gets you to.
+-- Each minute also keeps the level it ended at (with its fraction) and the zone it was mostly in, so
+-- pacetimeline.wowlua can lay every guide of a character on one line of time played.
 import char, isLoaded, db from "/db"
 import type GuidePace, CharState from "/db"
 import type Guide from "/types"
@@ -43,10 +45,51 @@ interface Minute
     other: number
     kills: number               -- kills in it (killtime.wowlua)
     guide: string
+    maps: { [number]: number }  -- seconds in each zone (zoneMap)
 end
 
 local function fresh(guide: string): Minute
-    return { start = time(), ticks = 0, secs = {}, kill = 0, quest = 0, other = 0, kills = 0, guide = guide }
+    return { start = time(), ticks = 0, secs = {}, kill = 0, quest = 0, other = 0, kills = 0, guide = guide, maps = {} }
+end
+
+-- the zone a map is in: a cave, a floor or a building's own map gives way to the zone (or the
+-- dungeon) it's part of
+local zoneOf: { [number]: number } = {}
+local function zoneFor(map: number): number
+    local hit = zoneOf[map]
+    if hit then return hit end
+    local m = map
+    for _ = 1, 6 do
+        local info = C_Map.GetMapInfo(m)
+        if not info or info.mapType <= 4 or not info.parentMapID or info.parentMapID == 0 then break end
+        m = info.parentMapID
+    end
+    zoneOf[map] = m
+    return m
+end
+
+-- The uiMapID of the zone (or dungeon) you're in, nil when the client doesn't say.
+export function zoneMap(): number?
+    local map = C_Map.GetBestMapForUnit("player")
+    if not map or not canaccessvalue(map) then return nil end
+    return zoneFor(map)
+end
+
+-- your level now with its fraction: 52.437
+local function levelNow(): number
+    local lvl, xp, max = UnitLevel("player"), UnitXP("player"), UnitXPMax("player")
+    if not (canaccessvalue(xp) and canaccessvalue(max)) or max <= 0 then return lvl end
+    return lvl + math.min(xp / max, 0.999)
+end
+
+-- the map with the most seconds in `maps`, or ""
+local function mostIn(maps: { [number]: number }): string
+    local best: number? = nil
+    local bestN = 0
+    for map, n in pairs(maps) do
+        if n > bestN or (n == bestN and best and map < best) then best, bestN = map, n end
+    end
+    return best and tostring(best) or ""
 end
 
 local minute: Minute? = nil
@@ -130,7 +173,7 @@ local function flush()
     if m and (m.ticks > 0 or m.kill + m.quest + m.other + m.kills > 0) then
         local gp = record(m.guide)
         if not gp.done then
-            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)},{math.min(60, m.ticks)},{m.kills}`
+            gp.minutes[#gp.minutes + 1] = `{m.start},{m.kill},{m.quest},{m.other},{dominant(m.secs)},{math.min(60, m.ticks)},{m.kills},{string.format("%.3f", levelNow())},{mostIn(m.maps)}`
             gp.kill += m.kill
             gp.quest += m.quest
             gp.other += m.other
@@ -169,6 +212,8 @@ local function sample()
     local code = activity()
     cur.secs[code] = (cur.secs[code] ?? 0) + 1
     cur.ticks += 1
+    local zone = zoneMap()
+    if zone then cur.maps[zone] = (cur.maps[zone] ?? 0) + 1 end
     if cur.ticks >= 60 then flush() end
 end
 
@@ -318,18 +363,20 @@ export interface PaceMinute
     code: string
     secs: number                 -- seconds played in it (a minute cut short by a reload or a guide switch)
     kills: number                -- kills in it (0 in lines saved before they were counted)
+    lvl?: number                 -- the level it ended at, with its fraction (nil in older lines)
+    map?: number                 -- the zone it was mostly in (zoneMap; nil in older lines)
 end
 
--- a guide's minutes, read back ("t,kill,quest,other,code[,secs[,kills]]": lines saved before secs
--- are 60 s)
+-- a guide's minutes, read back ("t,kill,quest,other,code[,secs[,kills[,level,zone]]]": lines saved
+-- before secs are 60 s)
 export function minutes(gp: GuidePace): PaceMinute[]
     local out: PaceMinute[] = {}
     for _, line in ipairs(gp.minutes) do
-        local t, k, q, o, code, secs, n = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a),?(%d*),?(%d*)$")
+        local t, k, q, o, code, secs, n, lvl, map = string.match(line, "^(%d+),(%d+),(%d+),(%d+),(%a),?(%d*),?(%d*),?([%d%.]*),?(%d*)$")
         if t then
             out[#out + 1] = { t = tonumber(t) ?? 0, kill = tonumber(k) ?? 0, quest = tonumber(q) ?? 0,
                               other = tonumber(o) ?? 0, code = code ?? "I", secs = tonumber(secs) ?? 60,
-                              kills = tonumber(n) ?? 0 }
+                              kills = tonumber(n) ?? 0, lvl = tonumber(lvl), map = tonumber(map) }
         end
     end
     return out

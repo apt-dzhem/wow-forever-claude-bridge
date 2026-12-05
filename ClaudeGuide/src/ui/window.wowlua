@@ -134,7 +134,7 @@ class GuideWindow extends Frame
             togglePace(g and g.id)
         end)
         self.paceButton.tip = function()
-            return { "Pace", "Your XP per hour on every guide, for all your characters, minute by minute.",
+            return { "Pace", "Your whole run on one chart: level, XP, zones, flights, hub visits, hearthstones. Zoom from the whole run to the minute.",
                      `Hearthstone: {hearthStatus()}` }
         end
         -- the next guide in the open one's folder (Duo 45-60: the next part of the route): under the

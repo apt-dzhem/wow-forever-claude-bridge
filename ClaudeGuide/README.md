@@ -112,16 +112,29 @@ In combat the banner doesn't come, go or change size (the card's buttons can't m
 
 ### Pace
 
-ClaudeGuide records your pace: every minute you play with a guide open, the XP it brought (kills, quests, other such as exploration) and what you mostly did. A minute without XP is downtime, marked by what you were doing instead: a flight, waiting for the hearthstone, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen. When a guide is finished, its pace is locked as history.
+ClaudeGuide records your pace: every minute you play, the XP it brought (kills, quests, other such as exploration), what you mostly did (fighting, moving, a flight, waiting for the hearthstone, eating or drinking, a vendor, the bank / AH / mail, a trainer, talking to NPCs, dead, AFK, idle or a loading screen), the guide that was open, your level and the zone you were in. It also notes what happened on the way: the hearthstone used, where you set it, each flight and where it landed, each visit to a hub or city of the route, each dungeon and each death. When a guide is finished, its pace is locked as history.
 
-The stopwatch in the window's header (or `/cg pace`) opens the pace panel. On the left is every character on your account with every guide it played, its XP per hour and how long it took. On the right is the chosen guide: its totals, its XP per hour overall and over the minutes with XP, its downtime by activity, and its timeline, a row per hour with a bar per minute. Hover a minute for its details. The header's "~42 min left" is the rest of the open guide at your pace: the quest XP left at your level and the kill XP that comes with it. The panel's title row shows your hearthstone: ready, or how long until it's back, and where it's bound (the stopwatch's tooltip says the same).
+The stopwatch in the window's header (or `/cg pace`) opens the pace panel on one character's whole run, every guide it played on one chart. The time on it is time played: logging off isn't on it, and a session break is a thin cut through the chart.
 
-Under the totals:
+- **Zone**: a band for each stay in a zone, with its name.
+- **Level**: your level over time played. The steeper the line, the faster you levelled; a flat stretch is time without XP. A faint line marks each hearthstone.
+- **XP**: the XP of each stretch of time, quests on top of kills. The stretches get shorter as you zoom in: an hour, then 10 minutes, down to one bar a minute. The label on the left says how long a bar is.
+- **Doing**: what you mostly did in each stretch: fighting, travelling, NPCs and services, or nothing.
+- **Trips**: flights, hub and city visits and dungeons, as bars with their names when they fit.
+- **Events**: the hearthstone, binds and deaths, as icons.
+- **Run**: the whole run, with the part in view.
 
-- **Kills**: how many you killed on the guide, your time per kill (the median time from one kill to the next, on kill steps outdoors, for the party size you played most), the time in the fight per kill, and the share of rested XP in your kill XP.
-- **Levels**: each level you gained on the guide and the time you played at the level before ("47 in 58 min"), next to the same level in an earlier run of the guide (yours before a reset, or another character's on your account): green when faster, red when slower. "(part)" marks a level ClaudeGuide only saw part of.
+Zoom with the mouse wheel (around the pointer), drag to pan, right-click to go back. Click a zone band to zoom to that stay, the level line to zoom to that level, a trip or an event to zoom to it, or the run strip to move there. The toolbar does the same: **All**, **Back**, and **< Level >** and **< Zone >** to step from one level or zone to the next. On the left, every character on your account, and the chosen one's guides in the order it played them, each with its XP per hour: click one to zoom to it. Hover anything for its details: the time played and the date, your level, the zone and guide, and the XP, kills and activities of what's under the pointer.
 
-Click a character's name for its kills and its levels on every guide. The time per level is counted the way Pace counts, every second the game runs, so it comes close to `/played` without asking the server for it.
+Over the chart, five figures for what's in view: XP per hour (and while gaining XP), time played, levels gained, the share of quest XP, and hearthstones, flights and deaths; then how long the open guide still takes at your pace and when you'll reach 60 at the pace of your last three hours played. Under the chart:
+
+- **Where the time in view went**: each activity with its time and share.
+- **Levels**: each level reached in view and the time you played at the level before ("47 in 58 min"), next to the same level by another character on your account: green when faster, red when slower. "(part)" marks a level ClaudeGuide only saw part of. The time per level is counted the way Pace counts, every second the game runs, so it comes close to `/played` without asking the server for it.
+- **Kills**: how many you killed in view, your time per kill (the median time from one kill to the next, on kill steps outdoors, for the party size you played most), the time in the fight per kill, and the share of rested XP in your kill XP.
+
+The header's "~42 min left" is the rest of the open guide at your pace: the quest XP left at your level and the kill XP that comes with it. The panel's title row shows your hearthstone: ready, or how long until it's back, and where it's bound (the stopwatch's tooltip says the same).
+
+Minutes recorded before ClaudeGuide kept the level and zone still show: their level comes back from your level-ups and the XP of each minute, their zone band carries the guide's name, and their flights come from the minutes spent flying.
 
 ### Hearthstone
 
@@ -323,7 +336,7 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg questlog` | Lists the quests in your log your route doesn't use again, and the missing prerequisites. See [Quest log](#quest-log). |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
-| `/cg pace` | Opens or closes the [pace panel](#pace): XP per hour on every guide, for all your characters, minute by minute. |
+| `/cg pace` | Opens or closes the [pace panel](#pace): a character's whole run on one zoomable chart (level, XP, zones, what you did, flights, hub visits, hearthstones, deaths), for all your characters. |
 | `/cg reset` | Resets the open guide's progress (not a dungeon checklist's). |
 | `/cg feedback` | Opens the [feedback dialog](#feedback): a bug, a problem with a guide, or an idea. |
 | `/cg bug` | Opens the feedback dialog for a bug report. |

@@ -112,11 +112,31 @@ local function panel()
     mock.waitFrames(2)
     local p = G.ClaudeGuidePacePanel
     expect(p).toBeShown()
-    expect(p.name:GetText()).toContain("Test 51")
-    expect(p.downtime:GetText()).toContain("flight 4 min")
-    expect(p.downtime:GetText()).toContain("AFK 3 min")
+    expect(p.chart.scope.kind).toBe("all")
+    -- the guide in the list with its XP per hour; a click zooms the chart to it
+    local row: any = nil
+    for _, r in ipairs(p.rowFrames) do
+        if r.row and r.row.guide == "test-pace-3" then row = r end
+    end
+    expect(row.right:GetText()).toContain("k/h")
+    mock.click(row)
+    expect(p.chart.scope.label).toBe("Test 51: Un'Goro Crater")
+    -- where the time went, by what you did
+    local lines: string[] = {}
+    for _, r in ipairs(p.timeRows) do
+        if r:IsShown() then lines[#lines + 1] = `{r.label:GetText()} {r.value:GetText()}` end
+    end
+    local all = table.concat(lines, "|")
+    expect(all).toContain("flight 4 min")
+    expect(all).toContain("AFK 3 min")
+    expect(p.status:GetText()).toContain("Test 51: Un'Goro Crater: about")
     expect(p.status:GetText()).toContain("left at this pace")
-    expect(p.rowFrames[2].right:GetText()).toContain("k/h")
+    -- the hour logged off is a break on the timeline
+    local breaks = 0
+    for _, m in ipairs(p.tl.marks) do
+        if m.kind == "break" then breaks += 1 end
+    end
+    expect(breaks).toBe(1)
     mock.screenshot("pace", p)
     mock.slash("/cg pace")
     expect(p).never.toBeShown()
@@ -179,19 +199,17 @@ local function levelPanel()
     expect(text).toContain("49 in 23 min (part)")
     expect(text).toContain(`against {other}'s run`)
     mock.screenshot("pace levels", p)
-    -- this character's own earlier run (before a reset) comes first
-    gp.started = t + 5000
-    char().levels = { `{t + 3600},48,3900,test-levels-2,`, `{t + 7600},48,4000,test-levels-2,` }
-    p:drawGuide()
-    expect(p.levels:GetText()).toBe("Levels: 48 in 1h 7m (|cffff6060+2 min|r), against your earlier run")
-    -- a character's name: its levels on every guide
+    -- zoomed to level 47: the level-up that ended it, not the one it began with
+    expect(p.chart:zoomLevel(47)).toBe(true)
+    expect(p.levels:GetText()).toBe("Levels: 48 in 1h 7m (|cffff6060+5 min|r), against Testalt-Second's run")
+    -- the character's name in the list: back to its whole run
     for _, row in ipairs(p.rowFrames) do
-        if row.row and row.row.char == charKey() and not row.row.guide then
+        if row.row and row.row.char == charKey() and row.row.kind == "char" then
             mock.click(row)
             break
         end
     end
-    expect(p.levels:GetText()).toContain("48 in 1h 5m |cff8890a0Test 47-49|r")
+    expect(p.chart.scope.kind).toBe("all")
     mock.slash("/cg pace")
     db.chars[other] = nil
     table.remove(guides)

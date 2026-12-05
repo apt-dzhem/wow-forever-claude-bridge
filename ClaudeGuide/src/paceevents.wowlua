@@ -1,0 +1,174 @@
+-- What happened on the way, for the pace timeline (pacetimeline.wowlua): a line per event in the
+-- character's `events`, "<time()>,<code>,<seconds>,<label>":
+--   H  the hearthstone (or Astral Recall) used; label: where it's bound
+--   B  the hearthstone bound at an inn; label: the inn's place
+--   F  a flight, written when it lands; seconds: how long it took; label: where it landed
+--   P  a visit to a HUB or CITY (places.wowlua) of 30 s or more, written when you leave; label: its id
+--   I  a dungeon or raid, written when you leave it; label: its name
+--   D  a death; label: the zone
+-- `eventsSince` is when the character's recording began: older minutes have no events (the
+-- timeline takes their flights from the minutes).
+import char, isLoaded from "/db"
+import placeAt from "/hub"
+import zoneMap from "/pace"
+import event from "wowlua:events"
+import every from "wowlua:timer"
+
+const MAX_EVENTS = 4000         -- lines kept per character, oldest dropped first
+const VISIT_MIN = 30            -- seconds at a place that make a visit (riding through doesn't)
+const PLACE_EVERY = 5           -- seconds between looks at where you are
+
+local HEARTH_SPELLS: { [number]: boolean } = { [8690] = true, [556] = true }
+
+interface Open
+    t: number
+    last: number
+    label: string
+end
+
+local flight: Open? = nil
+local visit: Open? = nil
+local dungeon: Open? = nil
+local ticks = 0
+
+-- writes an event line; a comma in the label would break the line, so it goes
+export function log(t: number, code: string, secs: number, label: string?)
+    local c = char()
+    local lines = c.events ?? {}
+    c.events = lines
+    c.eventsSince ??= t
+    local text = string.gsub(label ?? "", "[,\n]", " ")
+    lines[#lines + 1] = `{t},{code},{math.max(0, math.floor(secs))},{text}`
+    if #lines > MAX_EVENTS then table.remove(lines, 1) end
+end
+
+local function safeText(v: any): string
+    if type(v) ~= "string" or issecretvalue(v) then return "" end
+    return v
+end
+
+-- where you are, as the zone's name and the subzone when there is one: "Thorium Point"
+local function hereName(): string
+    local sub = safeText(GetSubZoneText())
+    if sub ~= "" then return sub end
+    return safeText(GetZoneText())
+end
+
+local function closeVisit()
+    local v = visit
+    visit = nil
+    if v and v.last - v.t >= VISIT_MIN then log(v.t, "P", v.last - v.t, v.label) end
+end
+
+local function closeDungeon()
+    local d = dungeon
+    dungeon = nil
+    if d then log(d.t, "I", time() - d.t, d.label) end
+end
+
+-- the HUB or CITY you stand in, if any
+local function placeHere(): string?
+    local map = zoneMap()
+    if not map then return nil end
+    local pos = C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return nil end
+    local x, y = pos:GetXY()
+    if not (x and y) or not canaccessvalue(x) or not canaccessvalue(y) then return nil end
+    local p = placeAt(map, x * 100, y * 100)
+    return p and p.id or nil
+end
+
+local function checkPlace()
+    local id = placeHere()
+    local now = time()
+    if id and visit and visit.label == id then
+        visit.last = now
+    elseif id then
+        closeVisit()
+        visit = { t = now, last = now, label = id }
+    else
+        closeVisit()
+    end
+end
+
+-- once a second: take-offs and landings; every few seconds: the place you're in
+local function tick()
+    if not isLoaded() then return end
+    local c = char()
+    c.eventsSince ??= time()
+    local onTaxi = UnitOnTaxi("player") == true
+    local f = flight
+    if onTaxi and not f then
+        flight = { t = time(), last = time(), label = "" }
+        closeVisit()
+    elseif not onTaxi and f then
+        flight = nil
+        log(f.t, "F", time() - f.t, hereName())
+    end
+    ticks += 1
+    if not onTaxi and dungeon == nil and ticks % PLACE_EVERY == 0 then checkPlace() end
+end
+
+every(1, tick)
+
+@event("UNIT_SPELLCAST_SUCCEEDED")
+local function cast(unit: string, _guid: string, spellID: number)
+    if not isLoaded() or unit ~= "player" or not canaccessvalue(spellID) then return end
+    if HEARTH_SPELLS[spellID] then log(time(), "H", 0, safeText(GetBindLocation())) end
+end
+
+@event("HEARTHSTONE_BOUND")
+local function bound()
+    if isLoaded() then log(time(), "B", 0, safeText(GetBindLocation())) end
+end
+
+@event("PLAYER_DEAD")
+local function died()
+    if isLoaded() then log(time(), "D", 0, safeText(GetZoneText())) end
+end
+
+-- a dungeon or raid begins when you zone in and ends when you zone out
+@event("PLAYER_ENTERING_WORLD")
+local function entered()
+    if not isLoaded() then return end
+    local inside, kind = IsInInstance()
+    if inside and (kind == "party" or kind == "raid") then
+        if not dungeon then
+            closeVisit()
+            dungeon = { t = time(), last = time(), label = safeText(GetInstanceInfo()) }
+        end
+    else
+        closeDungeon()
+    end
+end
+
+@event("PLAYER_LOGOUT")
+local function logout()
+    if not isLoaded() then return end
+    closeVisit()
+    closeDungeon()
+    local f = flight
+    if f then
+        flight = nil
+        log(f.t, "F", time() - f.t, "")
+    end
+end
+
+export interface PaceEvent
+    t: number
+    code: string
+    secs: number
+    label: string
+end
+
+-- a character's events, read back, oldest first
+export function events(lines: string[]?): PaceEvent[]
+    local out: PaceEvent[] = {}
+    for _, line in ipairs(lines ?? {}) do
+        local t, code, secs, label = string.match(line, "^(%d+),(%a),(%d+),(.*)$")
+        if t then
+            out[#out + 1] = { t = tonumber(t) ?? 0, code = code ?? "", secs = tonumber(secs) ?? 0, label = label ?? "" }
+        end
+    end
+    return out
+end

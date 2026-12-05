@@ -33,7 +33,7 @@ A small window shows the step you're on, and a floating arrow points to where it
 - **Hubs and cities:** a banner at the top at a quest hub or a city says how often the route comes back, where to bind your hearthstone, when to sell, repair or top up food and drink, and what to bank. The step list shows a hub's quests by NPC, with how far each NPC is.
 - **Hearthstone:** a trip offered both ways shows only the quicker one. When the hearthstone is back sooner than flying, the guide waits for it and counts down, so you can kill what's around.
 - **Buyables:** what the route's quests need that the Auction House sells, with Auctionator's prices, up to your next Auction House visit, plus optional speed-ups (XP food, Camp Tent, campfire).
-- **Pace:** your XP per hour on every guide for every character, minute by minute, with the downtime marked, and the time left in the guide at your pace.
+- **Pace:** every character's whole run on one zoomable chart: level over time played, XP, zones, what you did, flights, hub visits, hearthstones and deaths, from the whole run down to the minute, and the time left in the guide at your pace.
 - **Per character:** each character keeps its own guide and place in it.
 
 The [ClaudeGuide manual](ClaudeGuide/README.md) explains every part of the window.

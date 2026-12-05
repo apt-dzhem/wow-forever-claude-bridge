@@ -1,0 +1,566 @@
+-- PACE as one line per character: every minute it played, on every guide, in order on an axis of
+-- time played (time logged off is left out), with the level it was at (with the fraction of the
+-- level), its zone and its guide; and what happened on the way (paceevents.wowlua): the hearthstone,
+-- binds, flights, HUB and CITY visits, dungeons, deaths, and the breaks between sessions.
+-- ui/pacechart draws it and zooms to its spans (a level, a zone, a guide, a visit).
+-- Minutes saved before they kept a level and a zone get them back: the level from the level-ups
+-- (pace.splits) and each minute's XP, the zone from the guide's title, flights from the minutes
+-- spent flying.
+import type CharState from "/db"
+import minutes, splits, XP_TO_NEXT from "/pace"
+import events from "/paceevents"
+import findGuide from "/guides/index"
+import places from "/places"
+
+-- activity codes (pace.ACTIVITIES) in four families: the timeline's activity lane colours them
+export const FAMILY: { [string]: string } = {
+    C = "fight", M = "travel", F = "travel", V = "town", B = "town", R = "town", N = "town",
+    E = "down", H = "down", D = "down", A = "down", I = "down", L = "down",
+}
+export const FAMILY_ORDER: string[] = { "fight", "travel", "town", "down" }
+export const FAMILY_NAMES: { [string]: string } = {
+    fight = "fighting", travel = "travelling", town = "NPCs and services", down = "downtime",
+}
+
+const SHORT_ZONE = 180          -- played seconds: a zone this short between others is passing through
+const MERGE_GAP = 120           -- played seconds between two visits of the same place that make one
+const BREAK = 300               -- seconds off between two minutes that make a session break
+
+-- one minute of the character's timeline
+export interface TPoint
+    t: number                    -- time() it began
+    secs: number                 -- seconds played in it
+    kill: number
+    quest: number
+    other: number
+    kills: number
+    code: string                 -- what you mostly did (pace.ACTIVITIES)
+    guide: string                -- the guide open ("-": none)
+    x: number                    -- seconds played before it
+    from: number                 -- level at its start, with the fraction
+    to: number                   -- level at its end
+    zone: string                 -- its zone's key ("m1427", or "g<guide id>" for older minutes)
+end
+
+-- a stretch of the timeline
+export interface Span
+    x0: number
+    x1: number
+    t: number                    -- time() it began
+    kind: string                 -- zone, guide, level, place, flight, dungeon
+    key: string                  -- what it is (zone key, guide id, level, place id, ...)
+    label: string
+    level?: number               -- a level's span: the level
+    partial?: boolean            -- a level's span: recording began or ends part-way into it
+end
+
+-- a moment on the timeline
+export interface Mark
+    x: number
+    t: number
+    kind: string                 -- hearth, bind, death, break
+    label: string
+    secs: number                 -- a break: the seconds logged off
+end
+
+export interface Timeline
+    points: TPoint[]
+    total: number                -- seconds played in all
+    zones: Span[]
+    guides: Span[]
+    levels: Span[]
+    places: Span[]
+    flights: Span[]
+    dungeons: Span[]
+    marks: Mark[]
+    lvlMin: number
+    lvlMax: number
+end
+
+-- ---------------------------------------------------------------------------
+-- Levels
+-- ---------------------------------------------------------------------------
+
+local function need(lvl: number): number
+    return XP_TO_NEXT[lvl] ?? 0
+end
+
+-- level `l` (with its fraction) after `xp` more XP
+export function addXP(l: number, xp: number): number
+    local lvl = math.floor(l)
+    if lvl >= 60 or need(lvl) <= 0 then return lvl end
+    local into = (l - lvl) * need(lvl) + xp
+    while lvl < 60 and need(lvl) > 0 and into >= need(lvl) do
+        into -= need(lvl)
+        lvl += 1
+    end
+    if lvl >= 60 or need(lvl) <= 0 then return lvl end
+    return lvl + math.min(into / need(lvl), 0.999)
+end
+
+-- level `l` before the last `xp` of it
+local function subXP(l: number, xp: number): number
+    local lvl = math.floor(l)
+    local into = (l - lvl) * need(lvl) - xp
+    while into < 0 and lvl > 1 do
+        lvl -= 1
+        into += need(lvl)
+    end
+    if need(lvl) <= 0 then return lvl end
+    return lvl + math.max(0, into) / need(lvl)
+end
+
+-- ---------------------------------------------------------------------------
+-- Building it
+-- ---------------------------------------------------------------------------
+
+local function guideTitle(id: string): string
+    if id == "-" then return "No guide open" end
+    local g = findGuide(id)
+    return g and g.title or id
+end
+
+local mapNames: { [number]: string } = {}
+local function zoneName(map: number): string
+    local hit = mapNames[map]
+    if hit then return hit end
+    local info = C_Map.GetMapInfo(map)
+    local name = info and info.name or `map {map}`
+    mapNames[map] = name
+    return name
+end
+
+-- a zone key's name: the map's, or the guide's title for minutes from before zones were kept
+export function zoneLabel(key: string): string
+    local map = tonumber(string.match(key, "^m(%d+)$"))
+    if map then return zoneName(map) end
+    return guideTitle(string.sub(key, 2))
+end
+
+local placeById: { [string]: string }? = nil
+-- a HUB's or CITY's name by its id
+export function placeName(id: string): string
+    if not placeById then
+        local byId: { [string]: string } = {}
+        for _, p in ipairs(places) do byId[p.id] = p.name end
+        placeById = byId
+    end
+    return (placeById :: { [string]: string })[id] ?? id
+end
+
+-- the minutes of every guide, in order, with their level and zone
+local function gather(c: CharState): (TPoint[], { [number]: number })
+    local pts: TPoint[] = {}
+    local recorded: { [number]: number } = {}       -- point index -> its recorded level
+    local starts: { [TPoint]: number } = {}          -- point -> its guide's starting level
+    local recs: { [TPoint]: number } = {}
+    for id, gp in pairs(c.pace ?? {}) do
+        for _, m in ipairs(minutes(gp)) do
+            local p: TPoint = { t = m.t, secs = m.secs, kill = m.kill, quest = m.quest, other = m.other,
+                                kills = m.kills, code = m.code, guide = id, x = 0, from = 0, to = 0,
+                                zone = m.map and `m{m.map}` or `g{id}` }
+            pts[#pts + 1] = p
+            starts[p] = gp.lvl0
+            if m.lvl then recs[p] = m.lvl end
+        end
+    end
+    table.sort(pts, function(a: TPoint, b: TPoint): boolean
+        if a.t ~= b.t then return a.t < b.t end
+        return a.guide < b.guide
+    end)
+    local x = 0
+    for i, p in ipairs(pts) do
+        p.x = x
+        x += p.secs
+        if recs[p] then recorded[i] = recs[p] :: number end
+    end
+    local first = pts[1]
+    if first then recorded[0] = starts[first] end   -- index 0: the first guide's starting level
+    return pts, recorded
+end
+
+-- each point's level at its start and end: recorded ones as they are, the rest worked out from the
+-- XP of each minute between level-ups
+local function levelsOf(c: CharState, pts: TPoint[], recorded: { [number]: number })
+    if #pts == 0 then return end
+    local function xpOf(p: TPoint): number return p.kill + p.quest + p.other end
+    local ups = splits(c)
+    -- where the first minute starts
+    local level: number = recorded[0] ?? 1
+    local firstRec: number? = nil
+    for i = 1, #pts do
+        if recorded[i] then
+            firstRec = i
+            break
+        end
+    end
+    if firstRec then
+        local xp = 0
+        for i = 1, firstRec :: number do xp += xpOf(pts[i]) end
+        level = subXP(recorded[firstRec :: number] :: number, xp)
+    else
+        local base = recorded[0] ?? 1
+        for _, s in ipairs(ups) do
+            if s.t > pts[1].t then
+                if s.level == base + 1 then
+                    local xp = 0
+                    for _, p in ipairs(pts) do
+                        if p.t + p.secs <= s.t then xp += xpOf(p) end
+                    end
+                    level = math.max(base, math.min(base + 0.999, subXP(s.level, xp)))
+                end
+                break
+            end
+        end
+    end
+    -- forward, minute by minute, snapping to every level-up
+    local si = 1
+    while ups[si] and ups[si].t < pts[1].t do si += 1 end
+    for i, p in ipairs(pts) do
+        p.from = level
+        level = addXP(level, xpOf(p))
+        while ups[si] and ups[si].t <= p.t + p.secs do
+            local lvl = ups[si].level
+            if math.floor(level) ~= lvl then level = lvl end
+            si += 1
+        end
+        local rec = recorded[i]
+        if rec then level = rec end
+        p.to = math.max(p.from, level)
+    end
+end
+
+-- spans of consecutive points with the same `keyOf`
+local function runs(pts: TPoint[], kind: string, keyOf: (TPoint) -> string, labelOf: (string) -> string): Span[]
+    local out: Span[] = {}
+    for _, p in ipairs(pts) do
+        local key = keyOf(p)
+        local last = out[#out]
+        if last and last.key == key then
+            last.x1 = p.x + p.secs
+        else
+            out[#out + 1] = { x0 = p.x, x1 = p.x + p.secs, t = p.t, kind = kind, key = key, label = labelOf(key) }
+        end
+    end
+    return out
+end
+
+-- a zone you only passed through (a short span) joins the one before it
+local function absorbShort(spans: Span[]): Span[]
+    local out: Span[] = {}
+    for i, s in ipairs(spans) do
+        local prev = out[#out]
+        if prev and (s.x1 - s.x0 < SHORT_ZONE or prev.key == s.key) then
+            prev.x1 = s.x1
+        elseif not prev and s.x1 - s.x0 < SHORT_ZONE and spans[i + 1] then
+            spans[i + 1].x0 = s.x0
+            spans[i + 1].t = s.t
+        else
+            out[#out + 1] = s
+        end
+    end
+    return out
+end
+
+-- the level spans: each level from the moment it was reached to the next
+local function levelSpans(pts: TPoint[], total: number, lo: number, hi: number): Span[]
+    local cross: { [number]: { x: number, t: number } } = {}
+    for _, p in ipairs(pts) do
+        for n = math.floor(p.from) + 1, math.floor(p.to) do
+            if not cross[n] then
+                local f = p.to > p.from and (n - p.from) / (p.to - p.from) or 0
+                cross[n] = { x = p.x + p.secs * f, t = p.t + p.secs * f }
+            end
+        end
+    end
+    local out: Span[] = {}
+    local first, last = math.floor(lo), math.min(60, math.floor(hi))
+    for n = first, last do
+        local a, b = cross[n], cross[n + 1]
+        local x0 = a and a.x or 0
+        local x1 = b and b.x or total
+        if x1 > x0 then
+            out[#out + 1] = { x0 = x0, x1 = x1, t = a and a.t or (pts[1] and pts[1].t or 0), kind = "level",
+                              key = tostring(n), label = `Level {n}`, level = n, partial = not a or not b }
+        end
+    end
+    return out
+end
+
+-- seconds played at time() `t`: inside a minute, its place in it; between minutes (logged off, or
+-- not recorded), the start of the next
+export function xAt(tl: Timeline, t: number): number
+    local pts = tl.points
+    local lo, hi = 1, #pts
+    while lo <= hi do
+        local mid = math.floor((lo + hi) / 2)
+        if pts[mid].t <= t then lo = mid + 1 else hi = mid - 1 end
+    end
+    local p = pts[hi]
+    if not p then return 0 end
+    return p.x + math.min(p.secs, t - p.t)
+end
+
+-- spans of the same key closer than MERGE_GAP join (a reload splits a visit in two)
+local function joinNear(spans: Span[]): Span[]
+    local out: Span[] = {}
+    for _, s in ipairs(spans) do
+        local prev = out[#out]
+        if prev and prev.key == s.key and s.x0 - prev.x1 <= MERGE_GAP then
+            prev.x1 = math.max(prev.x1, s.x1)
+        else
+            out[#out + 1] = s
+        end
+    end
+    return out
+end
+
+local function addEvents(c: CharState, tl: Timeline)
+    local since = c.eventsSince ?? math.huge
+    for _, e in ipairs(events(c.events)) do
+        local x = xAt(tl, e.t)
+        if e.code == "H" then
+            tl.marks[#tl.marks + 1] = { x = x, t = e.t, kind = "hearth", label = e.label, secs = 0 }
+        elseif e.code == "B" then
+            tl.marks[#tl.marks + 1] = { x = x, t = e.t, kind = "bind", label = e.label, secs = 0 }
+        elseif e.code == "D" then
+            tl.marks[#tl.marks + 1] = { x = x, t = e.t, kind = "death", label = e.label, secs = 0 }
+        else
+            local x1 = math.max(x, xAt(tl, e.t + e.secs))
+            if e.code == "F" then
+                tl.flights[#tl.flights + 1] = { x0 = x, x1 = x1, t = e.t, kind = "flight", key = `f{e.t}`, label = e.label }
+            elseif e.code == "P" then
+                tl.places[#tl.places + 1] = { x0 = x, x1 = x1, t = e.t, kind = "place", key = e.label, label = placeName(e.label) }
+            elseif e.code == "I" then
+                tl.dungeons[#tl.dungeons + 1] = { x0 = x, x1 = x1, t = e.t, kind = "dungeon", key = e.label, label = e.label }
+            end
+        end
+    end
+    -- before events were recorded: the flights are the minutes spent flying
+    local derived: Span[] = {}
+    for _, p in ipairs(tl.points) do
+        if p.t < since and p.code == "F" then
+            local last = derived[#derived]
+            if last and last.x1 >= p.x then
+                last.x1 = p.x + p.secs
+            else
+                derived[#derived + 1] = { x0 = p.x, x1 = p.x + p.secs, t = p.t, kind = "flight", key = `f{p.t}`, label = "" }
+            end
+        end
+    end
+    for _, s in ipairs(tl.flights) do derived[#derived + 1] = s end
+    table.sort(derived, function(a: Span, b: Span): boolean return a.x0 < b.x0 end)
+    tl.flights = derived
+    tl.places = joinNear(tl.places)
+    tl.dungeons = joinNear(tl.dungeons)
+end
+
+local function breaks(tl: Timeline)
+    local pts = tl.points
+    for i = 2, #pts do
+        local prev, p = pts[i - 1], pts[i]
+        local off = p.t - (prev.t + prev.secs)
+        if off > BREAK then
+            tl.marks[#tl.marks + 1] = { x = p.x, t = p.t, kind = "break", label = "", secs = off }
+        end
+    end
+end
+
+-- what the cache was built from: a new minute, event or level-up builds it again
+local function stamp(c: CharState): string
+    local n = 0
+    for _, gp in pairs(c.pace ?? {}) do n += #gp.minutes end
+    local ev = c.events
+    local last = ev and ev[#ev] or ""
+    return `{n}:{#(c.levels ?? {})}:{#(ev ?? {})}:{last}`
+end
+
+local cache: { [CharState]: { stamp: string, tl: Timeline } } = setmetatable({}, { __mode = "k" })
+
+-- Drops every timeline kept (the panel closed: they're rebuilt when it opens).
+export function forget()
+    cache = setmetatable({}, { __mode = "k" })
+end
+
+-- Character `c`'s timeline (kept until it has something new).
+export function build(c: CharState): Timeline
+    local s = stamp(c)
+    local hit = cache[c]
+    if hit and hit.stamp == s then return hit.tl end
+    local pts, recorded = gather(c)
+    levelsOf(c, pts, recorded)
+    local last = pts[#pts]
+    local total = last and last.x + last.secs or 0
+    local tl: Timeline = {
+        points = pts, total = total, zones = {}, guides = {}, levels = {}, places = {}, flights = {},
+        dungeons = {}, marks = {}, lvlMin = pts[1] and pts[1].from or 1, lvlMax = last and last.to or 1,
+    }
+    tl.zones = absorbShort(runs(pts, "zone", function(p: TPoint): string return p.zone end, zoneLabel))
+    tl.guides = runs(pts, "guide", function(p: TPoint): string return p.guide end, guideTitle)
+    tl.levels = levelSpans(pts, total, tl.lvlMin, tl.lvlMax)
+    addEvents(c, tl)
+    breaks(tl)
+    table.sort(tl.marks, function(a: Mark, b: Mark): boolean return a.x < b.x end)
+    cache[c] = { stamp = s, tl = tl }
+    return tl
+end
+
+-- ---------------------------------------------------------------------------
+-- Reading a range
+-- ---------------------------------------------------------------------------
+
+-- the index of the first point that ends after `x` (#points + 1: none)
+export function firstAfter(tl: Timeline, x: number): number
+    local pts = tl.points
+    local lo, hi = 1, #pts
+    while lo <= hi do
+        local mid = math.floor((lo + hi) / 2)
+        if pts[mid].x + pts[mid].secs <= x then lo = mid + 1 else hi = mid - 1 end
+    end
+    return lo
+end
+
+-- the point at `x` (the nearest at either end)
+export function pointAt(tl: Timeline, x: number): TPoint?
+    local pts = tl.points
+    return pts[math.min(firstAfter(tl, x), #pts)]
+end
+
+-- the level at `x`, with its fraction
+export function levelAt(tl: Timeline, x: number): number
+    local p = pointAt(tl, x)
+    if not p then return 1 end
+    if p.secs <= 0 then return p.to end
+    local f = math.max(0, math.min(1, (x - p.x) / p.secs))
+    return p.from + (p.to - p.from) * f
+end
+
+-- the span of `spans` at `x`
+export function spanAt(spans: Span[], x: number): Span?
+    for _, s in ipairs(spans) do
+        if x >= s.x0 and x < s.x1 then return s end
+    end
+    local last = spans[#spans]
+    if last and x >= last.x1 and x <= last.x1 + 0.5 then return last end
+    return nil
+end
+
+export interface Bin
+    x0: number
+    x1: number
+    secs: number
+    kill: number
+    quest: number
+    other: number
+    kills: number
+    codes: { [string]: number }   -- seconds by activity code
+    fam: { [string]: number }     -- seconds by family
+end
+
+-- The points of [x0, x1) in bins of `size` seconds played, lined up on multiples of `size` (so
+-- panning doesn't move them); each point goes in the bin of its middle.
+export function bins(tl: Timeline, x0: number, x1: number, size: number): Bin[]
+    local out: Bin[] = {}
+    local b0 = math.floor(x0 / size)
+    local b1 = math.floor(math.max(x0, x1 - 0.001) / size)
+    for i = b0, b1 do
+        out[#out + 1] = { x0 = i * size, x1 = (i + 1) * size, secs = 0, kill = 0, quest = 0, other = 0,
+                          kills = 0, codes = {}, fam = {} }
+    end
+    local pts = tl.points
+    for i = firstAfter(tl, b0 * size), #pts do
+        local p = pts[i]
+        if p.x >= (b1 + 1) * size then break end
+        local b = out[math.floor((p.x + p.secs / 2) / size) - b0 + 1]
+        if b then
+            b.secs += p.secs
+            b.kill += p.kill
+            b.quest += p.quest
+            b.other += p.other
+            b.kills += p.kills
+            b.codes[p.code] = (b.codes[p.code] ?? 0) + p.secs
+            local f = FAMILY[p.code] ?? "down"
+            b.fam[f] = (b.fam[f] ?? 0) + p.secs
+        end
+    end
+    return out
+end
+
+export interface RangeStats
+    played: number               -- seconds
+    active: number               -- of which in minutes with XP
+    xp: number
+    kill: number
+    quest: number
+    other: number
+    kills: number
+    codes: { [string]: number }  -- seconds by activity code
+    from: number                 -- level at its start
+    to: number                   -- and at its end
+    hearths: number
+    flights: number
+    deaths: number
+    visits: number
+end
+
+-- What [x0, x1) holds: a point partly in it counts by its share.
+export function stats(tl: Timeline, x0: number, x1: number): RangeStats
+    local s: RangeStats = { played = 0, active = 0, xp = 0, kill = 0, quest = 0, other = 0, kills = 0, codes = {},
+                            from = levelAt(tl, x0), to = levelAt(tl, x1), hearths = 0, flights = 0, deaths = 0, visits = 0 }
+    local pts = tl.points
+    for i = firstAfter(tl, x0), #pts do
+        local p = pts[i]
+        if p.x >= x1 then break end
+        local overlap = math.min(x1, p.x + p.secs) - math.max(x0, p.x)
+        if overlap > 0 and p.secs > 0 then
+            local w = overlap / p.secs
+            s.played += overlap
+            s.kill += p.kill * w
+            s.quest += p.quest * w
+            s.other += p.other * w
+            s.kills += p.kills * w
+            s.codes[p.code] = (s.codes[p.code] ?? 0) + overlap
+            if p.kill + p.quest + p.other > 0 then s.active += overlap end
+        end
+    end
+    s.xp = s.kill + s.quest + s.other
+    for _, m in ipairs(tl.marks) do
+        if m.x >= x0 and m.x < x1 then
+            if m.kind == "hearth" then s.hearths += 1 elseif m.kind == "death" then s.deaths += 1 end
+        end
+    end
+    for _, f in ipairs(tl.flights) do
+        if f.x0 >= x0 and f.x0 < x1 then s.flights += 1 end
+    end
+    for _, v in ipairs(tl.places) do
+        if v.x0 >= x0 and v.x0 < x1 then s.visits += 1 end
+    end
+    return s
+end
+
+-- XP per hour over [x0, x1) (nil with under 10 minutes played in it)
+export function xphOf(s: RangeStats): number?
+    if s.played < 600 then return nil end
+    return s.xp * 3600 / s.played
+end
+
+-- the XP from level `l` (with its fraction) to `target`
+export function xpTo(l: number, target: number): number
+    local lvl = math.floor(l)
+    local xp = -(l - lvl) * need(lvl)
+    for n = lvl, math.min(59, target - 1) do xp += need(n) end
+    return math.max(0, xp)
+end
+
+-- the first and last x of guide `id` on the timeline (a guide comes back after a dungeon)
+export function guideRange(tl: Timeline, id: string): (number?, number?)
+    local x0: number? = nil
+    local x1: number? = nil
+    for _, s in ipairs(tl.guides) do
+        if s.key == id then
+            x0 = x0 ?? s.x0
+            x1 = s.x1
+        end
+    end
+    return x0, x1
+end

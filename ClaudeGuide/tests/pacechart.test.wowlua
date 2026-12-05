@@ -1,0 +1,295 @@
+-- The pace timeline and its chart: every guide of a character on one line of time played, levels
+-- worked out for older minutes, the hearthstone, flights, visits, dungeons and deaths recorded and
+-- drawn, and zooming to a level, a zone, a guide or a trip.
+import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import char from "/db"
+import type CharState, GuidePace from "/db"
+import build, addXP, stats, levelAt, xAt, guideRange, bins from "/pacetimeline"
+import events from "/paceevents"
+import fakeWorld from "./helpers"
+
+local G: any = _G
+
+local xp, max, level = 1000, 3000, 30
+
+@beforeEach
+local function setup()
+    fakeWorld()
+    xp, max, level = 1000, 3000, 30
+    mock.fake("UnitXP", function() return xp end)
+    mock.fake("UnitXPMax", function() return max end)
+    mock.fake("UnitLevel", function() return level end)
+    local c = char()
+    c.pace, c.levels, c.levelClock, c.events, c.eventsSince = {}, nil, nil, nil, nil
+end
+
+local TEST_GUIDES = {
+    { id = "pc-tanaris", title = "Duo 47-48: Tanaris", map = 1446, mins = 190, place = "gadgetzan" },
+    { id = "pc-ungoro", title = "Duo 48-50: Un'Goro Crater", map = 1449, mins = 260, place = "marshals-refuge" },
+    { id = "pc-st", title = "Sunken Temple quests", mins = 95, dungeon = "The Temple of Atal'Hakkar" },
+    { id = "pc-searing", title = "Duo 51-52: Searing Gorge", map = 1427, mins = 230, place = "thorium-point" },
+    { id = "pc-burning", title = "Duo 52-53: Burning Steppes", map = 1428, mins = 170, place = "flame-crest" },
+} :: { { id: string, title: string, map: number?, mins: number, place: string?, dungeon: string? } }
+
+local function addGuides()
+    for _, g in ipairs(TEST_GUIDES) do
+        table.insert(guides, { id = g.id, title = g.title, steps = { { kind = "do", text = "end" } } })
+    end
+end
+
+local function removeGuides()
+    for _ = 1, #TEST_GUIDES do table.remove(guides) end
+end
+
+-- A run of 47.3 to about 53 over five guides: the first in the old format (no level, no zone,
+-- no events), the rest as recorded now, with sessions of about 2.5 hours, flights, hub visits,
+-- hearthstones, a bind, deaths and a dungeon.
+local function seedRun(c: CharState): number
+    c.pace, c.levels, c.events = {}, {}, {}
+    local seed = 7
+    local function rnd(n: number): number
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        return seed % n
+    end
+    local t = 1796000000
+    local lvl = 47.3
+    local played = 0
+    local first = t
+    for gi, g in ipairs(TEST_GUIDES) do
+        local old = gi == 1
+        if not old and not c.eventsSince then c.eventsSince = t end
+        local gp: GuidePace = { started = t, last = t, lvl0 = math.floor(lvl), minutes = {}, kill = 0, quest = 0, other = 0, secs = {} }
+        c.pace[g.id] = gp
+        local flying = 0
+        local afk = 0
+        local visitAt: number? = nil
+        local function ev(at: number, code: string, secs: number, label: string)
+            if not old then (c.events :: string[])[#(c.events :: string[]) + 1] = `{at},{code},{secs},{label}` end
+        end
+        if g.dungeon then ev(t, "I", g.mins * 60, g.dungeon :: string) end
+        for i = 1, g.mins do
+            local kill, quest, code, kills = 0, 0, "C", 0
+            local r = rnd(100)
+            if flying > 0 then
+                code, flying = "F", flying - 1
+            elseif afk > 0 then
+                code, afk = "A", afk - 1
+            elseif i % 37 == 5 and not g.dungeon then
+                flying = 1 + rnd(3)
+                code = "F"
+                ev(t, "F", (flying + 1) * 60, g.place == "gadgetzan" and "Gadgetzan" or "Thorium Point")
+            elseif i == 90 and not g.dungeon then
+                afk = 6
+                code = "A"
+            elseif i % 14 == 0 then
+                quest = 3500 + rnd(6000)
+                code = "N"
+                if g.place and not visitAt then visitAt = t end
+            elseif r < 12 then
+                code = "M"
+            elseif r < 16 then
+                code = "I"
+            elseif r < 18 then
+                code = "V"
+            else
+                kills = 1 + rnd(3)
+                kill = kills * (300 + rnd(120))
+            end
+            if visitAt and code ~= "N" then
+                ev(visitAt :: number, "P", t - (visitAt :: number), g.place :: string)
+                visitAt = nil
+            end
+            if i == 60 then ev(t, "H", 0, "Gadgetzan") end
+            if i == 61 and gi == 4 then ev(t, "B", 0, "Thorium Point") end
+            if r == 3 and code == "C" then ev(t + 30, "D", 0, g.title) end
+            local before = lvl
+            lvl = addXP(lvl, kill + quest)
+            if math.floor(lvl) > math.floor(before) then
+                local n = math.floor(lvl)
+                c.levels[#c.levels + 1] = `{t + 30},{n},{3600 * 4},{g.id},`
+            end
+            if old then
+                gp.minutes[#gp.minutes + 1] = `{t},{kill},{quest},0,{code},60,{kills}`
+            else
+                gp.minutes[#gp.minutes + 1] = `{t},{kill},{quest},0,{code},60,{kills},{string.format("%.3f", lvl)},{g.map or ""}`
+            end
+            gp.kill += kill
+            gp.quest += quest
+            gp.last = t
+            t += 60
+            played += 60
+            if played % (150 * 60) == 0 then t += 11 * 3600 end      -- logged off for the night
+        end
+    end
+    return first
+end
+
+@test("every guide on one line of time played; older minutes get their level back from the level-ups", { timeout = 600 })
+local function oneLine()
+    addGuides()
+    local c = char()
+    seedRun(c)
+    local tl = build(c)
+    expect(#tl.points).toBe(190 + 260 + 95 + 230 + 170)
+    expect(tl.total).toBe(#tl.points * 60)
+    -- the level climbs without going back, and agrees with every level-up
+    local prev = 0
+    for _, p in ipairs(tl.points) do
+        expect(p.to >= p.from).toBe(true)
+        expect(p.from >= prev - 0.001).toBe(true)
+        prev = p.to
+    end
+    expect(math.floor(tl.lvlMin)).toBe(47)
+    expect(tl.lvlMax > 50).toBe(true)
+    for _, line in ipairs(c.levels ?? {}) do
+        local t, n = string.match(line, "^(%d+),(%d+),")
+        local x = xAt(tl, tonumber(t) :: number)
+        expect(math.floor(levelAt(tl, x + 31))).toBe(tonumber(n) :: number)
+    end
+    -- zones: the old guide by its title, the rest by their map; the dungeon by its guide
+    expect(tl.zones[1].label).toBe("Duo 47-48: Tanaris")
+    local labels: string[] = {}
+    for _, z in ipairs(tl.zones) do labels[#labels + 1] = z.label end
+    expect(table.concat(labels, "|")).toContain("Sunken Temple quests")
+    expect(#tl.zones).toBe(5)
+    -- levels: one span a level, the first and last part-recorded
+    expect(tl.levels[1].level).toBe(47)
+    expect(tl.levels[1].partial).toBe(true)
+    expect(tl.levels[2].partial).toBe(false)
+    -- events: flights (the old guide's from its minutes), visits, a dungeon, hearths, a bind, breaks
+    expect(#tl.flights > 10).toBe(true)
+    expect(tl.flights[1].label).toBe("")
+    expect(#tl.places > 5).toBe(true)
+    expect(tl.places[1].label).toBe("Marshal's Refuge")
+    expect(#tl.dungeons).toBe(1)
+    local kinds: { [string]: number } = {}
+    for _, m in ipairs(tl.marks) do kinds[m.kind] = (kinds[m.kind] ?? 0) + 1 end
+    expect(kinds.hearth).toBe(4)
+    expect(kinds.bind).toBe(1)
+    expect(kinds["break"] >= 5).toBe(true)
+    -- a range: the Un'Goro guide's
+    local x0, x1 = guideRange(tl, "pc-ungoro")
+    local s = stats(tl, x0 :: number, x1 :: number)
+    expect(math.floor(s.played / 60 + 0.5)).toBe(260)
+    expect(s.hearths).toBe(1)
+    expect(s.quest > 0 and s.kill > 0).toBe(true)
+    -- bins line up on their size and hold every minute once
+    local all = bins(tl, 0, tl.total, 3600)
+    local n = 0
+    for _, b in ipairs(all) do n += b.secs end
+    expect(n).toBe(tl.total)
+    -- cached until something new comes in
+    expect(build(c)).toBe(tl)
+    removeGuides()
+end
+
+@test("the hearthstone, a flight, a hub visit, a dungeon and a death are recorded", { timeout = 600 })
+local function records()
+    local w = fakeWorld()
+    local c = char()
+    -- a flight
+    local taxi = false
+    mock.fake("UnitOnTaxi", function() return taxi end)
+    mock.waitSeconds(2)
+    taxi = true
+    mock.waitSeconds(40)
+    taxi = false
+    mock.fake("GetSubZoneText", function() return "Thorium Point" end)
+    mock.waitSeconds(2)
+    -- a visit to the Crossroads, then away
+    w.map, w.x, w.y = 1413, 0.5160, 0.2990
+    mock.waitSeconds(45)
+    w.x, w.y = 0.70, 0.70
+    mock.waitSeconds(10)
+    -- the hearthstone, a death
+    mock.fake("GetBindLocation", function() return "The Crossroads" end)
+    mock.fireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-guid", 8690, 0)
+    mock.fireEvent("PLAYER_DEAD")
+    local ev = events(c.events)
+    local codes: string[] = {}
+    for _, e in ipairs(ev) do codes[#codes + 1] = `{e.code}:{e.label}` end
+    local all = table.concat(codes, "|")
+    expect(all).toContain("F:Thorium Point")
+    expect(all).toContain("P:crossroads")
+    expect(all).toContain("H:The Crossroads")
+    expect(all).toContain("D:")
+    for _, e in ipairs(ev) do
+        if e.code == "F" then expect(math.abs(e.secs - 40) <= 2).toBe(true) end
+        if e.code == "P" then expect(e.secs >= 30).toBe(true) end
+    end
+    expect(c.eventsSince).never.toBeNil()
+    -- the minutes keep the level and zone now
+    char().pace = {}
+    mock.waitSeconds(61)
+    local any = false
+    for _, gp in pairs(char().pace ?? {}) do
+        for _, line in ipairs(gp.minutes) do
+            if string.match(line, ",30%.333,1413$") then any = true end
+        end
+    end
+    expect(any).toBe(true)
+end
+
+@test("/cg pace: the whole run, then a level, a zone, a trip, the wheel and back", { timeout = 600 })
+local function panel()
+    addGuides()
+    seedRun(char())
+    if G.ClaudeGuideWelcome then G.ClaudeGuideWelcome:Hide() end
+    mock.slash("/cg pace")
+    mock.waitFrames(2)
+    local p = G.ClaudeGuidePacePanel
+    expect(p).toBeShown()
+    local chart = p.chart
+    expect(chart.scope.kind).toBe("all")
+    expect(p.scopeText:GetText()).toContain("Everything recorded")
+    expect(p.tiles[1].value:GetText()).toContain("k/h")
+    expect(p.tiles[5].value:GetText()).toContain("4 hearths")
+    mock.screenshot("pace overview", p)
+    -- a level from the toolbar, then the next one
+    chart:step("level", 0)
+    expect(chart.scope.kind).toBe("level")
+    local first = chart.scope.label
+    chart:step("level", 1)
+    expect(chart.scope.label ~= first).toBe(true)
+    mock.screenshot("pace level", p)
+    -- a click on the zone band
+    chart:zoomAll()
+    chart:clickAt(chart.pw * 0.3, "zone")
+    expect(chart.scope.kind).toBe("zone")
+    expect(chart.scope.label).toBe("Un'Goro Crater")
+    expect(p.zoneBtn.label:GetText()).toBe("Un'Goro Crater")
+    mock.screenshot("pace zone", p)
+    -- a guide from the list
+    for _, row in ipairs(p.rowFrames) do
+        if row.row and row.row.guide == "pc-searing" then
+            mock.click(row)
+            break
+        end
+    end
+    expect(chart.scope.kind).toBe("guide")
+    expect(chart.scope.label).toBe("Duo 51-52: Searing Gorge")
+    -- the wheel zooms in to the minute
+    local before = chart.v1 - chart.v0
+    for _ = 1, 8 do chart:wheel(1, chart.pw / 2) end
+    expect(chart.v1 - chart.v0).toBe(600)
+    expect(chart.scope.kind).toBe("custom")
+    mock.screenshot("pace minutes", p)
+    -- back to the guide, then everything
+    chart:back()
+    expect(chart.scope.kind).toBe("guide")
+    expect(math.floor(chart.v1 - chart.v0)).toBe(math.floor(before))
+    chart:zoomAll()
+    expect(chart.scope.kind).toBe("all")
+    -- hovering shows the crosshair and a tooltip
+    mock.hover(chart.hit)
+    mock.waitFrames(2)
+    expect(chart.cross).toBeShown()
+    expect(GameTooltip).toBeShown()
+    mock.screenshot("pace hover")
+    mock.slash("/cg pace")
+    expect(p).never.toBeShown()
+    expect(mock.errors()).toEqual({})
+    removeGuides()
+end

@@ -5,7 +5,7 @@ import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import guides from "/guides/index"
 import type Guide from "/types"
-import db, char, charKey from "/db"
+import db, char from "/db"
 import * as app from "/app"
 import parseKill, kills, seconds, stepHash, hashKey, LOG_MAX from "/killtime"
 import type Kill from "/killtime"
@@ -226,7 +226,7 @@ local function paceKills()
     local gp = record(g.id)
     local ms = minutes(gp)
     expect(ms[1].kills).toBe(3)
-    expect(string.match(gp.minutes[1], ",(%d+)$")).toBe("3")
+    expect(string.match(gp.minutes[1], "^%d+,%d+,%d+,%d+,%a,%d+,(%d+),")).toBe("3")
     -- the panel: kills logged while the guide was open, the median gap at the party size with the
     -- most of them, the fight and the rested share
     local t0 = ms[1].t
@@ -250,15 +250,9 @@ local function paceKills()
     expect(text).toContain("fight 13 s")
     expect(text).toContain("rested 25% of kill XP")
     mock.screenshot("pace kills", p)
-    -- a character's name: its kills and levels on every guide
-    for _, row in ipairs(p.rowFrames) do
-        if row.row and row.row.char == charKey() and not row.row.guide then
-            mock.click(row)
-            break
-        end
-    end
-    expect(p.name:GetText()).toContain("every guide")
-    expect(p.kills:GetText()).toContain("Kills 123")
+    -- the guide's own range: the kills logged while it was open
+    p:zoomGuide(g.id)
+    expect(p.kills:GetText()).toContain("Kills 121")
     mock.slash("/cg pace")
     expect(mock.errors()).toEqual({})
 end
