@@ -75,6 +75,9 @@ export interface Timeline
     marks: Mark[]
     lvlMin: number
     lvlMax: number
+    cumKill: number[]            -- the XP gained up to the end of each point: kills, quests, other
+    cumQuest: number[]
+    cumOther: number[]
 end
 
 -- ---------------------------------------------------------------------------
@@ -394,7 +397,13 @@ export function build(c: CharState): Timeline
     local tl: Timeline = {
         points = pts, total = total, zones = {}, guides = {}, levels = {}, places = {}, flights = {},
         dungeons = {}, marks = {}, lvlMin = pts[1] and pts[1].from or 1, lvlMax = last and last.to or 1,
+        cumKill = {}, cumQuest = {}, cumOther = {},
     }
+    local k, q, o = 0, 0, 0
+    for i, p in ipairs(pts) do
+        k, q, o = k + p.kill, q + p.quest, o + p.other
+        tl.cumKill[i], tl.cumQuest[i], tl.cumOther[i] = k, q, o
+    end
     tl.zones = absorbShort(runs(pts, "zone", function(p: TPoint): string return p.zone end, zoneLabel))
     tl.guides = runs(pts, "guide", function(p: TPoint): string return p.guide end, guideTitle)
     tl.levels = levelSpans(pts, total, tl.lvlMin, tl.lvlMax)
@@ -536,6 +545,43 @@ export function stats(tl: Timeline, x0: number, x1: number): RangeStats
         if v.x0 >= x0 and v.x0 < x1 then s.visits += 1 end
     end
     return s
+end
+
+export const ROLLING = 3600            -- the rolling XP per hour: over the hour played before
+const ROLLING_MIN = 600                -- with less than 10 minutes recorded before, no rate yet
+
+export interface Rate
+    kill: number                 -- XP per hour from kills
+    quest: number
+    other: number
+    total: number
+    window: number               -- the seconds played it's over: an hour, less near the record's start
+end
+
+-- the XP gained up to `x` played (a minute's XP spread over its seconds): kills, quests, other
+export function xpUpTo(tl: Timeline, x: number): (number, number, number)
+    local pts = tl.points
+    local n = #pts
+    if n == 0 or x <= 0 then return 0, 0, 0 end
+    local i = firstAfter(tl, x)
+    if i > n then return tl.cumKill[n], tl.cumQuest[n], tl.cumOther[n] end
+    local p = pts[i]
+    local f = p.secs > 0 and math.max(0, math.min(1, (x - p.x) / p.secs)) or 1
+    local k, q, o = tl.cumKill[i - 1] ?? 0, tl.cumQuest[i - 1] ?? 0, tl.cumOther[i - 1] ?? 0
+    return k + p.kill * f, q + p.quest * f, o + p.other * f
+end
+
+-- XP per hour over the hour played up to `x` (from the start of the record when that's nearer);
+-- nil in the record's first 10 minutes
+export function rollingAt(tl: Timeline, x: number): Rate?
+    local w = math.min(ROLLING, x)
+    if w < ROLLING_MIN then return nil end
+    local k1, q1, o1 = xpUpTo(tl, x)
+    local k0, q0, o0 = xpUpTo(tl, x - w)
+    local f = 3600 / w
+    local r: Rate = { kill = (k1 - k0) * f, quest = (q1 - q0) * f, other = (o1 - o0) * f, total = 0, window = w }
+    r.total = r.kill + r.quest + r.other
+    return r
 end
 
 -- XP per hour over [x0, x1) (nil with under 10 minutes played in it)

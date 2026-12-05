@@ -525,9 +525,9 @@ export function killRatio(g: Guide?, c: CharState?): number
 end
 
 -- minutes the rest of `g` takes at the character's pace, or nil without a pace or XP hints: its
--- quest XP left and the kill XP that comes with it, at the XP per hour so far
-export function minutesLeft(g: Guide): number?
-    local xph = currentXph(g)
+-- quest XP left and the kill XP that comes with it, at `rate` XP per hour (default: the pace so far)
+export function minutesLeft(g: Guide, rate: number?): number?
+    local xph = rate ?? currentXph(g)
     local left = xpLeft(g)
     if not xph or left <= 0 then return nil end
     return left * (1 + killRatio(g)) * 60 / xph

@@ -13,16 +13,16 @@ import type CharState from "/db"
 import findGuide from "/guides/index"
 import summary, minutesLeft, splits, ACTIVITIES, ACTIVITY_ORDER from "/pace"
 import type PaceMinute, LevelSplit from "/pace"
-import build, stats, xphOf, xpTo, guideRange, firstAfter, xAt, forget, FAMILY from "/pacetimeline"
+import build, stats, xphOf, xpTo, guideRange, firstAfter, xAt, forget, rollingAt, FAMILY from "/pacetimeline"
 import type Timeline, TPoint from "/pacetimeline"
 import stats as killStats from "/killtime"
 import Flat, FlatButton from "./style"
-import PaceChart, COLORS, ICONS, span as spanText from "./pacechart"
+import PaceChart, COLORS, ICONS, CHART_H, span as spanText from "./pacechart"
 import status as hearthStatus, HEARTHSTONE from "/hearth"
 import CHECK from "/progress"
 
 const W = 980
-const H = 654
+const H = 678
 const LIST_W = 200
 const ROW_H = 18
 const ROWS = 31
@@ -261,8 +261,8 @@ export class PacePanel extends Frame
     name: FontString
     sub: FontString
     scopeText: FontString
-    levelBtn: FlatButton
-    zoneBtn: FlatButton
+    hint: FontString
+    reset: FlatButton
     tiles: Tile[] = {}
     status: FontString
     chart: PaceChart
@@ -315,35 +315,20 @@ export class PacePanel extends Frame
         self.sub = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         self.sub:SetPoint("BOTTOMLEFT", self.name, "BOTTOMRIGHT", 10, 1)
         self.sub:SetTextColor(COLORS.text2[1], COLORS.text2[2], COLORS.text2[3])
-        -- the toolbar
-        local y = -54
-        local x = RX
-        local function button(text: string, w: number, f: () -> ()): FlatButton
-            local b = FlatButton.new(self, text, w, 20)
-            b:SetPoint("TOPLEFT", x, y)
-            b:SetScript("OnClick", f)
-            -- a long zone or guide name is cut short, never spilled over its neighbours
-            b.label:SetWidth(w - 8)
-            b.label:SetWordWrap(false)
-            x += w + 4
-            return b
-        end
-        button("All", 40, function() self.chart:zoomAll() end)
-        button("Back", 44, function() self.chart:back() end)
-        x += 10
-        button("<", 20, function() self.chart:step("level", -1) end)
-        self.levelBtn = button("Level", 90, function() self.chart:step("level", 0) end)
-        button(">", 20, function() self.chart:step("level", 1) end)
-        x += 10
-        button("<", 20, function() self.chart:step("zone", -1) end)
-        self.zoneBtn = button("Zone", 160, function() self.chart:step("zone", 0) end)
-        button(">", 20, function() self.chart:step("zone", 1) end)
+        -- what's in view, and the way back to the whole run
         self.scopeText = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        self.scopeText:SetPoint("TOPLEFT", x + 8, y - 4)
-        self.scopeText:SetPoint("TOPRIGHT", -14, y - 4)
-        self.scopeText:SetJustifyH("RIGHT")
+        self.scopeText:SetPoint("TOPLEFT", RX, -60)
+        self.scopeText:SetWidth(RW - 120)
+        self.scopeText:SetJustifyH("LEFT")
         self.scopeText:SetWordWrap(false)
         self.scopeText:SetTextColor(COLORS.text2[1], COLORS.text2[2], COLORS.text2[3])
+        self.reset = FlatButton.new(self, "Reset zoom", 90, 20)
+        self.reset:SetPoint("TOPRIGHT", -14, -55)
+        self.reset:SetScript("OnClick", function() self.chart:zoomAll() end)
+        self.hint = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.hint:SetPoint("TOPRIGHT", -14, -60)
+        self.hint:SetJustifyH("RIGHT")
+        self.hint:SetText("Drag across the chart to zoom in")
         -- the figures
         local tw = (RW - 4 * 8) / 5
         for i = 1, 5 do
@@ -364,7 +349,7 @@ export class PacePanel extends Frame
         self.empty:SetPoint("CENTER", self.chart, "CENTER", 0, 30)
         self.empty:SetText("No pace recorded yet: it fills in as you play.")
         -- under it
-        local by = -174 - 312 - 12
+        local by = -174 - CHART_H - 12
         local head1 = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         head1:SetPoint("TOPLEFT", RX, by)
         head1:SetText("Where the time in view went")
@@ -390,7 +375,7 @@ export class PacePanel extends Frame
         local help = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
         help:SetPoint("BOTTOMRIGHT", -14, 12)
         help:SetJustifyH("RIGHT")
-        help:SetText("Wheel: zoom · Drag: pan · Right-click: back · Click a zone, level or trip: zoom to it")
+        help:SetText("Drag across: zoom in · Click a zone, level or trip: zoom to it · Wheel: zoom · Right-click: back · Drag the run strip: move")
         self:Hide()
         table.insert(UISpecialFrames, "ClaudeGuidePacePanel")
     end
@@ -516,8 +501,8 @@ export class PacePanel extends Frame
                     local s = summary(gp)
                     f.left:SetText(`{gp.done and CHECK or ""}{guideTitle(r.guide :: string)}`)
                     f.left:SetTextColor(1, 1, 1)
-                    -- under 10 minutes an XP per hour says nothing: the time played instead
-                    f.right:SetText(s.played >= 10 and `|cffffd100{perHour(s.xph)}|r` or `|cff9aa1b0{spanText(s.played * 60)}|r`)
+                    -- the time played on it (XP per hour is the chart's, hour by hour)
+                    f.right:SetText(`|cff9aa1b0{spanText(s.played * 60)}|r`)
                     local sc = self.chart.scope
                     f.hl:SetShown(sc.kind == "guide" and sc.label == guideTitle(r.guide :: string))
                 end
@@ -571,6 +556,8 @@ export class PacePanel extends Frame
             for _, t in ipairs(self.tiles) do t:set("-", "") end
             self.status:SetText("")
             self.scopeText:SetText("")
+            self.reset:Hide()
+            self.hint:Hide()
             for _, r in ipairs(self.timeRows) do r:Hide() end
             self.levels:SetText("")
             self.kills:SetText("")
@@ -583,10 +570,10 @@ export class PacePanel extends Frame
         self.name:SetText(charName(key))
         self.sub:SetText(`level {string.format("%.1f", tl.lvlMax)} · {spanText(tl.total)} played since recording began`)
         local lvl = chart:current(tl.levels, "level")
-        local zone = chart:current(tl.zones, "zone")
-        self.levelBtn.label:SetText(lvl and lvl.label or "Level")
-        self.zoneBtn.label:SetText(zone and zone.label or "Zone")
-        self.scopeText:SetText(`Showing: |cffe8eaf0{chart.scope.label}|r · {spanText(v1 - v0)} played`)
+        local zoomed = chart.scope.kind ~= "all"
+        self.scopeText:SetText(`In view: |cffe8eaf0{chart.scope.label}|r · {spanText(v1 - v0)} played`)
+        self.reset:SetShown(zoomed)
+        self.hint:SetShown(not zoomed)
         -- the figures
         local s = stats(tl, v0, v1)
         local rate = xphOf(s)
@@ -603,21 +590,18 @@ export class PacePanel extends Frame
             self.tiles[4]:set("-", "of the XP from quests")
         end
         self.tiles[5]:set(plural(s.hearths, "hearth"), `{plural(s.flights, "flight")} · {plural(s.deaths, "death")}`)
-        -- the open guide and level 60, at the pace of the last three hours played
+        -- the open guide and level 60, at the XP per hour of the last hour played (the chart's right end)
         local parts: string[] = {}
-        if key == charKey() then
+        local now = rollingAt(tl, tl.total)
+        local rate = now and now.total > 0 and now.total or nil
+        if key == charKey() and rate then
             local cur = c.current
             local g = cur and findGuide(cur)
-            local left = g and minutesLeft(g)
-            if g and left then parts[#parts + 1] = `{g.title}: about {duration(left)} left at this pace` end
-            local recent = stats(tl, math.max(0, tl.total - 3 * 3600), tl.total)
-            local recentRate = xphOf(recent)
-            if recentRate and recentRate > 0 and tl.lvlMax < 60 then
-                local hours = xpTo(tl.lvlMax, 60) / recentRate
-                parts[#parts + 1] = `level 60 in about {spanText(hours * 3600)} played at {perHour(recentRate)} (your last 3 hours)`
-            end
+            local left = g and minutesLeft(g, rate)
+            if g and left then parts[#parts + 1] = `{g.title} done in about {duration(left)}` end
+            if tl.lvlMax < 60 then parts[#parts + 1] = `level 60 in about {spanText(xpTo(tl.lvlMax, 60) / rate * 3600)} played` end
         end
-        self.status:SetText(table.concat(parts, " · "))
+        self.status:SetText(#parts > 0 and `At your last hour's {perHour(rate :: number)}: {table.concat(parts, " · ")}` or "")
         -- where the time went
         local codes: string[] = {}
         for _, code in ipairs(ACTIVITY_ORDER) do

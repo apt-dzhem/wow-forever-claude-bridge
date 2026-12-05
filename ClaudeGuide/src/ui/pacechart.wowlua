@@ -11,8 +11,8 @@
 -- Mouse wheel: zoom around the pointer. Drag: pan. Right-click: back to the zoom before. Click or
 -- drag on the overview: move the view there. Hover: a crosshair and what's under it.
 -- A break between sessions is a cut through the lanes (time logged off isn't on the axis).
-import type Timeline, Span, Mark from "/pacetimeline"
-import levelAt, pointAt, spanAt, bins as binsOf, stats, xphOf, FAMILY, FAMILY_ORDER from "/pacetimeline"
+import type Timeline, Span, Mark, Rate from "/pacetimeline"
+import levelAt, pointAt, spanAt, bins as binsOf, stats, xphOf, rollingAt, ROLLING, FAMILY, FAMILY_ORDER from "/pacetimeline"
 import ACTIVITIES from "/pace"
 import HEARTHSTONE from "/hearth"
 
@@ -46,15 +46,15 @@ export const ICONS: { [string]: string | number } = {
 
 -- lanes: top and height from the chart's top
 export const LANES: { [string]: { number } } = {
-    zone = { 0, 18 }, plot = { 24, 140 }, xp = { 172, 40 }, act = { 216, 8 }, trip = { 230, 12 },
-    event = { 246, 16 }, axis = { 266, 12 }, overview = { 284, 26 },
+    zone = { 0, 18 }, plot = { 24, 140 }, xp = { 172, 56 }, act = { 232, 8 }, trip = { 246, 12 },
+    event = { 262, 16 }, axis = { 282, 12 }, overview = { 300, 26 },
 }
 const LANE_ORDER: string[] = { "zone", "plot", "xp", "act", "trip", "event", "axis", "overview" }
-export const CHART_H = 312
+export const CHART_H = 328
 export const GUTTER = 48
 const MIN_SPAN = 600            -- the closest zoom: ten minutes played
 const WHEEL = 1.6               -- zoom factor of a wheel notch
-const CLICK_SLOP = 4            -- pixels a press may move and still be a click
+const CLICK_SLOP = 4            -- pixels a press may move and still be a click (more: a drag selects)
 const AXIS_STEPS: number[] = { 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 345600 }
 const BIN_STEPS: number[] = { 60, 120, 300, 600, 900, 1800, 3600, 7200, 14400, 28800, 86400 }
 
@@ -81,16 +81,20 @@ local function clock(secs: number): string
     return string.format("%dh%02d", h, m)
 end
 
--- a bin's length as the XP lane's unit: "1 min", "5 min", "1 h"
-local function binUnit(size: number): string
-    if size < 3600 then return `{math.floor(size / 60)} min` end
-    if size < 86400 then return `{math.floor(size / 3600)} h` end
-    return `{math.floor(size / 86400)} d`
+-- the scale's top for values up to `v`: 1, 2, 2.5 or 5 times a power of ten
+local function niceTop(v: number): number
+    if v <= 0 then return 1000 end
+    local p = 10 ^ math.floor(math.log10(v))
+    for _, m in ipairs({ 1, 2, 2.5, 5, 10 }) do
+        if v <= m * p then return m * p end
+    end
+    return 10 * p
 end
 
 -- "41.2k"
 local function short(n: number): string
-    if n >= 1000 then return `{string.format("%.1f", n / 1000)}k` end
+    if n >= 99950 then return `{math.floor(n / 1000 + 0.5)}k` end
+    if n >= 1000 then return `{(string.gsub(string.format("%.1f", n / 1000), "%.0$", ""))}k` end
     return tostring(math.floor(n + 0.5))
 end
 
@@ -188,9 +192,10 @@ export class PaceChart extends Frame
     gutter: TextPool
     cross: Texture
     dot: Texture
+    sel: Texture                 -- the stretch being selected by a drag
+    selEdges: Texture[] = {}
     pressed: string? = nil       -- the mouse button held down on the chart
     pressX: number = 0
-    pressV0: number = 0
     pressLane: string? = nil
     moved: number = 0
     lastCursor: string = ""
@@ -201,7 +206,7 @@ export class PaceChart extends Frame
         super(nil, parent)
         self:SetSize(width, CHART_H)
         self.pw = width - GUTTER - 4
-        self.scope = { kind = "all", label = "Everything recorded" }
+        self.scope = { kind = "all", label = "Whole run" }
         self.canvas = CreateFrame("Frame", nil, self)
         self.canvas:SetPoint("TOPLEFT", GUTTER, 0)
         self.canvas:SetSize(self.pw, CHART_H)
@@ -218,6 +223,16 @@ export class PaceChart extends Frame
         self.dot:SetColorTexture(1, 1, 1, 1)
         self.dot:SetSize(5, 5)
         self.dot:Hide()
+        self.sel = self.canvas:CreateTexture(nil, "OVERLAY", nil, 5)
+        self.sel:SetColorTexture(1, 1, 1, 0.12)
+        self.sel:Hide()
+        for i = 1, 2 do
+            local e = self.canvas:CreateTexture(nil, "OVERLAY", nil, 6)
+            e:SetColorTexture(1, 1, 1, 0.7)
+            e:SetWidth(1)
+            e:Hide()
+            self.selEdges[i] = e
+        end
         self.hit = CreateFrame("Frame", nil, self.canvas)
         self.hit:SetAllPoints()
         self.hit:EnableMouse(true)
@@ -244,7 +259,7 @@ export class PaceChart extends Frame
         if not keep then
             self.history = {}
             self.v0, self.v1 = 0, math.max(1, self:total())
-            self.scope = { kind = "all", label = "Everything recorded" }
+            self.scope = { kind = "all", label = "Whole run" }
         elseif wasAll then
             self.v0, self.v1 = 0, math.max(1, self:total())
         else
@@ -295,7 +310,7 @@ export class PaceChart extends Frame
     end
 
     function zoomAll()
-        self:zoomTo(0, self:total(), { kind = "all", label = "Everything recorded" })
+        self:zoomTo(0, self:total(), { kind = "all", label = "Whole run" })
     end
 
     function back()
@@ -347,19 +362,6 @@ export class PaceChart extends Frame
         return spans[#spans], #spans
     end
 
-    -- the next (`dir` 1) or previous (-1) level or zone; from a wider view, the one in its middle
-    function step(kind: string, dir: number)
-        local tl = self.tl
-        if not tl then return end
-        local spans = kind == "level" and tl.levels or tl.zones
-        local s, i = self:current(spans, kind)
-        if not s then return end
-        if self.scope.kind == kind and self.scope.label == s.label then
-            s = spans[math.max(1, math.min(#spans, i + dir))]
-        end
-        if s then self:zoomSpan(s) end
-    end
-
     -- ---------------------------------------------------------------------
     -- Mouse
     -- ---------------------------------------------------------------------
@@ -403,7 +405,7 @@ export class PaceChart extends Frame
         w = math.max(math.min(MIN_SPAN, total), math.min(total, w))
         self:byHand()
         self.v0, self.v1 = x - f * w, x - f * w + w
-        if w >= total - 1 then self.scope = { kind = "all", label = "Everything recorded" } end
+        if w >= total - 1 then self.scope = { kind = "all", label = "Whole run" } end
         self:clamp()
         self:draw()
         self:changed()
@@ -413,7 +415,6 @@ export class PaceChart extends Frame
         local x, y = self:cursor()
         self.pressed = button
         self.pressX = x
-        self.pressV0 = self.v0
         self.pressLane = self:laneAt(y)
         self.moved = 0
         if button == "LeftButton" and self.pressLane == "overview" then self:centerOn(x) end
@@ -434,12 +435,47 @@ export class PaceChart extends Frame
     function release(button: string)
         local was = self.pressed
         self.pressed = nil
+        self:showSelection(nil)
         if was ~= button then return end
         if button == "RightButton" then return self:back() end
-        if button ~= "LeftButton" then return end
-        if self.moved > CLICK_SLOP then return self:changed() end
-        if self.pressLane == "overview" then return end
+        if button ~= "LeftButton" or self.pressLane == "overview" then return end
+        if self.moved > CLICK_SLOP then
+            local px = self:cursor()
+            return self:zoomPixels(self.pressX, px)
+        end
         self:clickAt(self.pressX, self.pressLane)
+    end
+
+    -- the stretch between pixels `a` and `b`, as the view
+    function zoomPixels(a: number, b: number)
+        local p0 = math.max(0, math.min(a, b))
+        local p1 = math.min(self.pw, math.max(a, b))
+        if p1 - p0 < 2 or not self.tl then return end
+        local x0, x1 = self:xOf(p0), self:xOf(p1)
+        self:zoomTo(x0, x1, { kind = "custom", label = `{clock(x0)} to {clock(x1)} played` })
+    end
+
+    -- the drag's selection from pixel `a` to `b` (nil: none)
+    function showSelection(a: number?, b: number?)
+        if not (a and b) then
+            self.sel:Hide()
+            for _, e in ipairs(self.selEdges) do e:Hide() end
+            return
+        end
+        local p0 = math.max(0, math.min(a, b))
+        local p1 = math.min(self.pw, math.max(a, b))
+        local top = LANES.zone[1]
+        local h = LANES.event[1] + LANES.event[2] - top
+        self.sel:ClearAllPoints()
+        self.sel:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", p0, -top)
+        self.sel:SetSize(math.max(1, p1 - p0), h)
+        self.sel:Show()
+        for i, e in ipairs(self.selEdges) do
+            e:ClearAllPoints()
+            e:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", i == 1 and p0 or p1 - 1, -top)
+            e:SetHeight(h)
+            e:Show()
+        end
     end
 
     -- a click at pixel `px` on `lane`
@@ -506,12 +542,7 @@ export class PaceChart extends Frame
             if self.pressLane == "overview" then
                 self:centerOn(px)
             elseif self.moved > CLICK_SLOP then
-                local w = self.v1 - self.v0
-                self:byHand()
-                self.v0 = self.pressV0 - (px - self.pressX) / self.pw * w
-                self.v1 = self.v0 + w
-                self:clamp()
-                self:draw()
+                self:showSelection(self.pressX, px)
             end
         end
         local key = `{math.floor(px)},{math.floor(py)},{self.v0},{self.v1}`
@@ -587,7 +618,11 @@ export class PaceChart extends Frame
                 self:rangeLines(lv, lv.label .. (lv.partial and " (part of it recorded)" or ""))
                 tip:AddLine(`Click: zoom to {lv.label}`, 0.35, 0.78, 1)
             end
-        elseif lane == "xp" or lane == "act" then
+        elseif lane == "xp" then
+            self:rateLines(x)
+            tip:AddLine(" ")
+            self:binLines(x)
+        elseif lane == "act" then
             self:binLines(x)
         elseif lane == "trip" then
             local s = self:tripAt(px)
@@ -623,6 +658,22 @@ export class PaceChart extends Frame
         if st.xp > 0 then
             tip:AddLine(`{short(st.xp)} XP: quests {math.floor(st.quest * 100 / st.xp + 0.5)}%, kills {math.floor(st.kill * 100 / st.xp + 0.5)}% ({math.floor(st.kills + 0.5)} kills)`, 0.6, 0.63, 0.69)
         end
+    end
+
+    -- the rolling XP per hour at `x` in the tooltip, and the view's average
+    function rateLines(x: number)
+        local tl = self.tl :: Timeline
+        local tip = GameTooltip
+        local r = rollingAt(tl, x)
+        if r then
+            local over = r.window >= ROLLING and "the hour" or `the {span(r.window)}`
+            tip:AddLine(`{short(r.total)} XP/h over {over} played before`, 1, 0.82, 0)
+            tip:AddLine(`quests {short(r.quest)}/h · kills {short(r.kill)}/h{r.other > 0 and ` · other {short(r.other)}/h` or ""}`, 0.6, 0.63, 0.69)
+        else
+            tip:AddLine("XP per hour shows from 10 minutes into the record.", 0.6, 0.63, 0.69)
+        end
+        local avg = xphOf(stats(tl, self.v0, self.v1))
+        if avg then tip:AddLine(`White line: {short(avg)} XP/h, the average in view`, 0.91, 0.92, 0.94) end
     end
 
     -- the bin under the pointer in the tooltip
@@ -706,7 +757,8 @@ export class PaceChart extends Frame
         if tl and tl.total > 0 then
             self:drawZones(tl)
             self:drawPlot(tl)
-            self:drawBins(tl)
+            self:drawRate(tl)
+            self:drawActs(tl)
             self:drawTrips(tl)
             self:drawMarks(tl)
             self:drawAxis()
@@ -806,40 +858,80 @@ export class PaceChart extends Frame
         end
     end
 
-    -- the XP of each bin (a bin is `size` seconds played: an hour's bar is the XP per hour) and
-    -- what you did in it
-    function drawBins(tl: Timeline)
+    -- XP per hour over the hour played before each point, quests on kills, with the view's average
+    -- as a white line; the same unit at every zoom
+    function drawRate(tl: Timeline)
+        local l = LANES.xp
+        local n = math.max(2, math.floor(self.pw / 2))
+        local w = self.v1 - self.v0
+        local rates: { [number]: Rate } = {}
+        local most = 0
+        for i = 1, n do
+            local r = rollingAt(tl, self.v0 + w * (i - 0.5) / n)
+            if r then
+                rates[i] = r
+                most = math.max(most, r.total)
+            end
+        end
+        local avg = xphOf(stats(tl, self.v0, self.v1))
+        local top = niceTop(math.max(most, avg ?? 0))
+        local hgt = l[2] - 2
+        local function yOf(v: number): number
+            return l[1] + l[2] - v / top * hgt
+        end
+        self:rect(self.under, 0, yOf(top), self.pw, 1, COLORS.grid)
+        self:rect(self.under, 0, yOf(top / 2), self.pw, 1, COLORS.grid, 0.55)
+        local cw = self.pw / n
+        for i = 1, n do
+            local r = rates[i]
+            if r then
+                local y = l[1] + l[2]
+                for _, part in ipairs({ { r.kill, COLORS.fight }, { r.quest, COLORS.quest }, { r.other, COLORS.other } } :: { { any } }) do
+                    local h = (part[1] :: number) / top * hgt
+                    if h >= 0.5 then
+                        self:rect(self.fill, (i - 1) * cw, y - h, cw, h, part[2] :: RGB)
+                        y -= h + (h >= 3 and 1 or 0)
+                    end
+                end
+            end
+        end
+        -- session breaks cut through it as through the level line
+        for _, m in ipairs(tl.marks) do
+            if m.kind == "break" then
+                local px = self:pxOf(m.x)
+                if px > 0 and px < self.pw then
+                    self:rect(self.icons, px - 1, l[1], 2, LANES.act[1] + LANES.act[2] - l[1], COLORS.surface)
+                end
+            end
+        end
+        -- the scale: its top, the average (white, on its line) and the unit, whichever don't collide
+        local avgY = avg and yOf(avg) or nil
+        local function clear(y: number): boolean
+            return not avgY or math.abs(avgY - y) >= 11
+        end
+        if avgY then
+            self:rect(self.icons, 0, avgY, self.pw, 1, COLORS.line, 0.75)
+            self:gutterText(short(avg :: number), avgY, COLORS.text)
+        end
+        if clear(yOf(top)) then self:gutterText(short(top), yOf(top) + 4) end
+        if clear(l[1] + l[2] - 6) then self:gutterText("XP/h", l[1] + l[2] - 6) end
+    end
+
+    -- what you mostly did in each stretch (an hour, 10 minutes, a minute: as the zoom allows)
+    function drawActs(tl: Timeline)
         local size = self:binSize()
-        local list = binsOf(tl, self.v0, self.v1, size)
-        local top = 1
-        for _, b in ipairs(list) do top = math.max(top, b.kill + b.quest + b.other) end
-        local xl, al = LANES.xp, LANES.act
-        self:gutterText("XP per", xl[1] + xl[2] - 16)
-        self:gutterText(binUnit(size), xl[1] + xl[2] - 5)
-        self:gutterText(short(top), xl[1] + 4, COLORS.text)
+        local al = LANES.act
         local bw = size / (self.v1 - self.v0) * self.pw
         local gap = bw >= 3 and 1 or 0
-        for _, b in ipairs(list) do
+        for _, b in ipairs(binsOf(tl, self.v0, self.v1, size)) do
             if b.secs > 0 then
-                local a = self:pxOf(b.x0)
-                local e = a + bw - gap
-                a, e = math.max(0, a), math.min(self.pw, e)
+                local a = math.max(0, self:pxOf(b.x0))
+                local e = math.min(self.pw, self:pxOf(b.x0) + bw - gap)
                 if e > a then
-                    local y = xl[1] + xl[2]
-                    for _, part in ipairs({ { b.kill, COLORS.fight }, { b.quest, COLORS.quest }, { b.other, COLORS.other } } :: { { any } }) do
-                        local xp = part[1] :: number
-                        if xp > 0 then
-                            local h = xp / top * xl[2]
-                            if h >= 0.5 then
-                                self:rect(self.fill, a, y - h, e - a, h, part[2] :: RGB)
-                                y -= h + (h >= 3 and 1 or 0)
-                            end
-                        end
-                    end
                     local fam, most = "down", -1
                     for _, f in ipairs(FAMILY_ORDER) do
-                        local s = b.fam[f] ?? 0
-                        if s > most then fam, most = f, s end
+                        local secs = b.fam[f] ?? 0
+                        if secs > most then fam, most = f, secs end
                     end
                     self:rect(self.fill, a, al[1], e - a, al[2], COLORS[fam])
                 end

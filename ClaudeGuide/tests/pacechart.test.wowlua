@@ -6,7 +6,7 @@ import * as mock from "wowlua:mock"
 import guides from "/guides/index"
 import char from "/db"
 import type CharState, GuidePace from "/db"
-import build, addXP, stats, levelAt, xAt, guideRange, bins from "/pacetimeline"
+import build, addXP, stats, xphOf, levelAt, xAt, guideRange, bins, rollingAt from "/pacetimeline"
 import events from "/paceevents"
 import fakeWorld from "./helpers"
 
@@ -180,6 +180,15 @@ local function oneLine()
     local n = 0
     for _, b in ipairs(all) do n += b.secs end
     expect(n).toBe(tl.total)
+    -- XP per hour, hour by hour: over the hour played before, split like the XP
+    expect(rollingAt(tl, 300)).toBe(nil)
+    local early = rollingAt(tl, 1200) :: any
+    expect(early.window).toBe(1200)
+    local r = rollingAt(tl, tl.total) :: any
+    expect(r.window).toBe(3600)
+    local last = stats(tl, tl.total - 3600, tl.total)
+    expect(math.abs(r.total - (xphOf(last) :: number)) < 1).toBe(true)
+    expect(math.abs(r.quest - last.quest) < 1 and math.abs(r.kill - last.kill) < 1).toBe(true)
     -- cached until something new comes in
     expect(build(c)).toBe(tl)
     removeGuides()
@@ -243,24 +252,47 @@ local function panel()
     expect(p).toBeShown()
     local chart = p.chart
     expect(chart.scope.kind).toBe("all")
-    expect(p.scopeText:GetText()).toContain("Everything recorded")
+    expect(p.scopeText:GetText()).toContain("Whole run")
+    expect(p.hint).toBeShown()
+    expect(p.reset).never.toBeShown()
     expect(p.tiles[1].value:GetText()).toContain("k/h")
     expect(p.tiles[5].value:GetText()).toContain("4 hearths")
+    expect(p.status:GetText()).toContain("At your last hour's")
+    expect(p.status:GetText()).toContain("level 60 in about")
     mock.screenshot("pace overview", p)
-    -- a level from the toolbar, then the next one
-    chart:step("level", 0)
+    -- a click on the level line zooms to that level
+    chart:clickAt(chart.pw * 0.5, "plot")
     expect(chart.scope.kind).toBe("level")
-    local first = chart.scope.label
-    chart:step("level", 1)
-    expect(chart.scope.label ~= first).toBe(true)
+    expect(p.reset).toBeShown()
+    expect(p.hint).never.toBeShown()
+    expect(chart:zoomLevel(49)).toBe(true)
+    expect(chart.scope.label).toBe("Level 49")
     mock.screenshot("pace level", p)
     -- a click on the zone band
     chart:zoomAll()
     chart:clickAt(chart.pw * 0.3, "zone")
     expect(chart.scope.kind).toBe("zone")
     expect(chart.scope.label).toBe("Un'Goro Crater")
-    expect(p.zoneBtn.label:GetText()).toBe("Un'Goro Crater")
+    expect(p.scopeText:GetText()).toContain("Un'Goro Crater")
     mock.screenshot("pace zone", p)
+    -- a drag across the chart: the selection, then the zoom to it
+    chart:zoomAll()
+    chart:showSelection(chart.pw * 0.2, chart.pw * 0.4)
+    expect(chart.sel).toBeShown()
+    mock.screenshot("pace selecting", p)
+    chart:showSelection(nil)
+    chart:zoomPixels(chart.pw * 0.4, chart.pw * 0.2)
+    expect(chart.scope.kind).toBe("custom")
+    expect(chart.scope.label).toContain(" played")
+    expect(math.abs((chart.v1 - chart.v0) - p.tl.total * 0.2) < 2).toBe(true)
+    -- Reset zoom: the whole run again
+    mock.click(p.reset)
+    expect(chart.scope.kind).toBe("all")
+    expect(p.reset).never.toBeShown()
+    -- the guides in the list show the time played on them
+    for _, row in ipairs(p.rowFrames) do
+        if row.row and row.row.guide == "pc-ungoro" then expect(row.right:GetText()).toContain("4h 20m") end
+    end
     -- a guide from the list
     for _, row in ipairs(p.rowFrames) do
         if row.row and row.row.guide == "pc-searing" then

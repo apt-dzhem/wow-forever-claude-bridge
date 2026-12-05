@@ -113,12 +113,12 @@ local function panel()
     local p = G.ClaudeGuidePacePanel
     expect(p).toBeShown()
     expect(p.chart.scope.kind).toBe("all")
-    -- the guide in the list with its XP per hour; a click zooms the chart to it
+    -- the guide in the list with its time played; a click zooms the chart to it
     local row: any = nil
     for _, r in ipairs(p.rowFrames) do
         if r.row and r.row.guide == "test-pace-3" then row = r end
     end
-    expect(row.right:GetText()).toContain("k/h")
+    expect(row.right:GetText()).toContain("1h 35m")
     mock.click(row)
     expect(p.chart.scope.label).toBe("Test 51: Un'Goro Crater")
     -- where the time went, by what you did
@@ -129,8 +129,9 @@ local function panel()
     local all = table.concat(lines, "|")
     expect(all).toContain("flight 4 min")
     expect(all).toContain("AFK 3 min")
-    expect(p.status:GetText()).toContain("Test 51: Un'Goro Crater: about")
-    expect(p.status:GetText()).toContain("left at this pace")
+    -- the rest of the guide at the XP per hour of the last hour played
+    expect(p.status:GetText()).toContain("At your last hour's")
+    expect(p.status:GetText()).toContain("Test 51: Un'Goro Crater done in about")
     -- the hour logged off is a break on the timeline
     local breaks = 0
     for _, m in ipairs(p.tl.marks) do

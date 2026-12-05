@@ -118,15 +118,15 @@ The stopwatch in the window's header (or `/cg pace`) opens the pace panel on one
 
 - **Zone**: a band for each stay in a zone, with its name.
 - **Level**: your level over time played. The steeper the line, the faster you levelled; a flat stretch is time without XP. A faint line marks each hearthstone.
-- **XP**: the XP of each stretch of time, quests on top of kills. The stretches get shorter as you zoom in: an hour, then 10 minutes, down to one bar a minute. The label on the left says how long a bar is.
-- **Doing**: what you mostly did in each stretch: fighting, travelling, NPCs and services, or nothing.
+- **XP/h**: your XP per hour over the hour played before each moment, quests on top of kills (near the start of the record, over the time recorded so far). A big hand-in lifts it for an hour. The white line is the average of what's in view, with its value on the left.
+- **Doing**: what you mostly did in each stretch: fighting, travelling, NPCs and services, or nothing. The stretches get shorter as you zoom in: an hour, then 10 minutes, down to a minute.
 - **Trips**: flights, hub and city visits and dungeons, as bars with their names when they fit.
 - **Events**: the hearthstone, binds and deaths, as icons.
 - **Run**: the whole run, with the part in view.
 
-Zoom with the mouse wheel (around the pointer), drag to pan, right-click to go back. Click a zone band to zoom to that stay, the level line to zoom to that level, a trip or an event to zoom to it, or the run strip to move there. The toolbar does the same: **All**, **Back**, and **< Level >** and **< Zone >** to step from one level or zone to the next. On the left, every character on your account, and the chosen one's guides in the order it played them, each with its XP per hour: click one to zoom to it. Hover anything for its details: the time played and the date, your level, the zone and guide, and the XP, kills and activities of what's under the pointer.
+Drag across the chart to zoom to that stretch. Click a zone band to zoom to that stay, the level line to zoom to that level, a trip or an event to zoom to it. The mouse wheel zooms in and out around the pointer, right-click goes back a step, and dragging the run strip moves the view along the run. **Reset zoom**, over the figures, shows the whole run again. On the left, every character on your account, and the chosen one's guides in the order it played them, with the time played on each: click one to zoom to it. Hover anything for its details: the time played and the date, your level, the zone and guide, and the XP, kills and activities of what's under the pointer.
 
-Over the chart, five figures for what's in view: XP per hour (and while gaining XP), time played, levels gained, the share of quest XP, and hearthstones, flights and deaths; then how long the open guide still takes at your pace and when you'll reach 60 at the pace of your last three hours played. Under the chart:
+Over the chart, five figures for what's in view: XP per hour (and while gaining XP), time played, levels gained, the share of quest XP, and hearthstones, flights and deaths; then, at your XP per hour of the last hour played, how long the open guide still takes and when you'll reach 60. Under the chart:
 
 - **Where the time in view went**: each activity with its time and share.
 - **Levels**: each level reached in view and the time you played at the level before ("47 in 58 min"), next to the same level by another character on your account: green when faster, red when slower. "(part)" marks a level ClaudeGuide only saw part of. The time per level is counted the way Pace counts, every second the game runs, so it comes close to `/played` without asking the server for it.
