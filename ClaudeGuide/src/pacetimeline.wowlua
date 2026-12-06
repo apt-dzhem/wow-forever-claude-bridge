@@ -228,7 +228,9 @@ local function levelsOf(c: CharState, pts: TPoint[], recorded: { [number]: numbe
             si += 1
         end
         local rec = recorded[i]
-        if rec then level = rec end
+        -- a recorded level below where the minute began is a bad reading (minutes saved at logout
+        -- before pace kept the last level read in the world): levels never go back
+        if rec and rec + 0.002 >= p.from then level = rec end
         p.to = math.max(p.from, level)
     end
 end

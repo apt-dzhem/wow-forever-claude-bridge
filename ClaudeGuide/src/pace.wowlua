@@ -75,11 +75,18 @@ export function zoneMap(): number?
     return zoneFor(map)
 end
 
--- your level now with its fraction: 52.437
+local seenLevel: number? = nil  -- the level last read in the world, with its fraction
+
+-- your level now with its fraction: 52.437. Behind a loading screen, and logging out (which saves
+-- the minute in progress), the client has let go of your XP and even your level (a minute saved at
+-- logout read 51.000 for 52.531): the last level read in the world then.
 local function levelNow(): number
+    if loading and seenLevel then return seenLevel :: number end
     local lvl, xp, max = UnitLevel("player"), UnitXP("player"), UnitXPMax("player")
-    if not (canaccessvalue(xp) and canaccessvalue(max)) or max <= 0 then return lvl end
-    return lvl + math.min(xp / max, 0.999)
+    if not (canaccessvalue(xp) and canaccessvalue(max)) or max <= 0 then return seenLevel ?? lvl end
+    local now = lvl + math.min(xp / max, 0.999)
+    if not loading then seenLevel = now end
+    return now
 end
 
 -- the map with the most seconds in `maps`, or ""
@@ -203,6 +210,7 @@ end
 local function sample()
     if not isLoaded() then return end
     tickLevel()
+    if not loading then levelNow() end      -- kept for a minute saved behind a loading screen
     local m = minute
     if not m or m.guide ~= guideId() then
         flush()

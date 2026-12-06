@@ -215,3 +215,22 @@ local function levelPanel()
     db.chars[other] = nil
     table.remove(guides)
 end
+
+@test("the minute saved at logout keeps the last level read in the world", { timeout = 600 })
+local function logoutLevel()
+    table.insert(guides, { id = "test-pace-logout", title = "Test pace logout", steps = { { kind = "do", text = "end" } } })
+    app.select("test-pace-logout", true)
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    mock.waitSeconds(61)
+    char().pace = {}
+    mock.waitSeconds(16)
+    mock.fireEvent("PLAYER_LEAVING_WORLD")
+    xp, max, level = 0, 0, 29                     -- what the client gives while logging out
+    mock.fireEvent("PLAYER_LOGOUT")
+    local gp = (char().pace :: any)["test-pace-logout"]
+    local last = gp.minutes[#gp.minutes] :: string
+    expect(string.match(last, "^%d+,%d+,%d+,%d+,%a,%d+,%d+,([%d%.]+)")).toBe("30.333")
+    xp, max, level = 1000, 3000, 30
+    mock.fireEvent("PLAYER_ENTERING_WORLD", false, false)
+    table.remove(guides)
+end

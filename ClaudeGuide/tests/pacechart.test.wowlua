@@ -325,3 +325,30 @@ local function panel()
     expect(mock.errors()).toEqual({})
     removeGuides()
 end
+
+@test("a level recorded below the one before (a logout reading) doesn't pull the line down", { timeout = 600 })
+local function badReading()
+    table.insert(guides, { id = "pc-bad", title = "Bad reading", steps = { { kind = "do", text = "end" } } })
+    local c = char()
+    c.pace, c.levels, c.events = {}, {}, {}
+    local t = 1796400000
+    local gp: GuidePace = { started = t, last = t, lvl0 = 52, minutes = {}, kill = 0, quest = 0, other = 0, secs = {} }
+    gp.minutes = {
+        `{t},0,0,0,I,60,0,52.531,1454`,
+        `{t + 60},0,0,0,I,16,0,51.000,1454`,      -- saved at logout by an older build
+        `{t + 9000},0,0,0,B,60,0,52.531,1454`,
+        `{t + 9060},0,4326,0,B,60,0,52.589,1447`,
+        `{t + 9120},0,0,0,B,8,0,52.000,1447`,
+        `{t + 20000},0,0,440,M,60,0,52.625,1447`,
+    }
+    c.pace = { ["pc-bad"] = gp }
+    local tl = build(c)
+    local prev = 0
+    for _, p in ipairs(tl.points) do
+        expect(p.from >= prev - 0.001).toBe(true)
+        expect(p.to >= p.from).toBe(true)
+        prev = p.to
+    end
+    expect(math.floor(tl.lvlMin)).toBe(52)
+    table.remove(guides)
+end
