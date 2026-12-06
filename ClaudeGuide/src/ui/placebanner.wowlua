@@ -8,7 +8,7 @@ import type Guide, Place, Service from "/types"
 import type VisitInfo from "/hub"
 import hearthAdvice, vendorAdvice, supplies, bankAdvice from "/hub"
 import type Keep from "/hub"
-import itemName from "/quest"
+import itemTag from "/quest"
 import Flat, FlatButton, TEXT_W from "./style"
 
 type RGB = { number }
@@ -152,7 +152,7 @@ export class PlaceBanner extends Frame
         for _, a in ipairs(vendorAdvice(p)) do lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Repair:12:12|t {a}` end
         if #need > 0 then
             local items: string[] = {}
-            for _, s in ipairs(need) do items[#items + 1] = `{s.want - s.have} {itemName(s.item.item, s.item.name)}` end
+            for _, s in ipairs(need) do items[#items + 1] = `{s.want - s.have} {itemTag(s.item.item, s.item.name)}` end
             local at = p.vendor and ` at {p.vendor.name}` or ""
             lines[#lines + 1] = `|TInterface\\Minimap\\Tracking\\Food:12:12|t Top up{at}: {table.concat(items, ", ")}`
         end
@@ -160,7 +160,7 @@ export class PlaceBanner extends Frame
             local keep, bank = bankAdvice(g, info.visit.last, 4)
             local function names(list: Keep[]): string
                 local items: string[] = {}
-                for _, k in ipairs(list) do items[#items + 1] = `{k.have} {itemName(k.item)} ({k.guide.title})` end
+                for _, k in ipairs(list) do items[#items + 1] = `{k.have} {itemTag(k.item)} ({k.guide.title})` end
                 return table.concat(items, ", ")
             end
             if #bank > 0 then

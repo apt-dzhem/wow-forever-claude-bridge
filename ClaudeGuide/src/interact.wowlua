@@ -25,7 +25,7 @@ import * as app from "/app"
 import progress, finish, isChecklist, tracksItself, byState from "/progress"
 import currentSteps from "/nav"
 import applies, lowerText from "/conditions"
-import itemName from "/quest"
+import itemTag from "/quest"
 import inInstance from "/rooms"
 import stepSync from "/sync"
 import event, unitEvent from "wowlua:events"
@@ -526,8 +526,8 @@ export function rewardChoice(reward: number, choices: number): number?
     return nil
 end
 
--- The card's line for a hand-in's reward: "Take: [Item]", or "Take: reward 2" (its place).
+-- The card's line for a hand-in's reward: "Take: (icon) Item", or "Take: reward 2" (its place).
 export function rewardText(reward: number): string
     if reward <= REWARD_PLACES then return `|cff8890a0Take:|r reward {reward}` end
-    return `|cff8890a0Take:|r |cffffffff[{itemName(reward)}]|r`
+    return `|cff8890a0Take:|r |cffffffff{itemTag(reward)}|r`
 end

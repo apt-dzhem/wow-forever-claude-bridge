@@ -111,7 +111,8 @@ local function banner()
     expect(b.visitLine:GetText()).toContain("back 2×, +1 later")
     expect(b.visitLine:GetText()).toContain("2 pickups, 1 hand-in")
     expect(b.advice[1]:GetText()).toContain("Bind your hearthstone here")
-    expect(b.advice[2]:GetText()).toContain("Top up at Innkeeper Boorand Plainswind: 20 Tough Jerky")
+    expect(b.advice[2]:GetText()).toContain("Top up at Innkeeper Boorand Plainswind: 20 |T")
+    expect(b.advice[2]:GetText()).toContain("|t Tough Jerky")
     -- the banner is at the top, the main card under it; the visit's pickups and hand-in get no
     -- cards of their own: the list shows them by NPC
     expect(b:GetTop() > win.card:GetTop()).toBe(true)

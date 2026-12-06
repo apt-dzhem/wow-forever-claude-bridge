@@ -77,6 +77,12 @@ export function itemIcon(id: number): number | string
     return C_Item.GetItemIconByID(id) ?? "Interface\\Icons\\INV_Misc_QuestionMark"
 end
 
+-- An item in a line of text: its icon at the text's height, then its name (`fallback` until the
+-- client has it).
+export function itemTag(id: number, fallback: string?): string
+    return `|T{itemIcon(id)}:0|t {itemName(id, fallback)}`
+end
+
 -- A quest's name: `preferred` when given (a guide's own title for it), else the client's title,
 -- else "quest 123".
 export function questTitle(id: number, preferred: string?): string

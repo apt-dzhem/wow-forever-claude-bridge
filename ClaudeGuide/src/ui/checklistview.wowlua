@@ -7,7 +7,7 @@ import * as app from "/app"
 import goalState, objectiveLines, bagLine from "/progress"
 import type GoalState from "/progress"
 import pin from "/nav"
-import itemCount, itemName, questTitle from "/quest"
+import itemCount, itemTag, questTitle from "/quest"
 import isHere from "/rooms"
 import applies from "/conditions"
 import stepSync, SYNC_TEXT from "/sync"
@@ -178,7 +178,7 @@ local function bannerLines(act: Action): string[]
     if goal and not said then
         local what: string[] = {}
         if act.names then what[#what + 1] = `target {table.concat(act.names, " / ")}` end
-        if act.item then what[#what + 1] = `use {itemName(act.item, nil)}` end
+        if act.item then what[#what + 1] = `use {itemTag(act.item, nil)}` end
         table.insert(lines, 1, `|cff59c7ff{title}|r: {table.concat(what, ", then ")} (buttons)`)
     end
     if IsInInstance() then

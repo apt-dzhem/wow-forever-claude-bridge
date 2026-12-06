@@ -557,7 +557,7 @@ local function rewardCard()
         return table.concat(texts, "\n")
     end
     expect(lines()).toContain("Take:")
-    expect(lines()).toContain("[Shiny Blade]")
+    expect(lines()).toContain("|t Shiny Blade")
     w.onQuest[9941], w.done[9941] = nil, true
     app.advance()
     mock.waitFrames(1)

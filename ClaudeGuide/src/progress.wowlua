@@ -2,7 +2,7 @@
 import char from "/db"
 import type Progress from "/db"
 import type Guide, Goal, Step, StepPart, Cond from "/types"
-import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemName from "/quest"
+import questDone, onQuest, questComplete, objectives, objDone, itemCount, itemTag from "/quest"
 import applies, classFits, raceFits, knowsSpell from "/conditions"
 import HEARTHSTONE from "/hearth"
 import stepHash from "/killtime"
@@ -497,7 +497,7 @@ end
 -- until the client has it)
 export function bagLine(id: number, need: number, fallback: string?): string
     local have = itemCount(id)
-    return `{have >= need and CHECK or WAIT}{itemName(id, fallback)}: {have}/{need} |cff8890a0(bags)|r`
+    return `{have >= need and CHECK or WAIT}{itemTag(id, fallback)}: {have}/{need} |cff8890a0(bags)|r`
 end
 
 -- Every listed step (or every goal) of the guide is done.
