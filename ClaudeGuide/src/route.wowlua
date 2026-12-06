@@ -25,12 +25,17 @@ export function available(): boolean
 end
 
 -- The step a route should head for: the step itself, or for a travel step (fly, zeppelin, ride)
--- the first real stop after it, since Mapzeroth plans the travel itself. Steps that don't apply
--- to this character are never a destination.
+-- the first real stop after it, since Mapzeroth plans the travel itself. A fly step always heads
+-- past its flight master, so Mapzeroth's trip holds the flight and its ring marks it on the flight
+-- map. Steps that don't apply to this character are never a destination.
+local function passOver(s: Step): boolean
+    return isTravel(s) or s.kind == "fly"
+end
+
 export function destination(g: Guide, i: number): Step?
     local steps = g.steps ?? {}
     local j = firstApplicable(g, i)
-    while steps[j] and isTravel(steps[j]) do j = firstApplicable(g, j + 1) end
+    while steps[j] and passOver(steps[j]) do j = firstApplicable(g, j + 1) end
     local s = steps[j]
     if s and s.map and s.x and s.y then return s end
     s = steps[firstApplicable(g, i)]              -- no located stop after it: the travel spot itself
@@ -76,8 +81,9 @@ export function navigating(): boolean
     return available() and nav ~= nil and nav:IsShown() == true
 end
 
--- A new step in another zone: start Mapzeroth's trip there by itself, once per step (Stop on its
--- navigator sticks; the Route button asks again).
+-- A new step in another zone, or a fly step: start Mapzeroth's trip there by itself, once per step
+-- (Stop on its navigator sticks; the Route button asks again). A fly step's trip is what puts
+-- Mapzeroth's ring on the flight to take: ClaudeGuide takes it only with /cg autofly.
 local lastAuto = ""
 
 export function autoRoute(g: Guide?, idx: number?)
@@ -88,7 +94,7 @@ export function autoRoute(g: Guide?, idx: number?)
     local dest = destination(g, idx)
     if not dest then return end
     local here = C_Map.GetBestMapForUnit("player")
-    if not here or dest.map == here then return end
+    if not here or (dest.map == here and not (s and s.kind == "fly")) then return end
     local key = `{g.id}:{idx}`
     if key == lastAuto then return end
     lastAuto = key

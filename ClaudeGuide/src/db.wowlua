@@ -114,6 +114,7 @@ export interface Settings
     reminded?: { [string]: boolean } -- "<character GUID>:<quest>": level reminders already given
     feedback?: FeedbackReport[] -- the last reports made with /cg feedback (report.KEEP), newest last
     autoShare?: boolean         -- false: guide quests you accept aren't shared with the party (/cg autoshare)
+    autoFly?: boolean           -- true: a fly step takes its flight on the flight map by itself (/cg autofly); off by default
 end
 
 export interface BlockedAction

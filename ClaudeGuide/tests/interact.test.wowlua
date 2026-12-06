@@ -316,6 +316,19 @@ local function flyToShiftVisit()
     CloseTaxiMap()
 end
 
+@test("without /cg autofly the flight map opens on a fly step but the flight is yours to click")
+local function flyToManual()
+    open({ { kind = "fly", flyTo = "Orgrimmar", text = "Fly to Orgrimmar" } })
+    db.autoFly = nil
+    local take = mock.fake("TakeTaxiNode", function() end)
+    talkTo(flightMaster())
+    mock.waitSeconds(0.5)
+    expect(NumTaxiNodes()).toBe(2)           -- the map is open, for Mapzeroth's ring
+    expect(take).never.toHaveBeenCalled()
+    expect(UnitOnTaxi("player")).toBe(false)
+    CloseTaxiMap()
+end
+
 @test("a flight the map can't reach from here is left to you, with a word in chat")
 local function flyToUnknown()
     open({ { kind = "fly", flyTo = "Thunder Bluff", text = "Fly to Thunder Bluff" } })

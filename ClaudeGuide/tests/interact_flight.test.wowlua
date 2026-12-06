@@ -9,11 +9,12 @@ import progress from "/progress"
 import tick from "/tick"
 import fakeWorld from "./helpers"
 
-@test("at the flight master a flyTo step opens the map and takes the flight; done on take-off")
+@test("with /cg autofly at the flight master a flyTo step opens the map and takes the flight; done on take-off")
 local function flyTo()
     fakeWorld()
     char().progress = {}
     db.autoQuest = "guide"
+    db.autoFly = true
     table.insert(guides, { id = "test-fly", title = "Test fly", steps = {
         { kind = "fly", flyTo = "orgrimmar", targets = { "Devrak" }, text = "Fly to Orgrimmar" },
         { kind = "do", text = "Last step" },
@@ -35,5 +36,6 @@ local function flyTo()
     expect(progress(app.current() :: any).cur).toBe(2)
     expect(#mock.refusals()).toBe(0)
     expect(mock.errors()).toEqual({})
+    db.autoFly = nil
     table.remove(guides)
 end

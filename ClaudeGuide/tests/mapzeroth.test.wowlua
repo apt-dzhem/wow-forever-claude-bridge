@@ -1,4 +1,5 @@
 import test, expect, beforeEach from "wowlua:test"
+import * as mock from "wowlua:mock"
 import guides from "/guides/index"
 import char from "/db"
 import * as app from "/app"
@@ -149,4 +150,19 @@ local function circuitStays()
         expect(progress(g).cur).toBe(1)
         table.remove(guides)
     end
+end
+
+@test("with Mapzeroth, a fly step routes past its flight master, also within the zone, so its ring marks the flight")
+local function flyStepRouted()
+    table.insert(guides, { id = "test-fly-route", title = "Fly route", steps = {
+        { kind = "fly", map = 1411, x = 45.0, y = 12.0, flyTo = "Crossroads", targets = { "Devrak" }, text = "Fly to the Crossroads" },
+        { kind = "go", map = 1411, x = 52.0, y = 30.0, targets = { "Thork" }, text = "Talk to Thork" },
+    } })
+    mock.fake("C_Map.GetBestMapForUnit", function() return 1411 end)   -- standing in that zone
+    app.select("test-fly-route", true)
+    app.reset()
+    expect(#routed).toBe(1)                                  -- same zone, still routed: it's a flight
+    expect(math.abs(routed[1].points.x - 0.52) < 0.001).toBe(true)   -- to the stop after the flight
+    table.remove(guides)
+    G.MapzerothAPI = nil
 end

@@ -408,6 +408,7 @@ function taxiOpened()
     local where = s.flyTo :: string
     local i, kind = taxiNode(where)
     if i and kind == "REACHABLE" then
+        if not db.autoFly then return end      -- Mapzeroth's ring shows it; you click (/cg autofly)
         GetNumRoutes(i)        -- as the map's own button does on hover, before the flight
         TakeTaxiNode(i)
     elseif kind ~= "CURRENT" then
