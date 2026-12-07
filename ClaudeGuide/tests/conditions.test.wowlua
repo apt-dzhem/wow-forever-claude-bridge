@@ -116,6 +116,44 @@ end
 -- ---------------------------------------------------------------------------
 
 -- ---------------------------------------------------------------------------
+-- hand-ins that wait on a reputation standing
+-- ---------------------------------------------------------------------------
+
+@test("turnin: a hand-in waiting on a reputation objective is passed until the standing is there")
+local function repTurnin()
+    w.onQuest[8470] = true
+    w.objectives[8470] = { { text = "Unfriendly / Neutral Timbermaw Hold", finished = false, type = "reputation",
+        numFulfilled = 0, numRequired = 1 } }
+    local g = open({ id = "cond-rep", title = "Rep test", steps = {
+        { kind = "do", text = "Before" },
+        { kind = "turnin", quest = 8470, map = 2652, x = 20, y = 20, text = "Turn in the totem" },
+        { kind = "do", text = "After" },
+    } })
+    expect(applies({ kind = "turnin", quest = 8470 })).toBe(false)
+    expect(applies({ kind = "turnin", quest = 8470 }, true)).toBe(false)
+    expect(applies({ kind = "accept", quest = 8470 })).toBe(true)     -- only the hand-in waits
+    expect(total(g)).toBe(2)
+    app.step(1)
+    expect(shown(g)).toBe("After")
+
+    -- Neutral: the objective is done and the quest complete
+    w.objectives[8470][1].finished = true
+    w.complete[8470] = true
+    expect(applies({ kind = "turnin", quest = 8470 })).toBe(true)
+    expect(total(g)).toBe(3)
+end
+
+@test("turnin: other objectives left don't hold a hand-in step back")
+local function repOnly()
+    w.onQuest[5242] = true
+    w.objectives[5242] = { { text = "0/1 Moora slain", finished = false, type = "monster", numFulfilled = 0, numRequired = 1 } }
+    expect(applies({ kind = "turnin", quest = 5242 })).toBe(true)
+    w.onQuest[5242] = nil                                              -- not in the log: nothing to wait on
+    w.objectives[8470] = { { text = "Unfriendly / Neutral Timbermaw Hold", finished = false, type = "reputation" } }
+    expect(applies({ kind = "turnin", quest = 8470 })).toBe(true)
+end
+
+-- ---------------------------------------------------------------------------
 -- races
 -- ---------------------------------------------------------------------------
 

@@ -35,6 +35,16 @@ export function questComplete(id: number): boolean
     return C_QuestLog.IsComplete(id) == true
 end
 
+-- In the log and held back by a reputation objective: its hand-in needs a standing you don't have
+-- yet. Kernda's Ritual Totems start at Unfriendly with Timbermaw Hold but only go in at Neutral.
+export function repShort(id: number): boolean
+    if not onQuest(id) or questComplete(id) then return false end
+    for _, o in ipairs(C_QuestLog.GetQuestObjectives(id) ?? {}) do
+        if o.type == "reputation" and not o.finished then return true end
+    end
+    return false
+end
+
 -- A complete quest has every objective done: Forever leaves an escort's event objective unfinished
 -- (Rin'ji is Trapped!: complete, "Escort Rin'ji to safety" still 0/1), which held its step forever.
 export function objectives(id: number): QuestObjectiveInfo[]
