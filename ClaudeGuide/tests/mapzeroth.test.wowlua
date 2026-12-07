@@ -152,6 +152,23 @@ local function circuitStays()
     end
 end
 
+@test("with Mapzeroth, a travel step with an item to use on the way stays: Mapzeroth can't use it")
+local function itemTripStays()
+    table.insert(guides, { id = "test-mz-potion", title = "Test potion", steps = {
+        { kind = "go", map = 1452, x = 60, y = 73, text = "Ride to the mouth of the gorge" },
+        { kind = "go", map = 1452, x = 51, y = 84, useItem = 281234, text = "Drink the potion, ride through the gorge" },
+        { kind = "accept", quest = 96830, map = 2652, x = 80, y = 70, text = "Accept the first quest on the other side" },
+    } })
+    mock.fake("C_Map.GetBestMapForUnit", function() return 1452 end)   -- in Winterspring, before the gorge
+    char().progress = {}
+    app.select("test-mz-potion", true)
+    local g = app.current() :: any
+    expect(handedOver(g, 1)).toBe(true)          -- a plain ride: Mapzeroth plans it
+    expect(handedOver(g, 2)).toBe(false)         -- the potion trip stays the guide's
+    expect(progress(g).cur).toBe(2)
+    table.remove(guides)
+end
+
 @test("with Mapzeroth, a fly step routes past its flight master, also within the zone, so its ring marks the flight")
 local function flyStepRouted()
     table.insert(guides, { id = "test-fly-route", title = "Fly route", steps = {

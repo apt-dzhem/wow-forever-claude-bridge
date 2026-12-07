@@ -317,13 +317,15 @@ local function hearthStep(s: Step): boolean
 end
 
 -- Not a hearth, nor either step of a trip offered both ways (hearth.wowlua): waiting for the
--- hearthstone is the guide's call, Mapzeroth never waits for it.
+-- hearthstone is the guide's call, Mapzeroth never waits for it. Nor a trip with an item to use on
+-- the way (the Shrouding potion through Darkwhisper Gorge): Mapzeroth plans it without the item.
 export function handedOver(g: Guide, i: number): boolean
     if (_G :: any).MapzerothAPI == nil then return false end
     local steps = g.steps ?? {}
     local s = steps[i]
     if not (s and isTravel(s)) then return false end
     if hearthStep(s) then return false end
+    if s.useItem then return false end      -- an item to use on the way (a potion to sneak past): Mapzeroth can't
     local j = firstApplicable(g, i + 1)
     while steps[j] and isTravel(steps[j]) do
         if steps[j].map and steps[j].x and steps[j].y then return true end
