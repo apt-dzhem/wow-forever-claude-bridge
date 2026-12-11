@@ -75,7 +75,7 @@ Map constants (uiMapIDs) live in [`src/maps.wowlua`](../src/maps.wowlua). Add th
 | `replaces` | string[] | Ids of guides this one took over (renamed or merged): a character who had one of them open gets this one. |
 | `oneTime` | boolean | The guide closes and drops out of the lists once every step is done. In a folder it stays listed with a tick. |
 | `minLevel`, `maxLevel` | number | A new guide only opens by itself on a character in this range. Others are announced in chat. |
-| `autoZone` | string | A checklist opens when you enter this zone, subzone or instance (the exact name). |
+| `autoZone` | string | A checklist is offered (the window's DUNGEON button) when you enter this zone, subzone or instance (the exact name); `/cg autozone` opens it by itself instead. |
 | `instanceID` | number | ...or this instance, whatever its name (the 8th value of `GetInstanceInfo()`). |
 
 After an update, the last new guide that fits the character's level opens by itself. A new checklist with `autoZone` waits for its zone instead. A guide without a range always fits, so give every levelling guide a range.
@@ -361,7 +361,7 @@ The place of a `resurrect` step is the spirit healer: while you're a ghost the a
 
 ## Dungeon checklists
 
-A checklist (`mode = "checklist"`) shows every goal at once with live objectives. Use it for "do every quest in this dungeon". Order the goals along the route through the dungeon, and give the guide `autoZone` (and `instanceID`) so it opens by itself.
+A checklist (`mode = "checklist"`) shows every goal at once with live objectives. Use it for "do every quest in this dungeon". Order the goals along the route through the dungeon, and give the guide `autoZone` (and `instanceID`) so the window offers it there (its reminders fire even before you swap to it).
 
 ```wowlua
 export const guide: Guide = {

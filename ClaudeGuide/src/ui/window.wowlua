@@ -27,6 +27,7 @@ import ChecklistView from "./checklistview"
 import type GoalCard from "./checklistview"
 import GuideMenu from "./guidemenu"
 import * as welcome from "./welcome"
+import * as zone from "/zone"
 
 -- runs the secure buttons along with the window while it is dragged (dragStart/dragStop)
 local follower = CreateFrame("Frame")
@@ -47,12 +48,19 @@ local function endsText(g: Guide, nxt: Guide?): string
 end
 
 const NEXT_W = 76   -- the header's Next guide button
+const SWAP_H = 24   -- the DUNGEON / back to your guide button under the header
+const DUNGEON_BG: { number } = { 0.42, 0.16, 0.02, 0.95 }
+const DUNGEON_EDGE: { number } = { 1, 0.55, 0.1, 1 }
+const BACK_BG: { number } = { 0.1, 0.14, 0.2, 0.95 }
+const BACK_EDGE: { number } = { 0.35, 0.55, 0.85, 1 }
 
 class GuideWindow extends Frame
     title: FontString
     sub: FontString
     fold: FlatButton
     nextGuideButton: FlatButton
+    swapButton: FlatButton      -- DUNGEON (a checklist is offered here) or back to your guide (zone.wowlua)
+    swapH: number = 0           -- the room it took on the last render (0: hidden)
     menu: GuideMenu
     barBg: Texture
     bar: Texture
@@ -154,6 +162,31 @@ class GuideWindow extends Frame
         self.nextGuideButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
         self.nextGuideButton:Hide()
 
+        -- the dungeon you're in has a checklist: offered with this button, never opened by itself
+        -- (unless /cg autozone), and while it shows the same button takes you back to your guide
+        self.swapButton = FlatButton.new(self, "", W - 2 * PAD, SWAP_H)
+        self.swapButton.label:SetFontObject("GameFontNormal")
+        self.swapButton.label:SetWidth(W - 2 * PAD - 12)
+        self.swapButton.label:SetWordWrap(false)
+        self.swapButton:SetPoint("TOPLEFT", PAD, -50)
+        self.swapButton:SetScript("OnClick", function() zone.toggleDungeon() end)
+        self.swapButton:HookScript("OnEnter", function()
+            GameTooltip:SetOwner(self.swapButton, "ANCHOR_BOTTOM")
+            local offer, back = zone.offered(), zone.swappedFrom()
+            if offer then
+                GameTooltip:AddLine("Swap to the dungeon checklist")
+                GameTooltip:AddLine(offer.title, 1, 0.82, 0)
+                GameTooltip:AddLine("Every quest in here at once, with reminders. Your guide waits: the button takes you back.", 0.8, 0.8, 0.8, true)
+            elseif back then
+                GameTooltip:AddLine("Back to your guide")
+                GameTooltip:AddLine(back.title, 1, 0.82, 0)
+            end
+            GameTooltip:AddLine("/cg dungeon does the same. /cg autozone swaps by itself.", 0.6, 0.6, 0.6, true)
+            GameTooltip:Show()
+        end)
+        self.swapButton:HookScript("OnLeave", function() GameTooltip:Hide() end)
+        self.swapButton:Hide()
+
         self.barBg = self:CreateTexture(nil, "ARTWORK")
         self.barBg:SetPoint("TOPLEFT", PAD, -40)
         self.barBg:SetPoint("TOPRIGHT", -PAD, -40)
@@ -214,14 +247,35 @@ class GuideWindow extends Frame
         self:render()  -- the use-item button sits at screen coordinates: move it along
     end
 
+    -- The DUNGEON button (a checklist is offered where you are) or the button back to your guide
+    -- (one shows); returns how far down the window the guide starts. In combat it doesn't come or
+    -- go: the secure buttons over the cards can't move with it then.
+    function showSwap(): number
+        local offer, back = zone.offered(), zone.swappedFrom()
+        local want = offer ~= nil or back ~= nil
+        if InCombatLockdown() and want ~= (self.swapH > 0) then
+            return 50 + self.swapH
+        end
+        if offer then
+            self.swapButton.label:SetText(`|cffffffffDUNGEON|r   {offer.title}  >`)
+            self.swapButton.look:color(DUNGEON_BG, DUNGEON_EDGE)
+        elseif back then
+            self.swapButton.label:SetText(`<  Back to {back.title}`)
+            self.swapButton.look:color(BACK_BG, BACK_EDGE)
+        end
+        self.swapButton:SetShown(want)
+        self.swapH = want and SWAP_H + 6 or 0
+        return 50 + self.swapH
+    end
+
     -- a checklist guide: its banner and quest cards
-    function renderChecklist(g: Guide)
+    function renderChecklist(g: Guide, top: number)
         self.card:Hide()
         self:hideMinis(0)
         self.placeBanner:Hide()
         self.scroll:Hide()
         placeChips(nil)     -- the card's name links are secure buttons on UIParent: hiding the card leaves them
-        local sub, h = self.checklist:show(g)
+        local sub, h = self.checklist:show(g, top)
         self.sub:SetText(sub)
         self:SetHeight(h)
     end
@@ -233,7 +287,7 @@ class GuideWindow extends Frame
 
     -- a steps guide: a card per current step (nav.currentSteps, in guide order: the main step's
     -- full card, the others small) and (unless folded) the list
-    function renderSteps(g: Guide)
+    function renderSteps(g: Guide, from: number)
         self.checklist:hide()
         local p = progress(g)
         local steps = g.steps ?? {}
@@ -266,7 +320,7 @@ class GuideWindow extends Frame
             if i ~= ei and not otherUse then otherUse = steps[i].useItem end
         end
         local active: { [number]: boolean } = {}
-        local y = 50
+        local y = from
         -- the HUB or CITY the main step is at: its banner first, right under the header. In combat the
         -- secure use-item button and the name links can't move with the main card, so the banner
         -- doesn't come, go or change height then: the window catches up when combat ends.
@@ -380,6 +434,7 @@ class GuideWindow extends Frame
         if ends ~= "" then right += math.ceil(self.ends:GetStringWidth()) + 6 end
         local barW = W - PAD - right
         self.barBg:SetPoint("TOPRIGHT", -right, -40)
+        local top = self:showSwap()
         if not g then
             self.title:SetText("ClaudeGuide")
             self.sub:SetText("No guide selected. Click Guides.")
@@ -392,13 +447,13 @@ class GuideWindow extends Frame
             targetButton():setTargets(nil, nil, 0)
             placeChips(nil)
             self.bar:SetWidth(0.001)
-            self:SetHeight(60)
+            self:SetHeight(top + 10)
             return
         end
         local done, total = guideProgress(g)
         self.title:SetText(g.title)
         self.bar:SetWidth(math.max(0.001, barW * done / math.max(total, 1)))
-        if isChecklist(g) then self:renderChecklist(g) else self:renderSteps(g) end
+        if isChecklist(g) then self:renderChecklist(g, top) else self:renderSteps(g, top) end
     end
 end
 
@@ -407,6 +462,12 @@ end
 -- ---------------------------------------------------------------------------
 
 local win: GuideWindow? = nil
+
+-- The swap button's text while it shows (DUNGEON, or back to your guide), else nil.
+export function swapLabel(): string?
+    if not (win and win.swapButton:IsShown()) then return nil end
+    return win.swapButton.label:GetText()
+end
 
 -- The window is open.
 export function isShown(): boolean

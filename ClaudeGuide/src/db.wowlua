@@ -72,7 +72,8 @@ export interface CharState
     progress: { [string]: Progress }
     pace?: { [string]: GuidePace } -- by guide id ("-": no guide open)
     zonePrev?: string           -- guide to return to after an autoZone checklist
-    zoneGuide?: string
+    zoneGuide?: string          -- the autoZone checklist swapped to (zone.wowlua)
+    zoneOffer?: string          -- the autoZone checklist offered where you are (the window's DUNGEON button)
     bind?: BindSpot             -- where the hearthstone was set (hearth.wowlua)
     killLog?: string[]          -- the last kills, oldest first (killtime.wowlua has the format)
     questXpRatios?: number[]    -- the last turn-ins' XP / their guide hint at your level (questinfo.xpFactor)
@@ -115,6 +116,7 @@ export interface Settings
     feedback?: FeedbackReport[] -- the last reports made with /cg feedback (report.KEEP), newest last
     autoShare?: boolean         -- false: guide quests you accept aren't shared with the party (/cg autoshare)
     autoFly?: boolean           -- true: a fly step takes its flight on the flight map by itself (/cg autofly); off by default
+    autoZone?: boolean          -- true: a dungeon's checklist opens by itself on the way in, your guide on the way out (/cg autozone); off by default
 end
 
 export interface BlockedAction

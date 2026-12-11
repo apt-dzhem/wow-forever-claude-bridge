@@ -50,7 +50,7 @@ export function activeChecklists(): Guide[]
     local instanceID: number? = nil
     if inInstance then instanceID = select(8, GetInstanceInfo()) end
     for _, g in ipairs(guides) do
-        if isChecklist(g) and (g.id == char().current or g.id == char().zoneGuide
+        if isChecklist(g) and (g.id == char().current or g.id == char().zoneGuide or g.id == char().zoneOffer
             or (instanceID ~= nil and g.instanceID == instanceID)) then
             out[#out + 1] = g
         end

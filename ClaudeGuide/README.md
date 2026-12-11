@@ -239,7 +239,7 @@ You can [write your own](docs/writing-guides.md).
 
 ## Dungeon checklists
 
-A checklist shows every quest of a dungeon at once instead of one step at a time. It opens by itself when you enter the dungeon (or its zone), and the guide you had open comes back when you leave. When a dungeon has checklists in several folders, you get the one in the folder of the guide you had open.
+A checklist shows every quest of a dungeon at once instead of one step at a time. When you enter the dungeon (or its zone), the guide window offers it with an orange **DUNGEON** button under its header: click it to swap to the checklist, and click the button again (now **Back to** your guide) to swap back. `/cg dungeon` does the same. Nothing swaps by itself, on the way in or out, unless you turn on `/cg autozone`. Its reminders fire either way. When a dungeon has checklists in several folders, you get the one in the folder of the guide you had open.
 
 - Each quest is a card: **PICK UP**, **IN PROGRESS**, **TURN IN** or **DONE**, with its live objectives, the items it needs from your bags, where to pick it up or hand it in, and a tip.
 - The quests of the room you're in come first, then the rest still open, then what's done.

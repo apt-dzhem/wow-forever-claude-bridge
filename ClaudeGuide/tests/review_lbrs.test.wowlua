@@ -35,7 +35,8 @@ local function setup()
     where()
     mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
     db.compact = false
-    char().zoneGuide, char().zonePrev = nil, nil
+    char().zoneGuide, char().zonePrev, char().zoneOffer = nil, nil, nil
+    db.autoZone = true          -- these walk the automatic swap (/cg autozone); zonefolder tests the button
     app.select("lbrs-prep", true)
     newVisit()
 end

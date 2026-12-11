@@ -1,6 +1,9 @@
--- A checklist with autoZone opens when you enter that zone, subzone or instance, and the guide
--- you had open comes back when you leave. Zone reminders fire here too.
-import char from "/db"
+-- A checklist with autoZone is offered when you enter that zone, subzone or instance: the window
+-- shows a DUNGEON button that swaps to it, and while it shows, a button back to the guide you had
+-- open (/cg dungeon does either). Nothing swaps by itself unless /cg autozone (db.autoZone, off by
+-- default) is on: then the checklist opens on the way in and your guide comes back on the way out.
+-- Zone reminders fire here too, for the offered checklist as well (alerts.activeChecklists).
+import db, char from "/db"
 import guides, findGuide from "/guides/index"
 import type Guide from "/types"
 import * as app from "/app"
@@ -8,7 +11,7 @@ import remind, newVisit, nagHandins from "/reminders"
 import event from "wowlua:events"
 import after from "wowlua:timer"
 import note from "/rooms"
-import render from "/ui/window"
+import * as window from "/ui/window"
 import print from "wowlua:log"
 
 local function here(): (string[], number?)
@@ -40,33 +43,85 @@ local function zoneChecklist(names: string[], instanceID: number?): Guide?
     return best
 end
 
--- Opens the checklist whose autoZone or instance you're in (once, on the way in), and brings back
--- the guide you had open once you've left it.
+-- The checklist offered where you are, unless it's the open guide (the window's DUNGEON button).
+export function offered(): Guide?
+    local c = char()
+    if not c.zoneOffer or c.zoneOffer == c.current then return nil end
+    return findGuide(c.zoneOffer)
+end
+
+-- The guide the open checklist was swapped in from (the window's button back), if it still shows.
+export function swappedFrom(): Guide?
+    local c = char()
+    if not (c.zoneGuide and c.zonePrev) or c.current ~= c.zoneGuide or c.zonePrev == c.current then return nil end
+    return findGuide(c.zonePrev)
+end
+
+-- Swaps to the checklist offered here, remembering the guide you had open.
+export function swapToDungeon()
+    local g = offered()
+    if not g then return end
+    local c = char()
+    c.zonePrev, c.zoneGuide = c.current, g.id
+    app.select(g.id, true)
+end
+
+-- Swaps back from the checklist to the guide it was swapped in from.
+export function swapBack()
+    local prev = swappedFrom()
+    local c = char()
+    c.zoneGuide, c.zonePrev = nil, nil
+    if prev then app.select(prev.id, true) end
+end
+
+-- The window's button and /cg dungeon: whichever swap applies.
+export function toggleDungeon()
+    if offered() then
+        swapToDungeon()
+    elseif swappedFrom() then
+        swapBack()
+    else
+        print("no dungeon checklist here.")
+    end
+end
+
+-- Offers the checklist whose autoZone or instance you're in (once, on the way in), and forgets it
+-- once you've left. With /cg autozone it swaps to it instead, and back to your guide on the way out.
 export function checkZone()
     local names, instanceID = here()
     local g = zoneChecklist(names, instanceID)
+    local c = char()
     if g then
         -- only on the way in: a guide you pick inside stays picked
-        if char().zoneGuide ~= g.id and char().current ~= g.id then
-            char().zonePrev = char().current
-            char().zoneGuide = g.id
+        if c.zoneOffer == g.id then return end
+        c.zoneOffer = g.id
+        if c.current == g.id then return end
+        if db.autoZone then
+            c.zonePrev, c.zoneGuide = c.current, g.id
             app.select(g.id, true)
             print(`entered {g.autoZone ?? g.title}: showing |cffffd100{g.title}|r.`)
+        else
+            print(`{g.autoZone ?? g.title}: |cffffd100{g.title}|r is here. Click DUNGEON in the guide window (or /cg dungeon) to swap to it.`)
+            window.render()
         end
         return
     end
-    if char().zoneGuide then
-        local prev = char().zonePrev
-        local wasShowing = char().current == char().zoneGuide
-        char().zoneGuide, char().zonePrev = nil, nil
-        if wasShowing and prev and findGuide(prev) then app.select(prev, true) end
+    c.zoneOffer = nil
+    if not c.zoneGuide then return end
+    if c.current ~= c.zoneGuide then
+        c.zoneGuide, c.zonePrev = nil, nil      -- you swapped away yourself
+    elseif db.autoZone then
+        local prev = c.zonePrev
+        c.zoneGuide, c.zonePrev = nil, nil
+        if prev and findGuide(prev) then app.select(prev, true) end
     end
+    -- otherwise the checklist stays open, with its button back to your guide
 end
 
 local function settled()
     checkZone()
     note()
-    render()   -- the checklist puts this room's quests first
+    window.render()   -- the checklist puts this room's quests first
     remind("zone", GetSubZoneText())
     remind("zone", GetMinimapZoneText())
 end

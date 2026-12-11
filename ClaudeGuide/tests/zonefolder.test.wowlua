@@ -1,18 +1,21 @@
--- Two checklists for one dungeon: entering it opens the one in the open guide's folder (a route's
--- own run), else the first in the list.
+-- A dungeon's checklist is offered, never forced: the window's DUNGEON button (or /cg dungeon) swaps
+-- to it and back. Two checklists for one dungeon: the one in the open guide's folder (a route's own
+-- run) is offered, else the first in the list. /cg autozone brings back the automatic swap.
 import test, expect, beforeEach, afterEach from "wowlua:test"
 import * as mock from "wowlua:mock"
 import * as app from "/app"
-import char from "/db"
+import db, char from "/db"
 import guides from "/guides/index"
 import * as zone from "/zone"
+import * as window from "/ui/window"
 import fakeWorld from "./helpers"
 
 @beforeEach
 local function setup()
     fakeWorld()
     char().progress = {}
-    char().zoneGuide, char().zonePrev = nil, nil
+    char().zoneGuide, char().zonePrev, char().zoneOffer = nil, nil, nil
+    db.autoZone = nil
     table.insert(guides, { id = "zf-test-any", title = "Any", mode = "checklist", autoZone = "Test Crypt",
                            goals = { { quest = 9901, title = "A" } } })
     table.insert(guides, { id = "zf-test-route", title = "Route step", folder = "Zf Route",
@@ -25,22 +28,109 @@ end
 
 @afterEach
 local function cleanup()
+    db.autoZone = nil
     for i = #guides, 1, -1 do
         if string.sub(guides[i].id, 1, 8) == "zf-test-" then table.remove(guides, i) end
     end
 end
 
-@test("entering a dungeon opens the checklist in the open guide's folder")
+local function offeredId(): string?
+    local g = zone.offered()
+    return g and g.id
+end
+
+local function backId(): string?
+    local g = zone.swappedFrom()
+    return g and g.id
+end
+
+local function leave()
+    mock.fake("GetRealZoneText", function() return "Somewhere Else" end)
+    zone.checkZone()
+end
+
+@test("entering a dungeon offers the checklist in the open guide's folder: nothing swaps by itself")
 local function ownFolder()
+    app.select("zf-test-route", true)
+    zone.checkZone()
+    expect(char().current).toBe("zf-test-route")
+    expect(offeredId()).toBe("zf-test-own")
+end
+
+@test("without one in its folder, the first checklist for the dungeon is offered")
+local function firstOne()
+    app.select("zf-test-other", true)
+    zone.checkZone()
+    expect(char().current).toBe("zf-test-other")
+    expect(offeredId()).toBe("zf-test-any")
+end
+
+@test("DUNGEON swaps to the checklist; the button back returns to your guide, and DUNGEON is offered again")
+local function swapBoth()
+    app.select("zf-test-route", true)
+    zone.checkZone()
+    zone.toggleDungeon()
+    expect(char().current).toBe("zf-test-own")
+    expect(offeredId()).toBeNil()
+    expect(backId()).toBe("zf-test-route")
+    zone.toggleDungeon()
+    expect(char().current).toBe("zf-test-route")
+    expect(backId()).toBeNil()
+    expect(offeredId()).toBe("zf-test-own")
+end
+
+@test("leaving the dungeon keeps the checklist open with its way back, and offers nothing")
+local function leaveKeeps()
+    app.select("zf-test-route", true)
+    zone.checkZone()
+    zone.swapToDungeon()
+    leave()
+    expect(char().current).toBe("zf-test-own")
+    expect(offeredId()).toBeNil()
+    expect(backId()).toBe("zf-test-route")
+    zone.swapBack()
+    expect(char().current).toBe("zf-test-route")
+end
+
+@test("a guide you pick yourself inside isn't swapped away, and the next zone-in offers again")
+local function pickInside()
+    app.select("zf-test-route", true)
+    zone.checkZone()
+    app.select("zf-test-other", true)
+    zone.checkZone()
+    expect(char().current).toBe("zf-test-other")
+    leave()
+    expect(offeredId()).toBeNil()
+    mock.fake("GetRealZoneText", function() return "Test Crypt" end)
+    zone.checkZone()
+    expect(offeredId()).toBe("zf-test-any")
+end
+
+@test("/cg autozone: the checklist opens on the way in, your guide comes back on the way out")
+local function autoZone()
+    db.autoZone = true
     app.select("zf-test-route", true)
     zone.checkZone()
     expect(char().current).toBe("zf-test-own")
     expect(char().zonePrev).toBe("zf-test-route")
+    leave()
+    expect(char().current).toBe("zf-test-route")
 end
 
-@test("without one in its folder, the first checklist for the dungeon opens")
-local function firstOne()
-    app.select("zf-test-other", true)
+@test("the window shows DUNGEON while a checklist is offered, and the way back while it shows")
+local function windowButton()
+    window.toggle(true)
+    app.select("zf-test-route", true)
+    expect(window.swapLabel()).toBeNil()
     zone.checkZone()
-    expect(char().current).toBe("zf-test-any")
+    window.render()
+    expect(window.swapLabel()).toContain("DUNGEON")
+    expect(window.swapLabel()).toContain("Own")
+    zone.toggleDungeon()
+    window.render()
+    expect(window.swapLabel()).toContain("Back to Route step")
+    leave()
+    zone.swapBack()
+    window.render()
+    expect(window.swapLabel()).toBeNil()
 end

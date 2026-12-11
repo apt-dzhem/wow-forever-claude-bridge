@@ -193,9 +193,12 @@ export class ChecklistView
     gscroll: ScrollFrame
     gchild: Frame
     cards: GoalCard[] = {}
+    win: Frame
+    top: number = 50            -- px down the window it starts (under the header and the swap button)
 
     -- the banner and the cards' scroll area, on the window `win`
     constructor(win: Frame)
+        self.win = win
         -- what to do right now (the last reminder) and what to hand in before you leave
         self.banner = CreateFrame("Frame", nil, win)
         enableLinks(self.banner)
@@ -223,12 +226,16 @@ export class ChecklistView
         self.banner:Hide()
     end
 
-    -- Shows checklist `g` from 50 px down the window. Returns the window's subtitle (the counts)
-    -- and the height the window needs.
-    function show(g: Guide): (string, number)
+    -- Shows checklist `g` from `from` px down the window (50 when not given). Returns the window's
+    -- subtitle (the counts) and the height the window needs.
+    function show(g: Guide, from: number?): (string, number)
+        self.top = from ?? 50
+        self.banner:ClearAllPoints()
+        self.banner:SetPoint("TOPLEFT", PAD, -self.top)
+        self.banner:SetPoint("RIGHT", self.win, "RIGHT", -PAD, 0)
         local order, states, counts = checklistOrder(g)
         local act = action(order, states)
-        local top = 50 + self:showBanner(g, bannerLines(act), act)
+        local top = self.top + self:showBanner(g, bannerLines(act), act)
         self.gscroll:ClearAllPoints()
         self.gscroll:SetPoint("TOPLEFT", PAD, -top)
         local viewH = self:showCards(order, states)

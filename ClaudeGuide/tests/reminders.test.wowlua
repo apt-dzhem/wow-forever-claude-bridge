@@ -87,7 +87,7 @@ local function readyReminders()
     expect(#shouted).toBe(0)
 end
 
-@test("inside a dungeon the checklist opens by instance and lists the room's quests first")
+@test("inside a dungeon the checklist is offered by instance and lists the room's quests first")
 local function roomFirst()
     local w2 = fakeWorld()
     mock.fake("IsInInstance", function() return true, "party" end)
@@ -96,7 +96,9 @@ local function roomFirst()
     mock.fake("GetSubZoneText", function() return "The Grim Guzzler" end)
     w2.onQuest[4136] = true
     w2.onQuest[3907] = true
+    char().zoneOffer = nil
     zone.checkZone()
+    zone.swapToDungeon()        -- the DUNGEON button
     expect(char().current).toBe("brd")
     rooms.note()
     local seen = (db.roomsSeen ?? {})["Blackrock Depths"] ?? {}
