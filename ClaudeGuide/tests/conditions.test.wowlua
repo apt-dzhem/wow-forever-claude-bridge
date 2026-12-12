@@ -593,7 +593,7 @@ end
 -- checklist goals
 -- ---------------------------------------------------------------------------
 
-@test("checklist goals for another class are left out: counts, cards, arrow, reminders, auto-quest")
+@test("checklist goals for another class are listed as can't pick up, and left out of counts, arrow, reminders, auto-quest")
 local function goals()
     local shouted: string[] = {}
     mock.fake("RaidNotice_AddMessage", function(_frame: any, msg: string) shouted[#shouted + 1] = msg end)
@@ -605,11 +605,12 @@ local function goals()
         { quest = 503, title = "Later quest", onlyIf = { done = { 501 } }, map = 2652, x = 70, y = 70 },
     } })
     expect(total(g)).toBe(1)
-    local cards = 0
-    for _, c in ipairs(frame().cards) do
-        if c:IsShown() then cards += 1 end
+    -- listed, but under "can't pick up" with the reason
+    local rows: string[] = {}
+    for _, r in ipairs(frame().gscroll.rows) do
+        if r:IsShown() and r.entry then rows[#rows + 1] = `{r.entry.section} {r.entry.goal.title} {r.right:GetText()}` end
     end
-    expect(cards).toBe(1)
+    expect(rows).toEqual({ "pickup Druid quest ", "blocked Priest quest Priest", "blocked Later quest Prereq" })
     w.onQuest[502] = true                     -- even in the log, it's not this character's
     expect((target(g) :: any).text).toBe("Pick up Druid quest")
     newVisit()

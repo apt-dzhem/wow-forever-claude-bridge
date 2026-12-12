@@ -117,6 +117,7 @@ export interface Settings
     autoShare?: boolean         -- false: guide quests you accept aren't shared with the party (/cg autoshare)
     autoFly?: boolean           -- true: a fly step takes its flight on the flight map by itself (/cg autofly); off by default
     autoZone?: boolean          -- true: a dungeon's checklist opens by itself on the way in, your guide on the way out (/cg autozone); off by default
+    goalFolds?: { [string]: boolean } -- a checklist's sections folded (true) or open (false) by a click on their heading; "done" starts folded
 end
 
 export interface BlockedAction

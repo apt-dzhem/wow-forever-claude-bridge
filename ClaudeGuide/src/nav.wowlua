@@ -4,6 +4,7 @@ import progress, stepDone, goalState, isChecklist, isTravel, openInGroup, groupS
 import questTitle, objDone, itemCount, onQuest, questComplete from "/quest"
 import timesTo from "/route"
 import applies from "/conditions"
+import blockers from "/goalinfo"
 import print from "wowlua:log"
 
 -- ---------------------------------------------------------------------------
@@ -650,6 +651,19 @@ end
 
 local goalTargets: { [Goal]: Target } = setmetatable({}, { __mode = "k" })
 
+-- you can pick up the goal's quest now (goalinfo.blockers), asked at most every 2 s per goal:
+-- the arrow asks 20 times a second
+local takeable: { [Goal]: { at: number, yes: boolean } } = setmetatable({}, { __mode = "k" })
+
+local function canTake(goal: Goal, g: Guide): boolean
+    local now = GetTime()
+    local hit = takeable[goal]
+    if hit and now - hit.at < 2 then return hit.yes end
+    local yes = #blockers(goal, g) == 0
+    takeable[goal] = { at = now, yes = yes }
+    return yes
+end
+
 local function goalTarget(goal: Goal, turnin: boolean): Target?
     local map, x, y = goal.map, goal.x, goal.y
     if turnin then map, x, y = goal.tmap, goal.tx, goal.ty end
@@ -678,7 +692,8 @@ end
 -- by default): its cave's entrance first (Step.cave), then its next checkpoint (Step.via; in a
 -- cave, the way on inside), then its spot (the nearest of its possible spots not checked yet,
 -- Step.spots), its mobs' nearest spawn point, or its own place. A checklist points at the nearest
--- spot of a quest in progress, then a turn-in, then a pickup. nil when there's nothing to do.
+-- spot of a quest in progress, then a turn-in, then a pickup you can take now (goalinfo.blockers).
+-- nil when there's nothing to do.
 export function target(g: Guide?, ei: number?): Target?
     if not g then return nil end
     if not isChecklist(g) then
@@ -694,7 +709,7 @@ export function target(g: Guide?, ei: number?): Target?
         if not applies(goal) then continue end
         local st = goalState(goal)
         if st == "ready" and goal.tmap then return goalTarget(goal, true) end
-        if st == "missing" and goal.map and not pickup then pickup = goal end
+        if st == "missing" and goal.map and not pickup and canTake(goal, g) then pickup = goal end
     end
     return pickup and goalTarget(pickup, false)
 end

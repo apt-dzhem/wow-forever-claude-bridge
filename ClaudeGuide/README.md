@@ -241,13 +241,14 @@ You can [write your own](docs/writing-guides.md).
 
 A checklist shows every quest of a dungeon at once instead of one step at a time. When you enter the dungeon (or its zone), the guide window offers it with an orange **DUNGEON** button under its header: click it to swap to the checklist, and click the button again (now **Back to** your guide) to swap back. `/cg dungeon` does the same. Nothing swaps by itself, on the way in or out, unless you turn on `/cg autozone`. Its reminders fire either way. When a dungeon has checklists in several folders, you get the one in the folder of the guide you had open.
 
-- Each quest is a card: **PICK UP**, **IN PROGRESS**, **TURN IN** or **DONE**, with its live objectives, the items it needs from your bags, where to pick it up or hand it in, and a tip.
-- The quests of the room you're in come first, then the rest still open, then what's done.
-- Click a quest's name to open it. Click the rest of the card to post a map pin of where to pick it up or hand it in.
+- The quests are small rows, like the step list, under a heading per section: **PICK UP** (you can take it now), **IN PROGRESS** (you have it and something moved), **NOT STARTED** (you have it, nothing done yet), **TURN IN**, **CAN'T PICK UP** and **DONE**. Each heading shows its count; click it to fold or open the section (DONE starts folded). Within a section, the quests of the room you're in come first.
+- The right of a row says the most useful thing at a glance: "inside" for a quest that starts or ends in the dungeon, the counts still open ("3/8"), or why you can't take it ("Lvl 58", "Paladin", "Chain 2/5", "Friendly", "Locked out"). Hover a row for more.
+- **Why you can't take it** comes from the guide's own conditions and, when you have them, the **Dungeon Journal** (ForeverDungeonJournal: the level a quest needs, its class, profession and race, quests that lock it out, quests not on Forever, and the chain of quests before it) and **QuestieDB** (prerequisites, reputation, profession skill). Quests for other classes are listed there too ("Priest only"), so you know what your party can take.
+- Click a row for the quest's card, above the list: everything about it in one place. Why you can't take it yet, with the chain before it (done, in your log, and the next one with where it starts), the journal's objective or your live objectives, the items it needs from your bags, where it starts and ends, the journal's warning and note, the guide's tip, the effort and the rewards. Its buttons post a **Map pin** of where to go for it, open the **Dungeon Journal** at the quest (at the chain's next quest when that's what holds it back), and open it in your **Quest log**. Click the row again, or x, to close the card. The quest's name on the card opens it.
 - Alerts tell you what to do at the right moment: when you see or target a unit, pull or kill a boss, see your target die, or enter a room ("loot the key", "talk to the spirit now"). They show as a raid warning with a sound and a chat line, and stay on top of the checklist for a few minutes.
 - Before you leave (after a boss kill, or when you cast your Hearthstone) it lists the quests you hand in inside.
 - A target button and a use-item button show at the top while a quest needs them.
-- The arrow points at the nearest unfinished spot of your quests in the open world around the dungeon. Without one it points at a quest to hand in, then at one to pick up.
+- The arrow points at the nearest unfinished spot of your quests in the open world around the dungeon. Without one it points at a quest to hand in, then at one you can pick up now.
 
 ## Auto quest
 

@@ -1,0 +1,571 @@
+-- Where each quest of a checklist stands for this character, in the checklist's order: to pick up,
+-- in progress, taken but not started, to turn in, can't be picked up yet (and why), done.
+-- The reasons come from the guide's own conditions (classes, races, onlyIf), from Forever's
+-- Dungeon Journal (the level a quest needs, its class, profession, race and "not on Forever"
+-- marks, the quests that lock it out, and its prerequisite chains) and from QuestieDB
+-- (prerequisites, reputation, skill, quests it excludes). Read live from both addons on every
+-- call; nothing of theirs is copied into this addon. Without them a quest just reads as one to
+-- pick up.
+import db from "/db"
+import type Guide, Goal, Cond from "/types"
+import questDone, onQuest, questComplete, objectives, itemCount, itemTag from "/quest"
+import classFits, raceFits, skillRank, knowsSpell, lowerText, holds from "/conditions"
+import questie, prereqs from "/questinfo"
+import isHere from "/rooms"
+import after from "wowlua:timer"
+
+export type Section = "pickup" | "progress" | "fresh" | "turnin" | "blocked" | "done"
+
+-- the checklist's sections, top to bottom
+export const SECTIONS: Section[] = { "pickup", "progress", "fresh", "turnin", "blocked", "done" }
+
+-- One quest of a prerequisite chain, as the card lists it.
+export interface ChainStep
+    quest: number
+    name: string
+    done: boolean
+    taken: boolean      -- in your quest log now
+    next: boolean       -- the one to do now
+    pickup?: string     -- where it starts (the Dungeon Journal's words)
+    requires?: number   -- the level it needs
+end
+
+-- Why a quest can't be picked up: a few words for the list's row, a sentence for the card.
+export interface Reason
+    short: string
+    text: string
+    chain?: ChainStep[]
+end
+
+-- A goal as the checklist lists it.
+export interface Entry
+    goal: Goal
+    section: Section
+    why: Reason[]
+end
+
+-- ---------------------------------------------------------------------------
+-- The Dungeon Journal (ForeverDungeonJournal), when it's loaded
+-- ---------------------------------------------------------------------------
+
+local function journal(): any
+    return (_G :: any).ForeverDungeonJournal_NS
+end
+
+-- quest -> the dungeons that list it (the Dungeon Journal's names) and its entry
+local index: { [number]: { dungeons: string[], entry: any } }? = nil
+local indexOf: any = nil    -- the journal's DB table it was made from
+
+local function journalIndex(): { [number]: { dungeons: string[], entry: any } }
+    local ns = journal()
+    local dbs = ns and ns.DB
+    if index and indexOf == dbs then return index end
+    local out: { [number]: { dungeons: string[], entry: any } } = {}
+    if type(dbs) ~= "table" then return out end       -- not loaded (yet): asked again next time
+    for name, d in pairs(dbs :: { [any]: any }) do
+        if type(name) == "string" and type(d) == "table" and type(d.quests) == "table" then
+            for _, e in ipairs(d.quests :: any[]) do
+                if type(e) == "table" and type(e.id) == "number" then
+                    local hit = out[e.id] ?? { dungeons = {}, entry = e }
+                    out[e.id] = hit
+                    table.insert(hit.dungeons, name)
+                end
+            end
+        end
+    end
+    for _, hit in pairs(out) do table.sort(hit.dungeons) end
+    index, indexOf = out, dbs
+    return out
+end
+
+-- The Dungeon Journal's entry for quest `q` and the dungeon it's listed under (`prefer` when it's
+-- one of them), or nil when the journal isn't loaded or doesn't have it.
+export function journalEntry(q: number, prefer: string?): (any, string?)
+    local hit = journalIndex()[q]
+    if not hit then return nil, nil end
+    local dungeon = hit.dungeons[1]
+    for _, d in ipairs(hit.dungeons) do
+        if prefer and string.lower(d) == string.lower(prefer) then dungeon = d end
+    end
+    return hit.entry, dungeon
+end
+
+-- the dungeon of guide `g` as the journal names it, when it has one by that name
+local function guideDungeon(g: Guide?): string?
+    return g and (g.autoZone ?? g.title) or nil
+end
+
+-- a journal function's answer, or nil when it isn't there or fails
+local function call(name: string, ...: any): any
+    local ns = journal()
+    local f = ns and ns[name]
+    if type(f) ~= "function" then return nil end
+    local ok, v = pcall(f, ...)
+    return ok and v or nil
+end
+
+-- Opens the Dungeon Journal at quest `q` (on a step of its prerequisite chain when `step` is
+-- given). False when the journal isn't loaded or doesn't list the quest.
+export function openJournal(q: number, g: Guide?, step: number?): boolean
+    local ns = journal()
+    local _, dungeon = journalEntry(q, guideDungeon(g))
+    if not (ns and dungeon) then return false end
+    local frame = (_G :: any).ForeverDungeonJournalFrame
+    if frame and frame.IsShown and not frame:IsShown() then frame:Show() end
+    local function go()
+        if step then
+            call("OpenQuestChainStep", dungeon, q, step)
+        else
+            call("OpenQuestPage", dungeon, q)
+        end
+    end
+    go()
+    after(0.05, go)          -- the journal lays out its page a frame later the first time
+    return true
+end
+
+-- The journal can open quest `q`.
+export function inJournal(q: number): boolean
+    local ns = journal()
+    return ns ~= nil and type(ns.OpenQuestPage) == "function" and journalEntry(q) ~= nil
+end
+
+-- ---------------------------------------------------------------------------
+-- Names
+-- ---------------------------------------------------------------------------
+
+-- a quest's name: the client's, QuestieDB's or the journal's
+export function questName(q: number): string
+    local t = C_QuestLog.GetTitleForQuestID(q)
+    if type(t) == "string" and t ~= "" and not issecretvalue(t) then return t end
+    local n = questie(q, "name")
+    if type(n) == "string" and n ~= "" then return n end
+    local e = journalEntry(q)
+    if e and type(e.name) == "string" then return e.name end
+    local ns = journal()
+    local d = ns and ns.QUEST_PREREQ_DETAILS and ns.QUEST_PREREQ_DETAILS[q]
+    if type(d) == "table" and type(d.name) == "string" then return d.name end
+    return `quest {q}`
+end
+
+local function gold(q: number): string
+    return `|cffffd100{questName(q)}|r`
+end
+
+local function titleCase(s: string): string
+    return (string.gsub(string.lower(s), "^%l", string.upper))
+end
+
+-- "Paladin" for "PALADIN" (the client's name for it when it has one)
+export function className(token: string): string
+    local names = (_G :: any).LOCALIZED_CLASS_NAMES_MALE
+    local n = type(names) == "table" and names[string.upper(token)] or nil
+    return type(n) == "string" and n or titleCase(token)
+end
+
+local SKILLS: { [number]: string } = {
+    [129] = "First Aid", [164] = "Blacksmithing", [165] = "Leatherworking", [171] = "Alchemy",
+    [182] = "Herbalism", [185] = "Cooking", [186] = "Mining", [197] = "Tailoring",
+    [202] = "Engineering", [333] = "Enchanting", [356] = "Fishing", [393] = "Skinning",
+}
+
+-- the reputation standings and where each starts
+const STANDING_AT: number[] = { -42000, -6000, -3000, 0, 3000, 9000, 21000, 42000 }
+const STANDING: string[] = { "Hated", "Hostile", "Unfriendly", "Neutral", "Friendly", "Honored", "Revered", "Exalted" }
+
+export function standingName(value: number): string
+    local name = STANDING[1]
+    for i, at in ipairs(STANDING_AT) do
+        if value >= at then name = STANDING[i] end
+    end
+    return name
+end
+
+-- your standing with a faction and its name (0, nil when the client doesn't know it)
+local function repWith(faction: number): (number, string?)
+    local data = C_Reputation.GetFactionDataByID(faction)
+    if not data then return 0, nil end
+    local v = data.currentStanding
+    local name = data.name
+    if type(name) ~= "string" or issecretvalue(name) then name = nil end
+    if type(v) ~= "number" or issecretvalue(v) then return 0, name end
+    return v, name
+end
+
+-- ---------------------------------------------------------------------------
+-- Why a quest can't be picked up
+-- ---------------------------------------------------------------------------
+
+local function level(): number
+    local l = UnitLevel("player")
+    if type(l) ~= "number" or issecretvalue(l) then return 0 end
+    return l
+end
+
+local function turnedIn(q: number): boolean
+    local v = call("QuestTurnedIn", q)          -- the journal also knows twin quests of the other faction
+    return v == true or questDone(q)
+end
+
+local function readyNow(q: number): boolean
+    return onQuest(q) and questComplete(q)
+end
+
+-- What fails in the guide's own condition `c`, as reasons (`own`: the goal's quest, `skipDone`:
+-- prerequisites a chain reason already names).
+local function condReasons(c: Cond, own: number, skipDone: { [number]: boolean }, out: Reason[])
+    local lvl = level()
+    if c.minLevel and lvl < c.minLevel then
+        out[#out + 1] = { short = `Lvl {c.minLevel}`, text = `Needs level {c.minLevel} (you're {lvl}).` }
+    end
+    if c.maxLevel and lvl > c.maxLevel then
+        out[#out + 1] = { short = `Max lvl {c.maxLevel}`, text = `Only up to level {c.maxLevel}.` }
+    end
+    for _, q in ipairs(c.done ?? {}) do
+        if not turnedIn(q) and not skipDone[q] then
+            out[#out + 1] = { short = "Prereq", text = `Turn in {gold(q)} first.` }
+        end
+    end
+    for _, q in ipairs(c.onQuest ?? {}) do
+        if not onQuest(q) and q ~= own then
+            out[#out + 1] = { short = "Prereq", text = `Needs {gold(q)} in your quest log.` }
+        end
+    end
+    for _, q in ipairs(c.ready ?? {}) do
+        if not readyNow(q) then
+            out[#out + 1] = { short = "Prereq", text = `Finish {gold(q)} first.` }
+        end
+    end
+    for _, q in ipairs(c.notDone ?? {}) do
+        if turnedIn(q) then
+            out[#out + 1] = { short = "Locked out", text = `Not after {gold(q)}, which you turned in.` }
+        end
+    end
+    for _, q in ipairs(c.notOnQuest ?? {}) do
+        if onQuest(q) then
+            out[#out + 1] = { short = "Not with", text = `Not while {gold(q)} is in your quest log.` }
+        end
+    end
+    if c.hasItem and itemCount(c.hasItem) < (c.hasCount ?? 1) then
+        local n = c.hasCount ?? 1
+        out[#out + 1] = { short = "Item", text = `Needs {n > 1 and `{n} ` or ""}{itemTag(c.hasItem, nil)}.` }
+    end
+    if c.skill then
+        local sk = c.skill
+        local rank = skillRank(sk)
+        local name = sk.name ?? (sk.id and SKILLS[sk.id]) ?? "a skill"
+        if (sk.min and rank < sk.min) or (not sk.min and not sk.max and rank < 1) then
+            out[#out + 1] = { short = name, text = `Needs {name}{sk.min and ` {sk.min}` or ""} (you have {rank}).` }
+        end
+    end
+    for _, s in ipairs(c.knows ?? {}) do
+        if not knowsSpell(s) then
+            local name = C_Spell.GetSpellName(s)
+            out[#out + 1] = { short = "Spell", text = `Needs the spell {type(name) == "string" and name or tostring(s)}.` }
+        end
+    end
+end
+
+-- The journal's chain of quests before `q` (its prerequisites), each marked done, taken or next,
+-- or nil when it has none or they're all done. A step counts as done once it or any later step is
+-- turned in or taken; a breadcrumb never holds the quest back; of a choice (steps sharing
+-- `choice`) one is enough.
+local function journalChain(q: number): ChainStep[]?
+    local ns = journal()
+    local chains = ns and ns.QUEST_PREREQ_CHAINS
+    local chain = type(chains) == "table" and chains[q] or nil
+    if type(chain) ~= "table" then return nil end
+    local list = chain :: any[]
+    local last = #list
+    for i, st in ipairs(list) do
+        if type(st) == "table" and st.id == q then last = i - 1 break end
+    end
+    if last < 1 then return nil end
+    local details = ns.QUEST_PREREQ_DETAILS
+    local steps: ChainStep[] = {}
+    local doneAt: { [number]: boolean } = {}
+    local laterDone = false
+    for i = last, 1, -1 do
+        local st = list[i]
+        local id = type(st) == "table" and tonumber(st.id) or nil
+        if id then
+            local own = turnedIn(id) or (st.acceptOnly == true and onQuest(id))
+            if st.itemStep and call("ItemStepDone", list, i, q) == true then own = true end
+            doneAt[i] = own or laterDone or st.breadcrumb == true
+            if own or onQuest(id) then laterDone = true end
+        end
+    end
+    -- a choice: one of its steps done does for all of them
+    for i = 1, last do
+        local st = list[i]
+        if type(st) == "table" and st.choice ~= nil and doneAt[i] then
+            for j = 1, last do
+                local other = list[j]
+                if type(other) == "table" and other.choice == st.choice then doneAt[j] = true end
+            end
+        end
+    end
+    local open = false
+    for i = 1, last do
+        local st = list[i]
+        local id = type(st) == "table" and tonumber(st.id) or nil
+        if not id then continue end
+        local d = type(details) == "table" and details[id] or nil
+        local isNext = not open and not doneAt[i]
+        if isNext then open = true end
+        steps[#steps + 1] = {
+            quest = id, name = type(st.name) == "string" and st.name or questName(id),
+            done = doneAt[i] == true, taken = onQuest(id), next = isNext,
+            pickup = type(d) == "table" and type(d.pickup) == "string" and d.pickup or nil,
+            requires = type(d) == "table" and tonumber(d.requires) or nil,
+        }
+    end
+    if not open then return nil end
+    return steps
+end
+
+-- the chain as one reason: how far you are and what's next
+local function chainReason(steps: ChainStep[]): Reason
+    local done = 0
+    local nxt: ChainStep? = nil
+    for _, s in ipairs(steps) do
+        if s.done then done += 1 end
+        if s.next then nxt = s end
+    end
+    local text = `Quest chain: {done} of {#steps} quests before it done.`
+    if nxt then
+        text = `{text} Next: |cffffd100{nxt.name}|r{nxt.taken and " (in your log)" or ""}.`
+    end
+    return { short = `Chain {done}/{#steps}`, text = text, chain = steps }
+end
+
+-- the player's race token ("Scourge", "Tauren", ...)
+local function myRace(): string
+    local _, token = UnitRace("player")
+    if type(token) ~= "string" or issecretvalue(token) then return "" end
+    return token
+end
+
+local function myFaction(): string?
+    local f = UnitFactionGroup("player")
+    if type(f) ~= "string" or issecretvalue(f) then return nil end
+    return f
+end
+
+-- Everything that keeps you from picking up `goal`'s quest now (none: you can). `g`: its guide.
+export function blockers(goal: Goal, g: Guide?): Reason[]
+    local out: Reason[] = {}
+    local q = goal.quest
+    local lvl = level()
+    local hasLevel = false
+    -- the guide's own marks
+    if goal.classes and not classFits(goal.classes) then
+        local names: string[] = {}
+        for _, c in ipairs(goal.classes) do names[#names + 1] = className(c) end
+        local list = table.concat(names, " / ")
+        out[#out + 1] = { short = list, text = `{list} only.` }
+    end
+    if goal.races and not raceFits(goal.races) then
+        out[#out + 1] = { short = "Race", text = `Only for {table.concat(goal.races, " / ")}.` }
+    end
+    local e = journalEntry(q, guideDungeon(g))
+    local chain = journalChain(q)
+    local inChain: { [number]: boolean } = {}
+    for _, s in ipairs(chain ?? {}) do inChain[s.quest] = true end
+    if goal.onlyIf and not holds(goal.onlyIf) then
+        local before = #out
+        condReasons(goal.onlyIf, q, inChain, out)
+        for i = before + 1, #out do
+            if string.sub(out[i].short, 1, 4) == "Lvl " then hasLevel = true end
+        end
+        if #out == before and not chain then        -- a condition without words of its own (zone, gear, ...)
+            out[#out + 1] = { short = "Not now", text = "Not now: the guide's conditions for it don't hold." }
+        end
+    end
+    -- the Dungeon Journal
+    if e then
+        if e.unavailable == true then
+            out[#out + 1] = { short = "Not on Forever", text = "Not available on WoW Forever." }
+        end
+        local races = e.unavailableRaces
+        if type(races) == "table" and races[myRace()] == true then
+            local w = type(e.warning) == "string" and e.warning or `Your race can't take it.`
+            out[#out + 1] = { short = "Race", text = w }
+        end
+        local f = e.faction
+        local mine = myFaction()
+        if (f == "Alliance" or f == "Horde") and mine and mine ~= f then
+            out[#out + 1] = { short = f, text = `{f} only.` }
+        end
+        if e.classOnly and not goal.classes then
+            local list: string[] = type(e.classOnly) == "table" and e.classOnly or { tostring(e.classOnly) }
+            if not classFits(list) then
+                local names: string[] = {}
+                for _, c in ipairs(list) do names[#names + 1] = className(c) end
+                local text = table.concat(names, " / ")
+                out[#out + 1] = { short = text, text = `{text} only.` }
+            end
+        end
+        if type(e.profession) == "string" and call("PlayerHasProfession", e.profession) == false then
+            local name = titleCase(e.profession)
+            out[#out + 1] = { short = name, text = `Needs {name}.` }
+        end
+        for _, other in ipairs(type(e.lostIf) == "table" and e.lostIf or {}) do
+            if type(other) == "number" and turnedIn(other) then
+                out[#out + 1] = { short = "Locked out", text = `Locked out: you turned in {gold(other)}.` }
+                break
+            end
+        end
+    end
+    -- the level it needs
+    local need = (e and tonumber(e.requires)) ?? tonumber(questie(q, "requiredLevel"))
+    if need and lvl > 0 and lvl < need and not hasLevel then
+        table.insert(out, 1, { short = `Lvl {need}`, text = `Needs level {need} (you're {lvl}).` })
+    end
+    -- what comes before it
+    if chain then
+        out[#out + 1] = chainReason(chain)
+    elseif not goal.onlyIf or not goal.onlyIf.done then
+        local pre = prereqs(q)
+        local missing: string[] = {}
+        for _, p in ipairs(pre.all) do
+            if not turnedIn(p) then missing[#missing + 1] = gold(p) end
+        end
+        if #pre.any > 0 then
+            local one = false
+            for _, p in ipairs(pre.any) do
+                if turnedIn(p) then one = true break end
+            end
+            if not one then
+                local names: string[] = {}
+                for _, p in ipairs(pre.any) do names[#names + 1] = gold(p) end
+                missing[#missing + 1] = table.concat(names, " or ")
+            end
+        end
+        if #missing > 0 then
+            out[#out + 1] = { short = "Prereq", text = `Turn in {table.concat(missing, ", ")} first.` }
+        end
+    end
+    -- reputation, skill and quests it can't go with (QuestieDB)
+    local rep = questie(q, "requiredMinRep")
+    if type(rep) == "table" and type(rep[1]) == "number" and type(rep[2]) == "number" then
+        local have, name = repWith(rep[1])
+        if have < rep[2] then
+            local want = standingName(rep[2])
+            out[#out + 1] = { short = want,
+                text = `Needs {want} with {name ?? "a faction"} (you're {standingName(have)}).` }
+        end
+    end
+    local skill = questie(q, "requiredSkill")
+    if type(skill) == "table" and type(skill[1]) == "number" and not (e and e.profession) then
+        local rank = skillRank({ id = skill[1] })
+        local want = tonumber(skill[2]) ?? 1
+        if rank < want then
+            local name = SKILLS[skill[1]] ?? "a profession"
+            out[#out + 1] = { short = name, text = `Needs {name} {want} (you have {rank}).` }
+        end
+    end
+    local excl = questie(q, "exclusiveTo")
+    for _, other in ipairs(type(excl) == "table" and excl or {}) do
+        if type(other) == "number" and (turnedIn(other) or onQuest(other)) then
+            out[#out + 1] = { short = "Locked out", text = `Can't go with {gold(other)}, which you took.` }
+            break
+        end
+    end
+    return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Sections
+-- ---------------------------------------------------------------------------
+
+-- some objective of the quest has moved
+local function progressed(q: number): boolean
+    for _, o in ipairs(objectives(q)) do
+        if o.finished or (o.numFulfilled ?? 0) > 0 then return true end
+    end
+    return false
+end
+
+-- The goal is left out of the list: lean mode skips it, or it's only listed while you have it
+-- (onlyIf.onQuest names its own quest) and you don't.
+export function hidden(goal: Goal): boolean
+    local q = goal.quest
+    if onQuest(q) or questDone(q) then return false end
+    if goal.optional and db.lean then return true end
+    for _, id in ipairs(goal.onlyIf and goal.onlyIf.onQuest or {}) do
+        if id == q then return true end
+    end
+    return false
+end
+
+-- not this character's at all: another class or race
+local function notMine(goal: Goal): boolean
+    return (goal.classes ~= nil and not classFits(goal.classes)) or (goal.races ~= nil and not raceFits(goal.races))
+end
+
+-- The goal's section, and why it can't be picked up (for "blocked").
+export function section(goal: Goal, g: Guide?): (Section, Reason[])
+    local q = goal.quest
+    if notMine(goal) then return "blocked", blockers(goal, g) end
+    if questDone(q) then return "done", {} end
+    if onQuest(q) then
+        if questComplete(q) then return "turnin", {} end
+        return progressed(q) and "progress" or "fresh", {}
+    end
+    local why = blockers(goal, g)
+    if #why > 0 then return "blocked", why end
+    return "pickup", {}
+end
+
+-- A checklist's goals as the list shows them: by section (SECTIONS), and in each the room you're
+-- in first, then the guide's order. With how many are in each section.
+export function checklistOrder(g: Guide): (Entry[], { [Section]: number })
+    local by: { [Section]: Entry[] } = {}
+    local counts: { [Section]: number } = {}
+    for _, s in ipairs(SECTIONS) do
+        by[s] = {}
+        counts[s] = 0
+    end
+    local later: { [Section]: Entry[] } = {}
+    for _, s in ipairs(SECTIONS) do later[s] = {} end
+    for _, goal in ipairs(g.goals ?? {}) do
+        if hidden(goal) then continue end
+        local s, why = section(goal, g)
+        counts[s] += 1
+        local e: Entry = { goal = goal, section = s, why = why }
+        if isHere(goal.rooms) then table.insert(by[s], e) else table.insert(later[s], e) end
+    end
+    local out: Entry[] = {}
+    for _, s in ipairs(SECTIONS) do
+        for _, e in ipairs(by[s]) do out[#out + 1] = e end
+        for _, e in ipairs(later[s]) do out[#out + 1] = e end
+    end
+    return out, counts
+end
+
+-- The list's short status for an entry: where it starts or ends, its counts, or why not.
+export function shortStatus(e: Entry): string
+    local goal = e.goal
+    if e.section == "blocked" then
+        return e.why[1] and e.why[1].short or ""
+    elseif e.section == "progress" or e.section == "fresh" then
+        local parts: string[] = {}
+        for _, o in ipairs(objectives(goal.quest)) do
+            if not o.finished and (o.numRequired ?? 0) > 0 then
+                parts[#parts + 1] = `{o.numFulfilled ?? 0}/{o.numRequired}`
+            end
+            if #parts == 2 then break end
+        end
+        return table.concat(parts, " ")
+    elseif e.section == "pickup" then
+        if goal.startsInside or (goal.pickup and string.find(lowerText(goal.pickup) ?? "", "inside", 1, true)) then
+            return "inside"
+        end
+    elseif e.section == "turnin" then
+        if goal.turninInside or (goal.turnin and string.find(lowerText(goal.turnin) ?? "", "inside", 1, true)) then
+            return "inside"
+        end
+    end
+    return ""
+end

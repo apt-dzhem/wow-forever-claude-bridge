@@ -24,7 +24,7 @@ A small window shows the step you're on, and a floating arrow points to where it
 - **Step card:** what to do, live objective counts, quest links with level tags (`[49D]`), clickable NPC and mob names that target them, a use-item button and a map pin.
 - **Arrow:** checkpoints around mountains and water, cave entrances first, the nearest of several spots.
 - **Auto quest:** accepts and hands in the guide's quests when you talk to an NPC. Hold Shift to skip it. Reward choices are left to you.
-- **Dungeon checklists:** every quest of a dungeon at once. They open when you enter, sort the room you're in first, and alert you when it's time to loot, click or talk.
+- **Dungeon checklists:** every quest of a dungeon at once, by section (to pick up, in progress, not started, to turn in, can't pick up and why, done), with a card per quest that links to the Dungeon Journal. Offered when you enter, the room you're in first, with alerts when it's time to loot, click or talk.
 - **Smart steps:** steps for other classes, levels or quests you don't have are skipped. Lean mode skips optional ones.
 - **Party:** who has the step's quest, members' progress, share the step or the quest.
 - **Levelling route:** Horde 1-60 for every Horde race and class, solo or with dungeons, written from WoW Forever's quest data and timed with a levelling simulator. Open **Levelling / Horde 1-60** and pick **Start here**.

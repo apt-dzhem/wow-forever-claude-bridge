@@ -183,7 +183,8 @@ local function syncGoal()
     open({ id = "party-list", title = "Sync checklist", mode = "checklist", goals = {
         { quest = 806, title = "Escort goal", sync = true },
     } })
-    expect(G.ClaudeGuideFrame.cards[1].body:GetText()).toContain("Start together")
+    G.ClaudeGuideFrame.checklist:select(806)
+    expect(G.ClaudeGuideFrame.goalCard.body:GetText()).toContain("Start together")
     expect(wanted(806, true)).toBe(false)
 end
 

@@ -1,0 +1,299 @@
+-- The dungeon checklist by section: quests to pick up, in progress, taken but not started, to turn
+-- in, that can't be picked up (and why: the guide's conditions, the Dungeon Journal's level,
+-- class, profession, race, lock-outs and prerequisite chains), and done. Small rows like the step
+-- list; a click opens the quest's card, which links to the Dungeon Journal.
+import test, expect, beforeEach, afterEach from "wowlua:test"
+import * as mock from "wowlua:mock"
+import guides from "/guides/index"
+import type Guide from "/types"
+import db, char from "/db"
+import * as app from "/app"
+import target from "/nav"
+import section, blockers, checklistOrder, journalEntry from "/goalinfo"
+import fakeWorld from "./helpers"
+import type FakeWorld from "./helpers"
+
+local w: FakeWorld
+local G: any = _G
+local opened: any[] = {}
+
+local function open(g: Guide): Guide
+    table.insert(guides, g)
+    app.select(g.id, true)
+    return g
+end
+
+local function frame(): any
+    return G.ClaudeGuideFrame
+end
+
+-- the rows shown: "heading PICK UP 2" or "<section> <title> | <right>"
+local function rows(): string[]
+    local out: string[] = {}
+    for _, r in ipairs(frame().gscroll.rows) do
+        if r:IsShown() then
+            if r.heading then
+                out[#out + 1] = `{r.text:GetText()} {r.right:GetText()}`
+            elseif r.entry then
+                out[#out + 1] = `{r.entry.goal.title} | {r.right:GetText()}`
+            end
+        end
+    end
+    return out
+end
+
+local function rowFor(title: string): any
+    for _, r in ipairs(frame().gscroll.rows) do
+        if r:IsShown() and r.entry and r.entry.goal.title == title then return r end
+    end
+    return nil
+end
+
+local function headingFor(label: string): any
+    for _, r in ipairs(frame().gscroll.rows) do
+        if r:IsShown() and r.heading and r.text:GetText() == label then return r end
+    end
+    return nil
+end
+
+-- a Dungeon Journal with one dungeon and the quests these tests use
+local function fakeJournal()
+    G.ForeverDungeonJournal_NS = {
+        DB = {
+            ["Test Crypt"] = { quests = {
+                { id = 9701, name = "Paladin Business", requires = 50, classOnly = "PALADIN",
+                  objective = "Do paladin things.", pickup = "Brother X, Town", turnin = "Brother X, Town" },
+                { id = 9702, name = "Chain End", requires = 40, objective = "Finish the chain.",
+                  pickup = "Elder Y, inside", turnin = "Elder Y, inside",
+                  warning = "This is a chain quest", rewards = "Choose: Cloak or Boots\n4,000 XP" },
+                { id = 9703, name = "Gone Quest", unavailable = true },
+                { id = 9704, name = "Locked Quest", lostIf = { 9720 } },
+                { id = 9705, name = "Plain Quest", requires = 30, pickup = "Someone, outside" },
+            } },
+        },
+        QUEST_PREREQ_CHAINS = {
+            [9702] = { { id = 9710, name = "Step A" }, { id = 9711, name = "Step B" }, { id = 9702, name = "Chain End" } },
+        },
+        QUEST_PREREQ_DETAILS = {
+            [9711] = { pickup = "Scout B, Hilltop", requires = 38 },
+        },
+        OpenQuestPage = function(d: string, q: number) opened[#opened + 1] = { "page", d, q } end,
+        OpenQuestChainStep = function(d: string, q: number, s: number) opened[#opened + 1] = { "step", d, q, s } end,
+    }
+end
+
+local function crypt(): Guide
+    return { id = "gi-crypt", title = "Test Crypt quests", mode = "checklist", autoZone = "Test Crypt", goals = {
+        { quest = 9701, title = "Paladin Business", map = 2652, x = 10, y = 10 },
+        { quest = 9702, title = "Chain End", map = 2652, x = 20, y = 20, startsInside = true },
+        { quest = 9703, title = "Gone Quest" },
+        { quest = 9704, title = "Locked Quest" },
+        { quest = 9705, title = "Plain Quest", map = 2652, x = 30, y = 30 },
+        { quest = 9706, title = "Taken" },
+        { quest = 9707, title = "Going" },
+        { quest = 9708, title = "Finished" },
+        { quest = 9709, title = "Old News" },
+    } }
+end
+
+@beforeEach
+local function setup()
+    w = fakeWorld()
+    char().progress = {}
+    db.compact = false
+    db.goalFolds = nil
+    opened = {}
+    mock.setPlayer({ class = "DRUID", level = 45 })
+    fakeJournal()
+end
+
+@afterEach
+local function cleanup()
+    for i = #guides, 1, -1 do
+        if string.sub(guides[i].id, 1, 3) == "gi-" then table.remove(guides, i) end
+    end
+    G.ForeverDungeonJournal_NS = nil
+end
+
+@test("sections: taken with nothing done is 'not started', any count moved is 'in progress'")
+local function sections()
+    w.onQuest[9706], w.onQuest[9707], w.onQuest[9708] = true, true, true
+    w.objectives[9706] = { { text = "Rats slain: 0/8", finished = false, numFulfilled = 0, numRequired = 8 } }
+    w.objectives[9707] = { { text = "Rats slain: 3/8", finished = false, numFulfilled = 3, numRequired = 8 } }
+    w.complete[9708] = true
+    w.done[9709] = true
+    local g = crypt()
+    expect(section(g.goals[6], g)).toBe("fresh")
+    expect(section(g.goals[7], g)).toBe("progress")
+    expect(section(g.goals[8], g)).toBe("turnin")
+    expect(section(g.goals[9], g)).toBe("done")
+    expect(section(g.goals[5], g)).toBe("pickup")
+end
+
+@test("the Dungeon Journal says why: level, class, not on Forever, locked out, and the chain before it")
+local function reasons()
+    w.done[9720] = true
+    local g = crypt()
+    local function texts(i: number): string[]
+        local out: string[] = {}
+        for _, r in ipairs(blockers(g.goals[i], g)) do out[#out + 1] = r.text end
+        return out
+    end
+    expect(texts(1)).toEqual({ "Needs level 50 (you're 45).", "Paladin only." })
+    expect(texts(3)).toEqual({ "Not available on WoW Forever." })
+    expect(texts(4)[1]).toContain("Locked out")
+    local why = blockers(g.goals[2], g)
+    expect(#why).toBe(1)
+    expect(why[1].short).toBe("Chain 0/2")
+    expect(why[1].text).toContain("Next: |cffffd100Step A|r")
+    w.done[9710] = true
+    why = blockers(g.goals[2], g)
+    expect(why[1].short).toBe("Chain 1/2")
+    local chain = why[1].chain :: any[]
+    expect(chain[1].done).toBe(true)
+    expect(chain[2].next).toBe(true)
+    expect(chain[2].pickup).toBe("Scout B, Hilltop")
+    w.onQuest[9711] = true                       -- on it: still before the quest
+    expect(blockers(g.goals[2], g)[1].chain[2].taken).toBe(true)
+    w.onQuest[9711] = nil
+    w.done[9711] = true                          -- the chain's done: it can be picked up
+    expect(#blockers(g.goals[2], g)).toBe(0)
+    expect(section(g.goals[2], g)).toBe("pickup")
+end
+
+@test("a later step of the chain done counts the earlier ones (a skipped breadcrumb doesn't hold it back)")
+local function laterStep()
+    w.done[9711] = true
+    local g = crypt()
+    expect(#blockers(g.goals[2], g)).toBe(0)
+end
+
+@test("without the Dungeon Journal a quest just reads as one to pick up")
+local function noJournal()
+    G.ForeverDungeonJournal_NS = nil
+    local g = crypt()
+    expect(#blockers(g.goals[1], g)).toBe(0)
+    expect(journalEntry(9701)).toBe(nil)
+end
+
+@test("the list: headings with counts in the user's order, small rows, done folded until clicked")
+local function list()
+    w.onQuest[9706], w.onQuest[9707], w.onQuest[9708] = true, true, true
+    w.objectives[9706] = { { text = "Rats slain: 0/8", finished = false, numFulfilled = 0, numRequired = 8 } }
+    w.objectives[9707] = { { text = "Rats slain: 3/8", finished = false, numFulfilled = 3, numRequired = 8 } }
+    w.complete[9708] = true
+    w.done[9709] = true
+    w.done[9720] = true
+    open(crypt())
+    expect(rows()).toEqual({
+        "PICK UP 1", "Plain Quest | ",
+        "IN PROGRESS 1", "Going | 3/8",
+        "NOT STARTED 1", "Taken | 0/8",
+        "TURN IN 1", "Finished | ",
+        "CAN'T PICK UP 4", "Paladin Business | Lvl 50", "Chain End | Chain 0/2", "Gone Quest | Not on Forever",
+        "Locked Quest | Locked out",
+        "DONE 1",
+    })
+    expect(frame().sub:GetText()).toContain("1 pick up")
+    mock.click(headingFor("DONE"))
+    expect(rows()[#rows()]).toBe("Old News | ")
+    mock.click(headingFor("CAN'T PICK UP"))         -- folds that one
+    expect(rowFor("Gone Quest")).toBe(nil)
+    expect(db.goalFolds and db.goalFolds.blocked).toBe(true)
+end
+
+@test("clicking a row opens its card with everything about it; again (or x) closes it")
+local function card()
+    w.done[9710] = true
+    open(crypt())
+    expect(frame().goalCard).never.toBeShown()
+    mock.click(rowFor("Chain End"))
+    local c = frame().goalCard
+    expect(c).toBeShown()
+    local body = c.body:GetText() :: string
+    expect(body).toContain("Quest chain: 1 of 2")
+    expect(body).toContain("Step B")
+    expect(body).toContain("Scout B, Hilltop (level 38)")
+    expect(body).toContain("Objective:")
+    expect(body).toContain("Pick up:")
+    expect(body).toContain("This is a chain quest")
+    expect(body).toContain("Cloak or Boots")
+    expect(c.label:GetText()).toBe("CAN'T PICK UP")
+    expect(c.journalButton).toBeShown()
+    expect(rowFor("Chain End").bar).toBeShown()     -- the open one is marked
+    mock.click(rowFor("Chain End"))
+    expect(frame().goalCard).never.toBeShown()
+    mock.click(rowFor("Plain Quest"))
+    expect(frame().goalCard).toBeShown()
+    mock.click(frame().goalCard.closeButton)
+    expect(frame().goalCard).never.toBeShown()
+    expect(mock.errors()).toEqual({})
+end
+
+@test("the card's Dungeon Journal button opens the journal at the quest, or at the chain's next step")
+local function journalLink()
+    w.done[9710] = true
+    open(crypt())
+    mock.click(rowFor("Chain End"))
+    mock.click(frame().goalCard.journalButton)
+    expect(opened[1]).toEqual({ "step", "Test Crypt", 9702, 9711 })
+    opened = {}
+    mock.click(rowFor("Plain Quest"))
+    mock.click(frame().goalCard.journalButton)
+    expect(opened[1]).toEqual({ "page", "Test Crypt", 9705 })
+end
+
+@test("the arrow skips pickups you can't take yet")
+local function arrow()
+    local g = open({ id = "gi-arrow", title = "Arrow", mode = "checklist", goals = {
+        { quest = 9701, title = "Paladin Business", map = 2652, x = 10, y = 10 },
+        { quest = 9705, title = "Plain Quest", map = 2652, x = 30, y = 30 },
+    } })
+    expect((target(g) :: any).text).toBe("Pick up Plain Quest")
+end
+
+@test("a guide condition without words of its own still says 'not now'")
+local function notNow()
+    local g: Guide = { id = "gi-zone", title = "Zone", mode = "checklist", goals = {
+        { quest = 9705, title = "Plain Quest", onlyIf = { zone = "Nowhere Land" } },
+    } }
+    local s, why = section(g.goals[1], g)
+    expect(s).toBe("blocked")
+    expect(why[1].short).toBe("Not now")
+end
+
+@test("a goal only listed while you have it stays out of the list without it")
+local function ownOnQuest()
+    open({ id = "gi-own", title = "Own", mode = "checklist", goals = {
+        { quest = 9705, title = "Plain Quest" },
+        { quest = 9706, title = "If you have it", onlyIf = { onQuest = { 9706 } } },
+    } })
+    local entries = checklistOrder(guides[#guides])
+    expect(#entries).toBe(1)
+    w.onQuest[9706] = true
+    entries = checklistOrder(guides[#guides])
+    expect(#entries).toBe(2)
+end
+
+@test("screenshot: the LBRS checklist by section, with a quest's card open")
+local function shot()
+    G.ForeverDungeonJournal_NS.DB["Lower Blackrock Spire"] = { quests = {
+        { id = 4724, name = "The Pack Mistress", requires = 50, objective = "Kill Halycon.",
+          rewards = "Choose: Huntsman's Belt or Pack Mistress's Gloves\n7,600 XP" },
+        { id = 4866, name = "Mother's Milk", requires = 50 },
+    } }
+    G.ForeverDungeonJournal_NS.QUEST_PREREQ_CHAINS[4724] = {
+        { id = 4729, name = "Kibler's Exotic Pets" }, { id = 4724, name = "The Pack Mistress" } }
+    w.onQuest[4742], w.onQuest[4867], w.onQuest[4903] = true, true, true
+    w.objectives[4903] = { { text = "Highlord Omokk slain: 1/1", finished = true, numFulfilled = 1, numRequired = 1 },
+        { text = "Shadow Hunter Vosh'gajin slain: 0/1", finished = false, numFulfilled = 0, numRequired = 1 },
+        { text = "War Master Voone slain: 0/1", finished = false, numFulfilled = 0, numRequired = 1 } }
+    w.objectives[4742] = { { text = "Gemstone of Spirestone: 0/1", finished = false, numFulfilled = 0, numRequired = 1 } }
+    w.complete[4867] = true
+    w.done[4981] = true
+    app.select("lbrs", true)
+    mock.screenshot("checklist-sections", G.ClaudeGuideFrame)
+    mock.click(rowFor("The Pack Mistress"))
+    mock.screenshot("checklist-card", G.ClaudeGuideFrame)
+    expect(mock.errors()).toEqual({})
+end

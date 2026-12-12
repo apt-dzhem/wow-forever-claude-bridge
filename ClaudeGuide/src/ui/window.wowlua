@@ -1,7 +1,7 @@
 -- The guide window: its header (title, Guides, fold, close, Next guide) and progress bar, then
 -- for a steps guide the HUB / CITY banner when the main step is at one (./placebanner), a card per
 -- current step (the main one ./stepcard, the others ./minicard) and the step list (./steplist), or
--- for a checklist its banner and quest cards (./checklistview).
+-- for a checklist its banner, the open quest's card and the quests' rows (./checklistview).
 import db from "/db"
 import type Guide from "/types"
 import * as app from "/app"
@@ -24,7 +24,8 @@ import * as ah from "/ah"
 import StepList from "./steplist"
 import type StepRow from "./steplist"
 import ChecklistView from "./checklistview"
-import type GoalCard from "./checklistview"
+import type GoalCard from "./goalcard"
+import type GoalList from "./goallist"
 import GuideMenu from "./guidemenu"
 import * as welcome from "./welcome"
 import * as zone from "/zone"
@@ -75,11 +76,11 @@ class GuideWindow extends Frame
     paceButton: IconButton      -- the header's stopwatch: the pace panel
     scroll: StepList            -- the step list
     rows: StepRow[]             -- its rows
-    checklist: ChecklistView    -- a checklist's banner and quest cards
+    checklist: ChecklistView    -- a checklist's banner, quest card and rows
     banner: Frame               -- (its parts, as the window's own fields)
     bannerText: FontString
-    gscroll: ScrollFrame
-    cards: GoalCard[]
+    gscroll: GoalList           -- its quests' rows
+    goalCard: GoalCard          -- the open quest's card
     shownStep: number? = nil
     dragging: boolean = false
 
@@ -207,10 +208,10 @@ class GuideWindow extends Frame
         self.scroll = StepList.new(self)
         self.rows = self.scroll.rows
 
-        local checklist = ChecklistView.new(self)
+        local checklist = ChecklistView.new(self, function() self:render() end)
         self.checklist = checklist
-        self.banner, self.bannerText, self.gscroll, self.cards =
-            checklist.banner, checklist.bannerText, checklist.gscroll, checklist.cards
+        self.banner, self.bannerText, self.gscroll, self.goalCard =
+            checklist.banner, checklist.bannerText, checklist.gscroll, checklist.card
     end
 
     @script("OnDragStart")
@@ -268,7 +269,7 @@ class GuideWindow extends Frame
         return 50 + self.swapH
     end
 
-    -- a checklist guide: its banner and quest cards
+    -- a checklist guide: its banner, the open quest's card and the quests' rows
     function renderChecklist(g: Guide, top: number)
         self.card:Hide()
         self:hideMinis(0)

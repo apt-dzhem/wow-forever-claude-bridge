@@ -363,6 +363,8 @@ The place of a `resurrect` step is the spirit healer: while you're a ghost the a
 
 A checklist (`mode = "checklist"`) shows every goal at once with live objectives. Use it for "do every quest in this dungeon". Order the goals along the route through the dungeon, and give the guide `autoZone` (and `instanceID`) so the window offers it there (its reminders fire even before you swap to it).
 
+The window lists the goals as small rows by section (to pick up, in progress, not started, to turn in, can't pick up, done), in guide order within each, and a click on a row opens the goal's card with all of its fields. A goal that doesn't apply because of `classes`, `races` or `onlyIf` is listed under "can't pick up" with the reason (it still stays out of the counts, the arrow, reminders and auto quest); one marked `optional` is left out while lean mode is on, and one whose `onlyIf.onQuest` names its own quest is listed only while you have it. The reasons also come from the Dungeon Journal and QuestieDB when they're loaded (its level, class, profession, race, lock-outs and prerequisite chains; reputation and skill), so there's no need to copy those into `onlyIf`. The card's Dungeon Journal button opens the journal at the quest (for a quest the journal lists in several dungeons, the one named like `autoZone`).
+
 ```wowlua
 export const guide: Guide = {
     id = "my-dungeon", title = "My Dungeon quests", mode = "checklist",
@@ -381,7 +383,7 @@ export const guide: Guide = {
 | Goal field | What it does |
 |------------|--------------|
 | `quest`, `title` | The quest and its name. |
-| `tip` | A line on the card. |
+| `tip` | A line on the goal's card. |
 | `pickup`, `turnin` | Who and where: shown while it's to pick up or to hand in. |
 | `map`, `x`, `y` | The pickup spot: the arrow goes there while the quest isn't in the log. |
 | `tmap`, `tx`, `ty` | The turn-in spot: the arrow goes there once it's ready. |

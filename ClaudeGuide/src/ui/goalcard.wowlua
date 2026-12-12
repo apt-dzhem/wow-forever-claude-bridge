@@ -1,0 +1,190 @@
+-- A checklist quest's card, opened by clicking its row (./goallist): everything about the quest
+-- in one place. Its section, its name (a link to the quest), why you can't take it yet (with the
+-- quest chain before it, what's next and where that starts), what to do (the journal's objective,
+-- or the live objectives once you have it), the items it needs, where it starts and ends, the
+-- journal's warning and note, the guide's tip, the effort, and the rewards. Buttons: a map pin of
+-- where to go for it, the Dungeon Journal at this quest, the quest in your log.
+import type Guide from "/types"
+import type Entry from "/goalinfo"
+import journalEntry, openJournal, inJournal from "/goalinfo"
+import objectiveLines, bagLine, CHECK, WAIT from "/progress"
+import onQuest, questTitle from "/quest"
+import pin from "/nav"
+import stepSync, SYNC_TEXT from "/sync"
+import SECTION_LOOKS, FlatButton, setTex, cardChrome, TEXT_W from "./style"
+import effortText from "./cardtext"
+import linkQuests, questLink, enable as enableLinks, open as openLinked from "./questlinks"
+
+const NEXT = "|TInterface\\ChatFrame\\ChatFrameExpandArrow:12:12|t "
+
+local function str(v: any): string?
+    if type(v) == "string" and v ~= "" then return v end
+    return nil
+end
+
+-- The card's lines for entry `e` of checklist `g`, top to bottom.
+export function cardLines(g: Guide, e: Entry): string[]
+    local goal = e.goal
+    local q = goal.quest
+    local je = journalEntry(q, g.autoZone)
+    local lines: string[] = {}
+    local s = e.section
+    local open = s ~= "done"
+    if s == "blocked" then
+        for _, r in ipairs(e.why) do
+            lines[#lines + 1] = `|cffff8f80{r.text}|r`
+            for _, st in ipairs(r.chain ?? {}) do
+                local mark = st.done and CHECK or (st.next and NEXT or WAIT)
+                local name = st.done and `|cff8890a0{st.name}|r` or `|cffffd100{st.name}|r`
+                local extra = st.taken and " |cff59c7ff(in your log)|r" or ""
+                lines[#lines + 1] = `   {mark}{name}{extra}`
+                if st.next and not st.taken and st.pickup then
+                    local lvl = st.requires and ` (level {st.requires})` or ""
+                    lines[#lines + 1] = `      |cff8890a0Pick up:|r {st.pickup}{lvl}`
+                end
+            end
+        end
+    end
+    local inLog = s == "progress" or s == "fresh" or s == "turnin"
+    if inLog then
+        for _, l in ipairs(objectiveLines(q)) do lines[#lines + 1] = l end
+    elseif open and je and str(je.objective) then
+        lines[#lines + 1] = `|cffb0b8c8Objective:|r {je.objective}`
+    end
+    if open and s ~= "turnin" then
+        for _, it in ipairs(goal.items ?? {}) do lines[#lines + 1] = bagLine(it.id, it.count ?? 1, it.name) end
+    end
+    local pickup = goal.pickup ?? (je and str(je.pickup))
+    local turnin = goal.turnin ?? (je and str(je.turnin))
+    if not inLog and open and pickup then lines[#lines + 1] = `|cffffd100Pick up:|r {pickup}` end
+    if open and turnin then lines[#lines + 1] = `|cff66ff73Turn in:|r {turnin}` end
+    if open and je and str(je.warning) then lines[#lines + 1] = `|cffff9933{je.warning}|r` end
+    if open and je and str(je.note) then lines[#lines + 1] = `|cff8890a0{je.note}|r` end
+    if open and goal.tip then lines[#lines + 1] = `|cff8890a0{goal.tip}|r` end
+    local effort = open and effortText(goal) or nil
+    if effort then lines[#lines + 1] = `|cffb0b8c8{effort}|r` end
+    if open and stepSync(g, goal) then lines[#lines + 1] = `|cffff9933{SYNC_TEXT}|r` end
+    local rewards = je and str(je.rewards)
+    if rewards then
+        lines[#lines + 1] = `|cffb0b8c8Rewards:|r {(string.gsub(rewards :: string, "\n", "  ·  "))}`
+    end
+    return lines
+end
+
+export class GoalCard extends Frame
+    entry: Entry? = nil
+    guide: Guide? = nil
+    onClose: () -> () = function() end
+    accent: Texture
+    icon: Texture
+    label: FontString
+    closeButton: FlatButton
+    title: FontString
+    body: FontString
+    pinButton: FlatButton
+    journalButton: FlatButton
+    logButton: FlatButton
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self.accent = cardChrome(self)
+        self.icon = self:CreateTexture(nil, "ARTWORK")
+        self.icon:SetSize(16, 16)
+        self.icon:SetPoint("TOPLEFT", 12, -9)
+        self.label = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.label:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        self.closeButton = FlatButton.new(self, "x", 18, 18)
+        self.closeButton:SetPoint("TOPRIGHT", -7, -7)
+        self.closeButton:SetScript("OnClick", function() self.onClose() end)
+        enableLinks(self)                -- the quest's name and the quests named in it open them
+        self.title = self:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        self.title:SetPoint("TOPLEFT", 12, -32)
+        self.title:SetWidth(TEXT_W)
+        self.title:SetJustifyH("LEFT")
+        self.title:SetWordWrap(true)
+        self.body = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.body:SetWidth(TEXT_W)
+        self.body:SetJustifyH("LEFT")
+        self.body:SetWordWrap(true)
+        self.body:SetSpacing(2)
+        self.pinButton = FlatButton.new(self, "Map pin", 84, 18)
+        self.pinButton:SetScript("OnClick", function() self:pinIt() end)
+        self.journalButton = FlatButton.new(self, "Dungeon Journal", 112, 18)
+        self.journalButton:SetScript("OnClick", function() self:journal() end)
+        self.logButton = FlatButton.new(self, "Quest log", 76, 18)
+        self.logButton:SetScript("OnClick", function()
+            local e = self.entry
+            if e then openLinked(e.goal.quest) end
+        end)
+    end
+
+    -- a map pin to chat: where it ends once you have it, else where it starts
+    function pinIt()
+        local e = self.entry
+        if not e then return end
+        local goal = e.goal
+        local title = questTitle(goal.quest, goal.title)
+        if onQuest(goal.quest) and goal.tmap then
+            pin({ map = goal.tmap, x = goal.tx, y = goal.ty }, `Turn in {title}`)
+        elseif goal.map then
+            pin(goal, `Pick up {title}`)
+        end
+    end
+
+    -- the Dungeon Journal at this quest (at the chain's next quest when that's what holds it back)
+    function journal()
+        local e = self.entry
+        if not e then return end
+        local step: number? = nil
+        for _, r in ipairs(e.why) do
+            for _, st in ipairs(r.chain ?? {}) do
+                if st.next then step = st.quest end
+            end
+        end
+        openJournal(e.goal.quest, self.guide, step)
+    end
+
+    -- fills the card for entry `e` of checklist `g`; returns its height
+    function show(g: Guide, e: Entry): number
+        self.entry, self.guide = e, g
+        local goal = e.goal
+        local look = SECTION_LOOKS[e.section]
+        local c = look.color
+        self.accent:SetColorTexture(c[1], c[2], c[3], 1)
+        setTex(self.icon, look.icon)
+        self.label:SetText(look.label)
+        self.label:SetTextColor(c[1], c[2], c[3])
+        self.title:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title), g))
+        local y = 32 + math.ceil(self.title:GetStringHeight()) + 6
+        local lines = cardLines(g, e)
+        self.body:ClearAllPoints()
+        self.body:SetPoint("TOPLEFT", 12, -y)
+        if #lines > 0 then
+            self.body:SetText(linkQuests(table.concat(lines, "\n"), g))
+            self.body:Show()
+            y += math.ceil(self.body:GetStringHeight()) + 8
+        else
+            self.body:SetText("")
+            self.body:Hide()
+        end
+        -- the buttons that apply, left to right
+        local x = 12
+        local canPin = (onQuest(goal.quest) and goal.tmap ~= nil) or (not onQuest(goal.quest) and goal.map ~= nil)
+        local buttons: { FlatButton } = {}
+        self.pinButton:SetShown(canPin and e.section ~= "done")
+        if self.pinButton:IsShown() then buttons[#buttons + 1] = self.pinButton end
+        self.journalButton:SetShown(inJournal(goal.quest))
+        if self.journalButton:IsShown() then buttons[#buttons + 1] = self.journalButton end
+        self.logButton:SetShown(onQuest(goal.quest))
+        if self.logButton:IsShown() then buttons[#buttons + 1] = self.logButton end
+        for _, b in ipairs(buttons) do
+            b:ClearAllPoints()
+            b:SetPoint("TOPLEFT", x, -y)
+            x += b:GetWidth() + 6
+        end
+        if #buttons > 0 then y += 18 + 8 end
+        self:SetHeight(y + 2)
+        self:Show()
+        return y + 2
+    end
+end

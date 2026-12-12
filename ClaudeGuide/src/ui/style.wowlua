@@ -1,6 +1,6 @@
 -- Colours, icons and the flat look shared by the window, the arrow and the buttons.
 import type StepKind, Step from "/types"
-import type GoalState from "/progress"
+import type Section from "/goalinfo"
 import isDungeon, stepQuest from "/questinfo"
 
 type RGB = { number }
@@ -35,10 +35,13 @@ export const KINDS: { [StepKind]: Look } = {
     ["do"] = { label = "DO", color = { 0.85, 0.85, 0.9 }, icon = "Interface\\Icons\\INV_Misc_Gear_01" },
 }
 
-export const STATES: { [GoalState]: Look } = {
-    ready = { label = "TURN IN", color = { 0.4, 1.0, 0.45 }, icon = "Interface\\GossipFrame\\ActiveQuestIcon" },
-    active = { label = "IN PROGRESS", color = { 0.35, 0.78, 1.0 }, icon = "Interface\\GossipFrame\\IncompleteQuestIcon" },
-    missing = { label = "PICK UP", color = { 1.0, 0.82, 0.0 }, icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+-- A checklist's sections (goalinfo.SECTIONS): their heading, colour and icon.
+export const SECTION_LOOKS: { [Section]: Look } = {
+    pickup = { label = "PICK UP", color = { 1.0, 0.82, 0.0 }, icon = "Interface\\GossipFrame\\AvailableQuestIcon" },
+    progress = { label = "IN PROGRESS", color = { 0.35, 0.78, 1.0 }, icon = "Interface\\GossipFrame\\IncompleteQuestIcon" },
+    fresh = { label = "NOT STARTED", color = { 0.72, 0.76, 0.85 }, icon = "Interface\\GossipFrame\\IncompleteQuestIcon" },
+    turnin = { label = "TURN IN", color = { 0.4, 1.0, 0.45 }, icon = "Interface\\GossipFrame\\ActiveQuestIcon" },
+    blocked = { label = "CAN'T PICK UP", color = { 1.0, 0.45, 0.4 }, icon = "Interface\\LFGFrame\\UI-LFG-ICON-LOCK" },
     done = { label = "DONE", color = { 0.5, 0.52, 0.56 }, icon = "Interface\\RaidFrame\\ReadyCheck-Ready" },
 }
 

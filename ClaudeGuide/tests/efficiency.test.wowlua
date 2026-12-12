@@ -98,7 +98,8 @@ local function goalEffort()
     open({ id = "eff-list", title = "Effort checklist", mode = "checklist", goals = {
         { quest = 602, title = "Goal with effort", kills = 3, xp = 2400 },
     } })
-    expect(G.ClaudeGuideFrame.cards[1].body:GetText()).toContain("~3 kills · 2400 XP")
+    G.ClaudeGuideFrame.checklist:select(602)
+    expect(G.ClaudeGuideFrame.goalCard.body:GetText()).toContain("~3 kills · 2400 XP")
 end
 
 -- ---------------------------------------------------------------------------

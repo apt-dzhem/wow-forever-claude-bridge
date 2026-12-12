@@ -1,0 +1,225 @@
+-- A checklist's quests as small rows, like the step list: a heading per section (to pick up, in
+-- progress, not started, to turn in, can't pick up, done; goalinfo.SECTIONS) with its count, and
+-- under it a row per quest with a few words on the right (its counts, "inside", why you can't
+-- take it). Clicking a row opens the quest's card (./goalcard); clicking a heading folds or opens
+-- the section ("done" starts folded).
+import db from "/db"
+import type Guide from "/types"
+import type Entry, Section from "/goalinfo"
+import shortStatus, SECTIONS from "/goalinfo"
+import objectiveLines from "/progress"
+import questTitle from "/quest"
+import SECTION_LOOKS, LIST_W, setTex from "./style"
+import questLink from "./questlinks"
+
+const ROW_H = 20
+
+-- the section is folded: by a click on its heading, else only "done"
+export function folded(s: Section): boolean
+    local f = (db.goalFolds ?? {})[s]
+    if f == nil then return s == "done" end
+    return f
+end
+
+export function toggleFold(s: Section)
+    db.goalFolds = db.goalFolds ?? {}
+    db.goalFolds[s] = not folded(s)
+end
+
+export class GoalRow extends Button
+    entry: Entry? = nil
+    heading: Section? = nil
+    guide: Guide? = nil
+    onPick: (row: GoalRow) -> () = function(_row: GoalRow) end
+    bg: Texture
+    bar: Texture
+    fold: FontString
+    icon: Texture
+    text: FontString
+    right: FontString
+
+    constructor(parent: Frame)
+        super(nil, parent)
+        self:SetHeight(ROW_H)
+        self.bg = self:CreateTexture(nil, "BACKGROUND")
+        self.bg:SetAllPoints()
+        self.bar = self:CreateTexture(nil, "ARTWORK")
+        self.bar:SetPoint("TOPLEFT")
+        self.bar:SetPoint("BOTTOMLEFT")
+        self.bar:SetWidth(2)
+        self.fold = self:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        self.fold:SetPoint("LEFT", 6, 0)
+        self.fold:SetWidth(10)
+        self.icon = self:CreateTexture(nil, "OVERLAY")
+        self.icon:SetSize(12, 12)
+        self.right = self:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+        self.right:SetPoint("RIGHT", -8, 0)
+        self.right:SetJustifyH("RIGHT")
+        self.right:SetWordWrap(false)
+        self.text = self:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        self.text:SetPoint("RIGHT", self.right, "LEFT", -6, 0)
+        self.text:SetJustifyH("LEFT")
+        self.text:SetWordWrap(false)
+        local hl = self:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.06)
+    end
+
+    @script("OnClick")
+    function clicked()
+        self.onPick(self)
+    end
+
+    -- a quest row: what it's about at a glance
+    @script("OnEnter")
+    function tip()
+        local e = self.entry
+        if not e then return end
+        local goal = e.goal
+        GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+        GameTooltip:AddLine(questTitle(goal.quest, goal.title), 1, 1, 1, true)
+        local look = SECTION_LOOKS[e.section]
+        GameTooltip:AddLine(look.label, look.color[1], look.color[2], look.color[3])
+        if e.section == "blocked" then
+            for _, r in ipairs(e.why) do GameTooltip:AddLine(r.text, 1, 0.6, 0.5, true) end
+        elseif e.section == "progress" or e.section == "fresh" then
+            for _, l in ipairs(objectiveLines(goal.quest)) do GameTooltip:AddLine(l, 0.9, 0.9, 0.9, true) end
+        elseif e.section == "pickup" and goal.pickup then
+            GameTooltip:AddLine(`Pick up: {goal.pickup}`, 1, 0.82, 0, true)
+        elseif e.section == "turnin" and goal.turnin then
+            GameTooltip:AddLine(`Turn in: {goal.turnin}`, 0.4, 1, 0.45, true)
+        end
+        GameTooltip:AddLine("Click for everything about it.", 0.55, 0.57, 0.6)
+        GameTooltip:Show()
+    end
+
+    @script("OnLeave")
+    function untip()
+        GameTooltip:Hide()
+    end
+
+    function place(slot: number)
+        self:ClearAllPoints()
+        self:SetPoint("TOPLEFT", 0, -(slot - 1) * ROW_H)
+        self:SetPoint("RIGHT", self:GetParent() :: any, "RIGHT")
+    end
+
+    -- a section's heading in slot `slot`: its name and count, tinted in its colour
+    function showHeading(s: Section, n: number, slot: number)
+        self.entry, self.heading = nil, s
+        self:place(slot)
+        local look = SECTION_LOOKS[s]
+        local c = look.color
+        self.fold:SetText(folded(s) and "+" or "-")
+        self.fold:SetTextColor(c[1], c[2], c[3])
+        self.fold:Show()
+        self.icon:Hide()
+        self.text:ClearAllPoints()
+        self.text:SetPoint("LEFT", self.fold, "RIGHT", 4, 0)
+        self.text:SetPoint("RIGHT", self.right, "LEFT", -6, 0)
+        self.text:SetText(look.label)
+        self.text:SetTextColor(c[1], c[2], c[3])
+        self.text:SetAlpha(1)
+        self.right:SetText(tostring(n))
+        self.bar:SetColorTexture(c[1], c[2], c[3], 1)
+        self.bar:Show()
+        self.bg:SetColorTexture(c[1], c[2], c[3], 0.12)
+        self:Show()
+    end
+
+    -- quest `e` in slot `slot` (`selected`: its card is open)
+    function showEntry(g: Guide, e: Entry, selected: boolean, slot: number)
+        self.entry, self.heading, self.guide = e, nil, g
+        self:place(slot)
+        local look = SECTION_LOOKS[e.section]
+        self.fold:Hide()
+        setTex(self.icon, look.icon)
+        self.icon:SetDesaturated(e.section == "blocked" or e.section == "fresh")
+        self.icon:ClearAllPoints()
+        self.icon:SetPoint("LEFT", 16, 0)
+        self.icon:Show()
+        self.text:ClearAllPoints()
+        self.text:SetPoint("LEFT", self.icon, "RIGHT", 6, 0)
+        self.text:SetPoint("RIGHT", self.right, "LEFT", -6, 0)
+        local goal = e.goal
+        self.text:SetText(questLink(goal.quest, questTitle(goal.quest, goal.title), g))
+        local dim = e.section == "done" or e.section == "blocked"
+        self.text:SetTextColor(1, 1, 1)
+        self.text:SetAlpha(dim and 0.55 or 1)
+        local status = shortStatus(e)
+        self.right:SetText(status)
+        if e.section == "blocked" then
+            self.right:SetTextColor(1, 0.55, 0.45)
+        else
+            self.right:SetTextColor(0.6, 0.62, 0.66)
+        end
+        local c = look.color
+        self.bar:SetColorTexture(c[1], c[2], c[3], 1)
+        self.bar:SetShown(selected)
+        self.bg:SetColorTexture(1, 1, 1, selected and 0.08 or 0)
+        self:Show()
+    end
+end
+
+export class GoalList extends ScrollFrame
+    child: Frame
+    rows: GoalRow[] = {}
+    onSelect: (q: number) -> () = function(_q: number) end
+    onFold: () -> () = function() end
+
+    constructor(parent: Frame)
+        super(nil, parent, "UIPanelScrollFrameTemplate")
+        self.child = CreateFrame("Frame", nil, self)
+        self.child:SetWidth(LIST_W)
+        self.child:SetHeight(1)
+        self:SetScrollChild(self.child)
+    end
+
+    function row(k: number): GoalRow
+        local r = self.rows[k]
+        if not r then
+            r = GoalRow.new(self.child)
+            r.onPick = function(picked: GoalRow)
+                if picked.heading then
+                    toggleFold(picked.heading)
+                    self.onFold()
+                elseif picked.entry then
+                    self.onSelect(picked.entry.goal.quest)
+                end
+            end
+            self.rows[k] = r
+        end
+        return r
+    end
+
+    -- The entries (in section order) under their headings, the open card's quest (`selected`)
+    -- marked; at most `maxH` tall. Returns its height.
+    function show(g: Guide, entries: Entry[], counts: { [Section]: number }, selected: number?, maxH: number): number
+        local k = 0
+        local i = 1
+        for _, s in ipairs(SECTIONS) do
+            if (counts[s] ?? 0) == 0 then continue end
+            k += 1
+            self:row(k):showHeading(s, counts[s], k)
+            local shut = folded(s)
+            while entries[i] and entries[i].section == s do
+                if not shut then
+                    k += 1
+                    self:row(k):showEntry(g, entries[i], entries[i].goal.quest == selected, k)
+                end
+                i += 1
+            end
+        end
+        for r = k + 1, #self.rows do
+            self.rows[r].entry = nil
+            self.rows[r].heading = nil
+            self.rows[r]:Hide()
+        end
+        local listH = math.max(ROW_H, k * ROW_H)
+        self.child:SetHeight(listH)
+        local viewH = math.min(listH, maxH)
+        self:SetSize(LIST_W, viewH)
+        self:Show()
+        return viewH
+    end
+end

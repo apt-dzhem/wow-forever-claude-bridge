@@ -5,7 +5,7 @@ import char from "/db"
 import cardLines, stepEffort, stepKills from "/ui/cardtext"
 import stepText from "/progress"
 import targetLabel, mapName from "/nav"
-import checklistOrder from "/ui/checklistview"
+import checklistOrder from "/goalinfo"
 import fakeWorld from "./helpers"
 import type FakeWorld from "./helpers"
 import type Guide, Step, Target from "/types"
@@ -69,7 +69,7 @@ local function labels()
     expect(targetLabel(mob, s)).toBe("|cffffd100Searching Ogre|r  5.0, 6.0  |cff8890a02/9|r")
 end
 
-@test("checklistOrder: the room you're in first, then the rest still open, then what's done")
+@test("checklistOrder: by section (pick up, in progress, not started, turn in, can't, done), the room you're in first in each")
 local function order()
     mock.fake("IsInInstance", function() return true, "party" end)
     mock.fake("GetInstanceInfo", function() return "Test Keep", "party", 1, "Normal", 5, 0, false, 1 end)
@@ -81,15 +81,23 @@ local function order()
         { quest = 9603, title = "Done" },
         { quest = 9604, title = "Elsewhere" },
         { quest = 9605, title = "Druids only", classes = { "DRUID" } },
+        { quest = 9606, title = "Ready" },
+        { quest = 9607, title = "Missing in the hall", rooms = { "The Hall" } },
     } }
-    w.onQuest[9602], w.onQuest[9604] = true, true
+    w.onQuest[9602], w.onQuest[9604], w.onQuest[9606] = true, true, true
+    w.complete[9606] = true
     w.done[9603] = true
-    local goals, states, counts = checklistOrder(g)
+    local entries, counts = checklistOrder(g)
     local titles: string[] = {}
-    for i, goal in ipairs(goals) do titles[i] = goal.title end
-    expect(titles).toEqual({ "In the hall", "Missing", "Elsewhere", "Done" })
-    expect(states).toEqual({ "active", "missing", "active", "done" })
-    expect(counts).toEqual({ ready = 0, active = 2, missing = 1, done = 1 })
+    local sections: string[] = {}
+    for i, e in ipairs(entries) do
+        titles[i] = e.goal.title
+        sections[i] = e.section
+    end
+    expect(titles).toEqual({ "Missing in the hall", "Missing", "In the hall", "Elsewhere", "Ready", "Druids only", "Done" })
+    expect(sections).toEqual({ "pickup", "pickup", "fresh", "fresh", "turnin", "blocked", "done" })
+    expect(counts).toEqual({ pickup = 2, progress = 0, fresh = 2, turnin = 1, blocked = 1, done = 1 })
+    expect(entries[6].why[1].text).toBe("Druid only.")
 end
 
 @test("a step with parts counts only what's left at the NPC: a quest handed in long ago isn't one to accept")
