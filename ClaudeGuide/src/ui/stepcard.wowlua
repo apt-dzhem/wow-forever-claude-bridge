@@ -1,7 +1,8 @@
 -- The main card of a steps guide: the step's kind and number, its text (the mobs and NPCs in it as
 -- target links), the effort and "start together" lines, its objectives, where it is (Route and
--- Pin), and the bottom row (./cardfooter). The other current steps are small cards around it
--- (./minicard). The finished card says what's next.
+-- Pin), and the bottom row (./cardfooter). Top right, by Skip: its quest in the Dungeon Journal and
+-- in your quest log (the same icons as a checklist quest's card, ./style ACTIONS). The other current
+-- steps are small cards around it (./minicard). The finished card says what's next.
 import type Guide, Step from "/types"
 import * as app from "/app"
 import tracked, stepText from "/progress"
@@ -10,12 +11,14 @@ import available as routeAvailable, destination as routeDest from "/route"
 import counting from "/kills"
 import stepSync, SYNC_TEXT from "/sync"
 import stepQuest, isDungeon from "/questinfo"
-import KINDS, DONE_ICON, FlatButton, IconButton, setTex, setStepIcon, cardChrome, TEXT_W from "./style"
+import onQuest from "/quest"
+import openJournal, inJournal from "/goalinfo"
+import KINDS, DONE_ICON, FlatButton, IconButton, actionButton, setTex, setStepIcon, cardChrome, TEXT_W from "./style"
 import useButton from "./useitem"
 import targetButton, placeChips, chipWidth, measurer, commonPrefix, keyTargets, CHIP_HEIGHT from "./targetbtn"
 import type ChipSpot from "./targetbtn"
 import Flow from "./flow"
-import linkQuests, enable as enableLinks from "./questlinks"
+import linkQuests, enable as enableLinks, open as openLinked from "./questlinks"
 import stepEffort, stepKills, cardLines, findName from "./cardtext"
 import type CardLines from "./cardtext"
 import LineList from "./linelist"
@@ -57,6 +60,10 @@ export class StepCard extends Frame
     spawnButton: IconButton
     ahButton: FlatButton
     nextButton: FlatButton      -- Skip / Done, top right
+    journalIcon: IconButton     -- left of it: the step's quest in the Dungeon Journal
+    logIcon: IconButton         -- and in your quest log
+    quest: number? = nil        -- the step's quest (questinfo.stepQuest)
+    guide: Guide? = nil
 
     constructor(parent: Frame)
         super(nil, parent)
@@ -92,12 +99,8 @@ export class StepCard extends Frame
         self.loc:SetJustifyH("LEFT")
         self.loc:SetWordWrap(false)
         self.loc:SetTextColor(0.75, 0.8, 0.88)
-        self.routeIcon = IconButton.new(self, 16, nil, "Interface\\Icons\\Ability_Rogue_Sprint")
-        self.routeIcon:SetScript("OnClick", function() app.routeCurrent() end)
-        self.routeIcon.tip = function() return { "Route there", "Mapzeroth plans the trip: flights, boats and your hearth." } end
-        self.pinIcon = IconButton.new(self, 16, "Waypoint-MapPin-ChatIcon", "Interface\\Icons\\INV_Misc_Map_01")
-        self.pinIcon:SetScript("OnClick", function() app.pinCurrent() end)
-        self.pinIcon.tip = function() return { "Map pin", "Posts a clickable map pin of this spot to chat." } end
+        self.routeIcon = actionButton(self, "route", function() app.routeCurrent() end)
+        self.pinIcon = actionButton(self, "pin", function() app.pinCurrent() end)
         local footer = CardFooter.new(self)
         self.footer = footer
         self.useAnchor, self.memberFs = footer.useAnchor, footer.memberFs
@@ -106,6 +109,28 @@ export class StepCard extends Frame
         self.nextButton = FlatButton.new(self, "Skip >", 58, 18)
         self.nextButton:SetPoint("TOPRIGHT", -8, -7)
         self.nextButton:SetScript("OnClick", function() app.step(1) end)
+        self.logIcon = actionButton(self, "questLog", function()
+            if self.quest then openLinked(self.quest :: number) end
+        end)
+        self.journalIcon = actionButton(self, "journal", function()
+            if self.quest then openJournal(self.quest :: number, self.guide) end
+        end)
+    end
+
+    -- top right, left of Skip: the journal, then the quest log, for the step's quest
+    function questIcons(g: Guide?, s: Step?)
+        local q = s and stepQuest(s :: Step)
+        self.quest, self.guide = q, g
+        self.logIcon:SetShown(q ~= nil and onQuest(q :: number))
+        self.journalIcon:SetShown(q ~= nil and inJournal(q :: number))
+        local right: Frame = self.nextButton
+        for _, b in ipairs({ self.logIcon, self.journalIcon }) do
+            if b:IsShown() then
+                b:ClearAllPoints()
+                b:SetPoint("RIGHT", right, "LEFT", -6, 0)
+                right = b
+            end
+        end
     end
 
     function wrapped(font: string): FontString
@@ -150,6 +175,7 @@ export class StepCard extends Frame
             y = self:finished()
         end
         self.nextButton:SetShown(s ~= nil)
+        self:questIcons(g, s)
         useButton():setItem(use, self.useAnchor, nil, s and s.useSpell)
         placeChips(#self.spots > 0 and self.spots or nil)
         targetButton():setTargets(nil, nil, 0)     -- the card's targets are the names on it

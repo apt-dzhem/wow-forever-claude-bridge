@@ -186,3 +186,55 @@ export class IconButton extends Button
         GameTooltip:Hide()
     end
 end
+
+-- The same icon for the same action in every view (the step card, a checklist quest's card, the
+-- welcome page): Route (Mapzeroth plans the trip), Pin (a map pin to chat), the Dungeon Journal (its
+-- own book) and the quest log (the game's own quest log button, the "!").
+export const ICON_SIZE = 16
+export type Action = "route" | "pin" | "journal" | "questLog"
+
+interface ActionLook
+    atlas: string?
+    file: string
+    tip: { string }
+end
+
+export const ACTIONS: { [Action]: ActionLook } = {
+    route = { file = "Interface\\Icons\\Ability_Rogue_Sprint",
+              tip = { "Route there", "Mapzeroth plans the trip: flights, boats and your hearth." } },
+    pin = { atlas = "Waypoint-MapPin-ChatIcon", file = "Interface\\Icons\\INV_Misc_Map_01",
+            tip = { "Map pin", "Posts a clickable map pin of this spot to chat." } },
+    journal = { file = "Interface\\Icons\\INV_Misc_Book_09",
+                tip = { "Dungeon Journal", "Opens this quest in the Dungeon Journal." } },
+    questLog = { atlas = "UI-HUD-MicroMenu-Questlog-Up", file = "Interface\\GossipFrame\\AvailableQuestIcon",
+                 tip = { "Quest log", "Opens this quest in your quest log." } },
+}
+
+-- The quest log's "!" is the micro menu's glyph: taller than wide, so it keeps its shape and stands
+-- a little taller than the square icons. Returns its width and height.
+local function actionSize(a: Action, size: number): (number, number)
+    local look = ACTIONS[a]
+    local info = look.atlas and a == "questLog" and C_Texture.GetAtlasInfo(look.atlas :: string)
+    if info and info.width > 0 and info.height > 0 then
+        local h = size + 4
+        return math.floor(h * info.width / info.height + 0.5), h
+    end
+    return size, size
+end
+
+-- An action's icon button with its usual tooltip (a caller may set its own `tip`).
+export function actionButton(parent: Frame, a: Action, onClick: () -> ()): IconButton
+    local look = ACTIONS[a]
+    local b = IconButton.new(parent, ICON_SIZE, look.atlas, look.file)
+    b:SetSize(actionSize(a, ICON_SIZE))
+    b.tip = function() return look.tip end
+    b:SetScript("OnClick", function() onClick() end)
+    return b
+end
+
+-- An action's icon on a plain texture, `size` high (the welcome page's legend).
+export function setActionIcon(tex: Texture, a: Action, size: number)
+    local look = ACTIONS[a]
+    tex:SetSize(actionSize(a, size))
+    setIcon(tex, look.atlas, look.file)
+end

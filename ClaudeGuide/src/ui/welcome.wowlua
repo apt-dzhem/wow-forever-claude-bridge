@@ -4,7 +4,8 @@
 -- the Guides menu.
 import db from "/db"
 import event from "wowlua:events"
-import ACCENT, ARROW_TEX, EYES_TEX, BTN_BG, BTN_EDGE, KINDS, Flat, FlatButton, setTex, setIcon, DUNGEON_ATLAS, DUNGEON_FILE from "./style"
+import ACCENT, ARROW_TEX, EYES_TEX, BTN_BG, BTN_EDGE, KINDS, Flat, FlatButton, setTex, setIcon, setActionIcon, DUNGEON_ATLAS, DUNGEON_FILE from "./style"
+import type Action from "./style"
 
 -- The screen's edition: raise it when it has news for players who closed an older one (a new
 -- companion addon), and it opens by itself once more.
@@ -31,11 +32,7 @@ const BLUE = "|cff59c7ff"          -- ACCENT
 const LINK = "|cffff8c73"          -- the colour of target links (ui/targetbtn)
 
 const TARGET_ICON = "Interface\\Icons\\Ability_Hunter_SniperShot"
-const ROUTE_ICON = "Interface\\Icons\\Ability_Rogue_Sprint"
-const PIN_ATLAS = "Waypoint-MapPin-ChatIcon"
-const PIN_FILE = "Interface\\Icons\\INV_Misc_Map_01"
 const MOUSE_ATLAS = "newplayertutorial-icon-mouse-rightbutton"
-const QUEST_LOG_ICON = "Interface\\QuestFrame\\UI-QuestLog-BookIcon"
 const FEEDBACK_ICON = "Interface\\HelpFrame\\HelpIcon-Bug"
 
 -- ---------------------------------------------------------------------------
@@ -349,18 +346,16 @@ export class WelcomeFrame extends Frame
             t:SetPoint("CENTER")
             setIcon(t, MOUSE_ATLAS, "Interface\\Icons\\INV_Misc_Note_01")
         end)
-        y = self:line(y, `{YELLOW}Gold quest names|r open the quest.`, function(f: Frame)
-            self:icon(f, QUEST_LOG_ICON, 0)
+        y = self:line(y, `{YELLOW}Gold quest names|r and the {YELLOW}!|r open the quest, the book the Dungeon Journal.`, function(f: Frame)
+            self:action(f, "questLog", -9)
+            self:action(f, "journal", 9)
         end)
         y = self:line(y, `{LINK}Names with a crosshair|r target that NPC or mob.`, function(f: Frame)
             self:icon(f, TARGET_ICON, 0)
         end)
         y = self:line(y, `By the place: {BLUE}Route|r plans the trip, {BLUE}Pin|r posts it to chat.`, function(f: Frame)
-            self:icon(f, ROUTE_ICON, -9)
-            local pin = f:CreateTexture(nil, "ARTWORK")
-            pin:SetSize(16, 16)
-            pin:SetPoint("CENTER", 9, 0)
-            setIcon(pin, PIN_ATLAS, PIN_FILE)
+            self:action(f, "route", -9)
+            self:action(f, "pin", 9)
         end)
         self.leftBottom = y
 
@@ -399,6 +394,13 @@ export class WelcomeFrame extends Frame
         t:SetSize(16, 16)
         t:SetPoint("CENTER", dx, 0)
         setTex(t, path)
+    end
+
+    -- an action's icon (./style ACTIONS), as the cards show it
+    function action(holder: Frame, a: Action, dx: number)
+        local t = holder:CreateTexture(nil, "ARTWORK")
+        setActionIcon(t, a, 16)
+        t:SetPoint("CENTER", dx, 0)
     end
 
     -- a thin line `width` wide at (x, y)

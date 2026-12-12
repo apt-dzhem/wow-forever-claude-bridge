@@ -43,14 +43,27 @@ export function destination(g: Guide, i: number): Step?
     return nil
 end
 
--- Asks Mapzeroth for the quickest trip to a step and starts it. Returns false and why when it can't.
-local function routeTo(s: Step?): (boolean, string?)
+-- Asks Mapzeroth for the quickest trip to a place and starts it. Returns false and why when it can't.
+local function routeToPlace(map: number?, x: number?, y: number?, text: string): (boolean, string?)
     if not available() then return false, "Mapzeroth isn't installed" end
-    if not (s and s.map and s.x and s.y) then return false, "this step has no place" end
-    local name = utf8.truncate(plainText(s.text), 60, "...") :: string
-    local point: Point = { mapID = s.map, x = s.x / 100, y = s.y / 100, name = name }
+    if not (map and x and y) then return false, "this step has no place" end
+    local name = utf8.truncate(plainText(text), 60, "...") :: string
+    local point: Point = { mapID = map, x = x / 100, y = y / 100, name = name }
     local ok, why = api().RouteTo(point, name, { start = true })
     return ok == true, why
+end
+
+-- The same for a step.
+local function routeTo(s: Step?): (boolean, string?)
+    if not s then return false, "this step has no place" end
+    return routeToPlace(s.map, s.x, s.y, s.text)
+end
+
+-- Starts Mapzeroth's trip to a place (a checklist quest's pickup or turn-in, `text` names it);
+-- says in chat why it can't.
+export function routePlace(map: number?, x: number?, y: number?, text: string)
+    local ok, why = routeToPlace(map, x, y, text)
+    if not ok then print(`can't route: {why ?? "unknown"}.`) end
 end
 
 -- Starts Mapzeroth's trip to step `idx` of `g` (its destination); says in chat why it can't.

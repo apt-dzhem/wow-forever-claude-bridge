@@ -219,7 +219,11 @@ local function card()
     expect(body).toContain("This is a chain quest")
     expect(body).toContain("Cloak or Boots")
     expect(c.label:GetText()).toBe("CAN'T PICK UP")
-    expect(c.journalButton).toBeShown()
+    expect(c.journalIcon).toBeShown()
+    expect(c.logIcon).never.toBeShown()              -- not in your log
+    expect(c.loc:GetText()).toContain("Pick up:|r Elder Y, inside")   -- where to go now, with Pin after it
+    expect(c.pinIcon).toBeShown()
+    expect(c.routeIcon).never.toBeShown()            -- no Mapzeroth
     expect(rowFor("Chain End").bar).toBeShown()     -- the open one is marked
     mock.click(rowFor("Chain End"))
     expect(frame().goalCard).never.toBeShown()
@@ -235,12 +239,65 @@ local function journalLink()
     w.done[9710] = true
     open(crypt())
     mock.click(rowFor("Chain End"))
-    mock.click(frame().goalCard.journalButton)
+    mock.click(frame().goalCard.journalIcon)
     expect(opened[1]).toEqual({ "step", "Test Crypt", 9702, 9711 })
     opened = {}
     mock.click(rowFor("Plain Quest"))
-    mock.click(frame().goalCard.journalButton)
+    mock.click(frame().goalCard.journalIcon)
     expect(opened[1]).toEqual({ "page", "Test Crypt", 9705 })
+end
+
+@test("a quest in your log: Route and Pin to its turn-in and the quest log, as icons")
+local function inLogIcons()
+    local routed: any[] = {}
+    G.MapzerothAPI = { RouteTo = function(p: any, name: any) routed[#routed + 1] = { p = p, name = name } return true end }
+    w.onQuest[9705] = true
+    open({ id = "gi-icons", title = "Icons", mode = "checklist", autoZone = "Test Crypt", goals = {
+        { quest = 9705, title = "Plain Quest", map = 2652, x = 30, y = 30,
+          tmap = 2652, tx = 40, ty = 45, turnin = "Someone, outside" },
+    } })
+    mock.click(rowFor("Plain Quest"))
+    local c = frame().goalCard
+    expect(c.loc:GetText()).toContain("Turn in:|r Someone, outside")
+    expect(c.body:GetText() ?? "").never.toContain("Turn in:")    -- said once, by the icons
+    expect(c.routeIcon).toBeShown()
+    expect(c.pinIcon).toBeShown()
+    expect(c.logIcon).toBeShown()
+    expect(c.journalIcon).toBeShown()
+    expect(c.logIcon:GetRight() <= c.closeButton:GetLeft()).toBe(true)     -- top right, left of the x
+    expect(c.journalIcon:GetRight() <= c.logIcon:GetLeft()).toBe(true)
+    expect(c.routeIcon:GetLeft() >= c.loc:GetRight()).toBe(true)         -- after the place, like a step's
+    mock.click(c.routeIcon)
+    expect(#routed).toBe(1)
+    expect(routed[1].p.mapID).toBe(2652)
+    expect(math.abs(routed[1].p.x - 0.40) < 0.001).toBe(true)
+    expect(routed[1].name).toBe("Turn in Plain Quest")
+    mock.click(c.pinIcon)
+    mock.click(c.logIcon)
+    mock.screenshot("checklist-card-icons", G.ClaudeGuideFrame)
+    G.MapzerothAPI = nil
+    expect(mock.errors()).toEqual({})
+end
+
+@test("the step card has the same icons for a dungeon quest: the journal and the quest log")
+local function stepIcons()
+    w.onQuest[9705] = true
+    open({ id = "gi-step", title = "Step", steps = {
+        { kind = "complete", quest = 9705, map = 2652, x = 30, y = 30, text = "Do |cffffd100Plain Quest|r" },
+        { kind = "go", map = 2652, x = 50, y = 50, text = "Walk on" },
+    } })
+    local c = frame().card
+    expect(c.journalIcon).toBeShown()
+    expect(c.logIcon).toBeShown()
+    expect(c.logIcon:GetRight() <= c.nextButton:GetLeft()).toBe(true)
+    mock.click(c.journalIcon)
+    expect(opened[1]).toEqual({ "page", "Test Crypt", 9705 })
+    mock.click(c.logIcon)
+    mock.screenshot("step-card-icons", G.ClaudeGuideFrame)
+    app.step(1)                                      -- no quest: no quest icons
+    expect(c.journalIcon).never.toBeShown()
+    expect(c.logIcon).never.toBeShown()
+    expect(mock.errors()).toEqual({})
 end
 
 @test("the arrow skips pickups you can't take yet")
