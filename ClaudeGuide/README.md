@@ -254,7 +254,7 @@ A checklist shows every quest of a dungeon at once instead of one step at a time
 
 When you talk to an NPC, ClaudeGuide accepts and hands in the open guide's quests for you. It also does what the step on the card says at that NPC:
 
-- At a flight master, it opens the flight map and takes the flight to where the step goes. Without a flight there from this flight master, it says so in chat and leaves the map open.
+- At a flight master, it opens the flight map. It doesn't take the flight: with [Mapzeroth](#companion-addons) the trip goes past this flight master, so Mapzeroth's ring marks the flight to click. `/cg autofly` (off by default) takes the flight to where the step goes by itself; without a flight there from this flight master, it says so in chat and leaves the map open.
 - At an innkeeper, it sets your hearthstone and confirms it.
 - At an NPC with talk options, it picks the option the step names.
 - When the step names its flight master or innkeeper, only that one: another innkeeper you talk to on the way doesn't get your hearthstone.
@@ -275,7 +275,7 @@ Then:
 | On for every quest | Every quest, except grey ones, and every hand-in. |
 | Off | Nothing: no quests, flights, hearthstone or talk options. |
 
-Flights, the hearthstone and talk options only ever follow the steps on your cards, in both modes that are on.
+Flights (with `/cg autofly`), the hearthstone and talk options only ever follow the steps on your cards, in both modes that are on.
 
 ## Lean mode and steps that don't apply
 
@@ -306,11 +306,11 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | Addon | Folder | What it adds | Get it |
 |-------|--------|--------------|--------|
 | Questie and QuestieDB | `Questie`, `QuestieDB` | Quest levels and class tags ("[49C]") from QuestieDB, and the prerequisites the [quest log](#quest-log) check warns about. Questie (or RestedXP) brings the map library the [map pins](#map-pins) need. MobSpawns needs QuestieDB, and Questie (or RestedXP) to mark the map. | [Questie](https://www.curseforge.com/wow/addons/questie), [QuestieDB](https://www.curseforge.com/wow/addons/questiedb) |
-| DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
+| DungeonJournal | `ForeverDungeonJournal` | The dungeon icon and the `D` tag on dungeon quests, Forever's own dungeons included. Why a [checklist](#dungeon-checklists) quest can't be picked up yet (level, class, profession, prerequisite chains), and the book icon that opens the journal at a quest. | [CurseForge](https://www.curseforge.com/wow/addons/dungeonjournal) |
 | ForeverQuest | `ForeverQuest` | A quest tracker and world-map markers for Forever. | [CurseForge](https://www.curseforge.com/wow/addons/foreverquest) |
 | ForeverGuide | `ForeverClassGuide` | A class guide: talents, trainer abilities, buff food, professions. | [CurseForge](https://www.curseforge.com/wow/addons/foreverguide) |
 | Auctionator | `Auctionator` | **Find on AH** searches in Auctionator's shopping tab, and [Buyables](#buyables) shows its prices. | [CurseForge](https://www.curseforge.com/wow/addons/auctionator) |
-| Mapzeroth | `Mapzeroth` | The Route icon. A step in another zone starts a route there by itself, and travel steps are left to Mapzeroth. | [CurseForge](https://www.curseforge.com/wow/addons/mapzeroth) |
+| Mapzeroth | `Mapzeroth` | The Route icon. A step in another zone starts a route there by itself, and travel steps are left to Mapzeroth, except a trip with an item to use on the way. A fly step's route goes past its flight master, so Mapzeroth's ring marks the flight to click. | [CurseForge](https://www.curseforge.com/wow/addons/mapzeroth) |
 | MobSpawns | `MobSpawns` | The Spawn icon, and kill steps that search their mobs' spawn points. | In the ClaudeGuide zip. See [MobSpawns](../MobSpawns/README.md). |
 
 ## Slash commands
@@ -334,6 +334,9 @@ ClaudeGuide works on its own. These addons add to it. ClaudeGuide loads after th
 | `/cg pins` | Turns the [map pins](#map-pins) off or on. |
 | `/cg auto` | Switches auto quest: this guide's quests, every quest, off. Off also stops the flights, the hearthstone and the talk options. |
 | `/cg autoshare` | Turns auto share on or off: guide quests you accept go to party members who run ClaudeGuide and lack them. |
+| `/cg autofly` | Turns auto fly on or off (off by default): at the flight master, a fly step takes its flight by itself. Off, Mapzeroth's ring marks the flight and you click it. |
+| `/cg dungeon` | Swaps to the [dungeon checklist](#dungeon-checklists) the window offers, or back to your guide. Same as the **DUNGEON** button. |
+| `/cg autozone` | Turns the automatic dungeon swap on or off (off by default): the checklist opens by itself on the way in and your guide comes back on the way out. |
 | `/cg lean` | Turns lean mode on or off. |
 | `/cg questlog` | Lists the quests in your log your route doesn't use again, and the missing prerequisites. See [Quest log](#quest-log). |
 | `/cg buy` | Opens or closes [Buyables](#buyables): what the guide needs that the Auction House sells, with prices. |
